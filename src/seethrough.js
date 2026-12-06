@@ -80,7 +80,7 @@ export class SeeThrough {
         scene.add(m);
       }
       c.receiveShadow = true;
-      this.free.push({ d, c, u: color.userData.uSee, item: null, fade: 0, want: false });
+      this.free.push({ d, c, u: color.userData.uSee, item: null, fade: 0, want: false, base: { depth, color }, cache: new Map() });
     }
   }
 
@@ -143,6 +143,17 @@ export class SeeThrough {
     s.want = true;
     s.d.geometry = it.mesh.geometry;
     s.c.geometry = it.mesh.geometry;
+    // passende Geister-Materialien zum Material des Objekts (realistische Pflanzen, Felsen …)
+    const src = it.mesh.material;
+    let pair = s.base;
+    if (src && src.userData && src.userData.ghost) {
+      pair = s.cache.get(src);
+      if (!pair) { pair = src.userData.ghost(); s.cache.set(src, pair); }
+    }
+    s.d.material = pair.depth;
+    s.c.material = pair.color;
+    s.u = pair.color.userData.uSee;
+    s.c.customDepthMaterial = it.mesh.customDepthMaterial;
     if (it.index >= 0) {
       s.c.matrix.multiplyMatrices(it.mesh.matrixWorld, it.m4);
       it.mesh.setMatrixAt(it.index, HIDDEN);

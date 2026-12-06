@@ -20,14 +20,16 @@ export const GFX_LEVELS = [
     shadow: 'pcf', shadowSize: 2048, shadowRadius: 2.5, grass: 9000, grassR: 20, wind: false, sky: true, fur: false, detail: 0.6,
   },
   {
-    name: 'Detailliert', desc: 'Feinere Formen, Wind in den Bäumen, Fell und mehr Gras. Für Computer und neue Tablets.',
-    smooth: true, animalStep: 0.55, decorStep: 0.8, pixelLines: 0, dprMax: 1.6, aa: true, pbr: true, tone: true,
-    shadow: 'pcf', shadowSize: 2048, shadowRadius: 3, grass: 20000, grassR: 26, wind: true, sky: true, fur: true, detail: 1,
+    name: 'Detailliert', desc: 'Fast wie echt: echtes Himmelslicht mit Wolken, Rinde, Blätter, Fell und dichtes Gras. Für Computer und neue Tablets.',
+    smooth: true, real: true, animalStep: 0.5, decorStep: 0.8, pixelLines: 0, dprMax: 1.5, aa: true, pbr: true, tone: true,
+    shadow: 'pcf', shadowSize: 2048, shadowRadius: 3, grass: 45000, grassR: 28, wind: true, sky: true, fur: true, detail: 1,
+    furShells: 6, ao: false,
   },
   {
-    name: 'Realistisch', desc: 'Höchste Detailstufe mit dichtem Grasmeer. Braucht ein starkes Gerät.',
-    smooth: true, animalStep: 0.42, decorStep: 0.62, pixelLines: 0, dprMax: 2, aa: true, pbr: true, tone: true,
-    shadow: 'pcf', shadowSize: 4096, shadowRadius: 3.5, grass: 38000, grassR: 32, wind: true, sky: true, fur: true, detail: 1.2,
+    name: 'Realistisch', desc: 'Hyperrealistisch: Umgebungsverdeckung, dichtes Fell und das dichteste Gras. Braucht einen starken Computer.',
+    smooth: true, real: true, animalStep: 0.42, decorStep: 0.62, pixelLines: 0, dprMax: 2, aa: true, pbr: true, tone: true,
+    shadow: 'pcf', shadowSize: 4096, shadowRadius: 3.5, grass: 90000, grassR: 34, wind: true, sky: true, fur: true, detail: 1.2,
+    furShells: 12, ao: true,
   },
 ];
 
@@ -50,6 +52,8 @@ export const GFX = (() => {
     if (g.decorStep) g.decorStep *= 1.45;
     g.shadowSize = Math.min(g.shadowSize, 2048);
     if (g.dprMax) g.dprMax = Math.min(g.dprMax, 1.5);
+    g.ao = false;
+    if (g.furShells) g.furShells = Math.min(g.furShells, 4);
   }
   return g;
 })();

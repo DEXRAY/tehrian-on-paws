@@ -6,6 +6,7 @@ import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { storage } from './storage.js';
 import { GFX } from './gfx.js';
+import { RealPost } from './realism.js';
 
 const canvas = document.getElementById('game');
 let renderer;
@@ -17,10 +18,15 @@ try {
 }
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = GFX.shadow === 'basic' ? THREE.BasicShadowMap : THREE.PCFShadowMap;
-if (GFX.tone) {
+if (GFX.real) {
+  // filmische Tonwerte wie bei einer Kamera
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.5;
+} else if (GFX.tone) {
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 1.05;
 }
+let post = null;
 
 function applyDisplay() {
   // Pixel-Stufen rendern mit wenigen Bildzeilen und vergrößern ohne Glätten
@@ -28,6 +34,7 @@ function applyDisplay() {
   const ratio = pixel ? Math.min(1, Math.max(0.2, GFX.pixelLines / window.innerHeight)) : Math.min(window.devicePixelRatio || 1, GFX.dprMax || 1);
   renderer.setPixelRatio(ratio);
   renderer.setSize(window.innerWidth, window.innerHeight);
+  if (post) post.setSize(window.innerWidth, window.innerHeight, ratio);
   canvas.style.imageRendering = pixel ? 'pixelated' : 'auto';
   const shadows = storage.get('top_shadows') !== 'off';
   if (renderer.shadowMap.enabled !== shadows) {
@@ -53,6 +60,7 @@ function start() {
   game = new Game(renderer, audio, input);
   const ui = new UI(game, input, audio, applyDisplay);
   game.ui = ui;
+  if (GFX.real) post = new RealPost(renderer, game.scene, game.camera);
   applyDisplay();
   window.addEventListener('resize', applyDisplay);
   window.addEventListener('orientationchange', () => setTimeout(applyDisplay, 250));
@@ -60,6 +68,7 @@ function start() {
   window.addEventListener('beforeunload', () => game.save());
   document.addEventListener('visibilitychange', () => { if (document.hidden) game.save(); });
   window.__game = game;
+  window.__post = post;
 
   let last = performance.now();
   function frame(now) {
@@ -70,7 +79,8 @@ function start() {
       ui.handleInput();
       if (ui.isBlocking()) input.endFrame();
       else game.update(dt);
-      renderer.render(game.scene, game.camera);
+      if (post) post.render(dt);
+      else renderer.render(game.scene, game.camera);
     } catch (e) {
       console.error(e);
       input.endFrame();

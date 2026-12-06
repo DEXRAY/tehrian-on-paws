@@ -61,12 +61,17 @@ die Mitte:
 | 1 | Pixel | Klötzchen-Tiere, grobe Pixel, am schnellsten |
 | 2 | Retro | Klötzchen-Tiere, leichter Pixel-Look |
 | 3 | **Weich** (Standard) | runde Tiere mit glänzenden Augen, sanfte Hügel, Grasmeer, weiche Schatten, Himmel mit Sonne, glitzerndes Wasser |
-| 4 | Detailliert | feinere Formen, Wind in Bäumen und Gras, Fellstruktur, mehr Gras |
-| 5 | Realistisch | höchste Detailstufe, dichtes Grasmeer, schärfere Schatten (braucht ein starkes Gerät) |
+| 4 | Detailliert | fast wie echt: physikalischer Himmel mit Wolken, Mond und Sternen, Licht aus dem Himmel, filmische Farben, Bäume mit Ästen, Rinde und Blättern, Felsen mit Steinstruktur, Boden mit Laub, Kies und Sand, dichtes Gras, Wasser mit Tiefe und Uferschaum, Tiere mit natürlichen Proportionen und Fell |
+| 5 | Realistisch | wie Stufe 4, dazu Umgebungsverdeckung (weiche Kontaktschatten), dichteres Fell, das dichteste Gras und schärfere Schatten (braucht einen starken Computer) |
 
-Alle Modelle entstehen aus denselben Voxel-Bauplänen. In den Stufen 3 bis 5 werden die Quader über ein
-Abstandsfeld zu organischen Formen verschmolzen (`src/smooth.js`). Beim Wechsel lädt das Spiel kurz neu
-und setzt den Spielstand fort. Auf dem Handy werden die Formen automatisch etwas gröber berechnet.
+Die Tiere entstehen aus denselben Voxel-Bauplänen. In den Stufen 3 bis 5 werden die Quader über ein
+Abstandsfeld zu organischen Formen verschmolzen (`src/smooth.js`). In den Stufen 4 und 5 bekommen sie
+natürlichere Proportionen und Fell aus vielen Schichten (`src/fur.js`). Pflanzen, Felsen, Boden und Gras
+werden dort durch eigene, realistische Modelle und im Code gemalte Texturen ersetzt (`src/realdecor.js`,
+`src/realtex.js`). Beim Wechsel lädt das Spiel kurz neu und setzt den Spielstand fort. Auf dem Handy werden
+die Formen automatisch etwas gröber berechnet.
+
+Alle Bilder und Texturen werden beim Laden im Code erzeugt, es gibt keine Bilddateien außer den App-Icons.
 
 ## Was es gibt
 
@@ -112,7 +117,9 @@ Auf Tablets und Handys erscheinen automatisch ein Joystick und Touch-Knöpfe.
 
 ## Technik
 
-- [three.js](https://threejs.org) r187, liegt in `vendor/` (MIT-Lizenz, siehe `vendor/three-LICENSE.txt`)
+- [three.js](https://threejs.org) r187, liegt in `vendor/` (MIT-Lizenz, siehe `vendor/three-LICENSE.txt`).
+  Aus den three.js-Beispielen liegen unverändert in `vendor/jsm/`: Himmel (`Sky.js`), Nachbearbeitung
+  (EffectComposer, GTAO, Bloom, Output) und Hilfsfunktionen.
 - Alle Modelle (Tiere, Bäume, Pilze …) werden im Code aus Voxeln erzeugt, es gibt keine Bilddateien.
 - Soundeffekte werden mit der Web Audio API synthetisiert.
 
@@ -124,6 +131,12 @@ Auf Tablets und Handys erscheinen automatisch ein Joystick und Touch-Knöpfe.
 | `src/materials.js` | Materialien und Shader-Effekte (Durchsicht, Glanz, Wind, Fell, Bodendetails) |
 | `src/grass.js` | Wehendes Grasmeer |
 | `src/seethrough.js` | Durchsicht: verdeckende Bäume, Felsen und Tiere werden durchsichtig |
+| `src/realism.js` | Stufen 4/5: Himmel, Umgebungslicht, Dunst, Nachbearbeitung |
+| `src/realtex.js` | Stufen 4/5: im Code gemalte Texturen (Böden, Rinde, Blätter, Blüten) |
+| `src/realdecor.js` | Stufen 4/5: Bäume, Büsche, Blumen, Pilze, Felsen … |
+| `src/realmat.js` | Stufen 4/5: Gelände-Material mit acht Bodenarten |
+| `src/realgrass.js` | Stufen 4/5: realistisches Gras |
+| `src/fur.js` | Stufen 4/5: Fell aus Schichten |
 | `src/keys.js` | Tasten- bzw. Knopfnamen in Hinweisen (Tastatur oder Touch) |
 | `src/gfx.js` | Die 5 Grafikstufen |
 | `src/decor.js` | Bäume, Pflanzen, Pilze, Höhlen |

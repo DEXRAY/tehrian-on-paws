@@ -187,6 +187,11 @@ export class Creature {
       down: this.down, hop: this.def.hop, happy: this.happy > 0, tired: this.tired || 0,
     });
     if (this.happy > 0) this.happy -= dt;
+    // Fell nur in der Nähe der Kamera zeichnen (spart viel Grafikleistung)
+    if (this.rig.fur && this.rig.fur.length) {
+      const near = !this.seeAmt && this.root.visible && this.game.camera.position.distanceToSquared(this.pos) < 225;
+      if (near !== this.furOn) { this.furOn = near; for (const f of this.rig.fur) f.visible = near; }
+    }
     if (this.flash > 0) {
       this.flash -= dt;
       const f = Math.max(0, this.flash) * 4;

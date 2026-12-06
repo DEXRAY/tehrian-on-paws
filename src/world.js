@@ -10,6 +10,8 @@ import { decorMaterial as sharedMaterial } from './models.js';
 import { GFX } from './gfx.js';
 import { terrainMaterial, baseMaterial, patchMaterial, timeUniform } from './materials.js';
 import { OccluderGrid } from './seethrough.js';
+import { realTerrainMaterial } from './realmat.js';
+import { makeRealDecor, makeRealBerries, realMaterials, makeRealLuckyShroom } from './realdecor.js';
 
 export const WORLD_R = 150;
 export const FOREST_R = 56;
@@ -77,6 +79,8 @@ export class World {
     this.colors = new Uint32Array(N * N);
     this.dens = new Uint8Array(N * N); // Grasdichte 0..255
     this.dom = new Uint8Array(N * N); // vorherrschendes Biom
+    this.real = !!GFX.real;
+    if (this.real) this.surf = new Float32Array(N * N * 8); // Bodenarten je Feld (realistische Grafik)
     this.smooth = !!GFX.smooth;
     this.colliderGrid = new Map();
     this.group = new THREE.Group();
@@ -196,6 +200,13 @@ export class World {
         this.colors[j * N + i] = this._tileColor(x, z, h, w, i, j);
         const dom = w.indexOf(Math.max(...w));
         this.dom[j * N + i] = dom;
+        if (this.real) {
+          const o = (j * N + i) * 8, rw = this.raw[j * N + i];
+          for (let k = 0; k < 5; k++) this.surf[o + k] = w[k];
+          this.surf[o + 5] = this.onPath(x, z) ? 1 : 0;
+          this.surf[o + 6] = rw <= WATER_Y + 0.28 ? 1 : 0;
+          this.surf[o + 7] = dom === 3 && h > 5 ? 1 : 0;
+        }
         let dn = [1.0, 0.8, 0.85, 0.14, 0][dom];
         if (h <= WATER_Y + 0.15 || (dom === 3 && h > 5)) dn = 0;
         else if (this.onPath(x, z)) dn *= 0.08;
@@ -354,7 +365,24 @@ export class World {
 
   _buildSmoothTerrain() {
     const CH = 32, M = N + 1;
-    const mat = terrainMaterial();
+    const mat = this.real ? realTerrainMaterial() : terrainMaterial();
+    // Bodenarten an den Ecken (realistische Grafik)
+    let cs = null;
+    if (this.real) {
+      cs = new Float32Array(M * M * 8);
+      const cnt = new Uint8Array(M * M);
+      for (let j = 0; j < N; j++) {
+        for (let i = 0; i < N; i++) {
+          const o = (j * N + i) * 8;
+          for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+            const k = (j + dj) * M + (i + di);
+            for (let q = 0; q < 8; q++) cs[k * 8 + q] += this.surf[o + q];
+            cnt[k]++;
+          }
+        }
+      }
+      for (let k = 0; k < M * M; k++) for (let q = 0; q < 8; q++) cs[k * 8 + q] /= cnt[k];
+    }
     this.terrainMaterial = mat;
     const H = this.cornerH;
     // Eckfarben: Mittel der angrenzenden Felder, steile Hänge werden felsig
@@ -396,6 +424,7 @@ export class World {
       for (let ci = 0; ci < N; ci += CH) {
         const w = Math.min(CH, N - ci), d = Math.min(CH, N - cj);
         const pos = new Float32Array((w + 1) * (d + 1) * 3), col = new Float32Array(pos.length), nor = new Float32Array(pos.length);
+        const aw1 = cs ? new Float32Array((w + 1) * (d + 1) * 4) : null, aw2 = cs ? new Float32Array((w + 1) * (d + 1) * 4) : null;
         let v = 0;
         for (let b = 0; b <= d; b++) {
           for (let a = 0; a <= w; a++, v++) {
@@ -403,6 +432,7 @@ export class World {
             pos[v * 3] = ci + a - EXT; pos[v * 3 + 1] = H[k]; pos[v * 3 + 2] = cj + b - EXT;
             col[v * 3] = cc[k * 3]; col[v * 3 + 1] = cc[k * 3 + 1]; col[v * 3 + 2] = cc[k * 3 + 2];
             nor[v * 3] = nrm[k * 3]; nor[v * 3 + 1] = nrm[k * 3 + 1]; nor[v * 3 + 2] = nrm[k * 3 + 2];
+            if (cs) for (let q = 0; q < 4; q++) { aw1[v * 4 + q] = cs[k * 8 + q]; aw2[v * 4 + q] = cs[k * 8 + 4 + q]; }
           }
         }
         const idx = [];
@@ -419,6 +449,7 @@ export class World {
         g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
         g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
         g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        if (cs) { g.setAttribute('aW1', new THREE.BufferAttribute(aw1, 4)); g.setAttribute('aW2', new THREE.BufferAttribute(aw2, 4)); }
         g.setIndex(idx);
         g.computeBoundingSphere();
         const m = new THREE.Mesh(g, mat);
@@ -434,8 +465,37 @@ export class World {
       const g = new THREE.CircleGeometry(WORLD_R + 6, 96);
       g.rotateX(-Math.PI / 2);
       const mat = new THREE.MeshStandardMaterial({ color: 0x3f9fd8, roughness: 0.07, metalness: 0.05, transparent: true, opacity: 0.8 });
+      let hTex = null;
+      if (this.real) {
+        // Höhe des Bodens als Textur: daraus Wassertiefe, Farbe und Uferschaum
+        const M = N + 1, hd = new Uint16Array(M * M);
+        for (let k = 0; k < M * M; k++) hd[k] = THREE.DataUtils.toHalfFloat(this.cornerH[k]);
+        hTex = new THREE.DataTexture(hd, M, M, THREE.RedFormat, THREE.HalfFloatType);
+        hTex.magFilter = hTex.minFilter = THREE.LinearFilter;
+        hTex.needsUpdate = true;
+        mat.roughness = 0.04;
+      }
       mat.onBeforeCompile = (shader) => {
         shader.uniforms.uTime = timeUniform;
+        if (hTex) {
+          shader.uniforms.tHeight = { value: hTex };
+          shader.fragmentShader = shader.fragmentShader
+            .replace('#include <common>', `#include <common>
+uniform sampler2D tHeight;
+float wHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float wNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(wHash(i), wHash(i + vec2(1, 0)), f.x), mix(wHash(i + vec2(0, 1)), wHash(i + vec2(1, 1)), f.x), f.y); }`)
+            .replace('#include <color_fragment>', `#include <color_fragment>
+float wDepth = ${WATER_Y.toFixed(3)} - texture2D(tHeight, (vWPos.xz + ${EXT.toFixed(1)} + 0.5) / ${(N + 1).toFixed(1)}).r;
+float dK = smoothstep(0.0, 1.4, wDepth);
+diffuseColor.rgb = mix(vec3(0.16, 0.30, 0.26), vec3(0.015, 0.06, 0.08), dK);
+diffuseColor.a = mix(0.25, 0.94, smoothstep(0.0, 0.9, wDepth));
+float foamN = wNoise(vWPos.xz * 3.0 + uTime * 0.4) * 0.6 + wNoise(vWPos.xz * 7.0 - uTime * 0.3) * 0.4;
+float foam = (1.0 - smoothstep(0.02, 0.16 + 0.06 * sin(uTime * 1.3 + vWPos.x), wDepth)) * smoothstep(0.35, 0.7, foamN);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.85, 0.9, 0.92), foam * 0.8);
+diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
+            .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.6, foam);');
+        }
         shader.vertexShader = shader.vertexShader
           .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
           .replace('#include <project_vertex>', '#include <project_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
@@ -596,13 +656,22 @@ export class World {
       }
     }
     const geoCache = {};
+    // realistische Grafik: eigene Modelle und Materialien je Typ (sonst die weichen Voxel-Formen)
+    const realCache = {};
+    const realFor = (type) => {
+      if (!this.real) return null;
+      if (!(type in realCache)) realCache[type] = makeRealDecor(type, 11 + type.length);
+      return realCache[type];
+    };
     this.decorMeshes = {};
     this.chunks = [];
     for (const key of Object.keys(chunked)) {
       const type = key.split('|')[0];
       const list = chunked[key];
-      const geo = geoCache[type] || (geoCache[type] = makeDecorGeometry(type, 11 + type.length));
-      const im = new THREE.InstancedMesh(geo, sharedMaterial, list.length);
+      const rd = realFor(type);
+      const geo = rd ? rd.geo : (geoCache[type] || (geoCache[type] = makeDecorGeometry(type, 11 + type.length)));
+      const im = new THREE.InstancedMesh(geo, rd ? rd.mat : sharedMaterial, list.length);
+      if (rd && rd.depthMat) im.customDepthMaterial = rd.depthMat;
       const info = DECOR_INFO[type] || { r: 0 };
       list.forEach(([x, y, z, rot, s], i) => {
         q.setFromAxisAngle(up, rot);
@@ -623,7 +692,7 @@ export class World {
         }
         if (type === 'berrybush') this.berryBushes.push({ x, z, y, rot, s, idx: i, has: true, regrow: 0 });
       });
-      im.castShadow = !!info.shadow;
+      im.castShadow = !!info.shadow || (this.real && (type === 'fern' || type === 'tallgrass' || type.startsWith('flower') || type === 'reed'));
       im.computeBoundingSphere();
       this.group.add(im);
       (this.decorMeshes[type] || (this.decorMeshes[type] = [])).push(im);
@@ -634,8 +703,8 @@ export class World {
     }
     // Beeren als eigene Instanzen (damit sie verschwinden können)
     if (this.berryBushes.length) {
-      const bg = makeDecorGeometry('berries', 5);
-      const im = new THREE.InstancedMesh(bg, sharedMaterial, this.berryBushes.length);
+      const bg = this.real ? makeRealBerries(5) : makeDecorGeometry('berries', 5);
+      const im = new THREE.InstancedMesh(bg, this.real ? realMaterials().foliage : sharedMaterial, this.berryBushes.length);
       this.berryBushes.forEach((bb, i) => {
         q.setFromAxisAngle(up, bb.rot);
         m4.compose(v.set(bb.x, bb.y, bb.z), q, sc.set(bb.s, bb.s, bb.s));
@@ -664,7 +733,7 @@ export class World {
     this.nestGeo = makeNestGeometry();
     for (const c of this.caves) {
       const [rc, mc] = rockCols[c.biome];
-      const m = new THREE.Mesh(makeCaveGeometry(rc, mc, c.id + 3), sharedMaterial);
+      const m = new THREE.Mesh(makeCaveGeometry(rc, mc, c.id + 3), this.real ? this._caveMaterial() : sharedMaterial);
       m.position.set(c.x, c.h, c.z);
       m.rotation.y = c.rot;
       m.castShadow = true;
@@ -677,6 +746,15 @@ export class World {
       this._addCollider(c.x - c.fwdX * 0.6 + c.fwdZ * 1.4, c.z - c.fwdZ * 0.6 - c.fwdX * 1.4, 1.4);
       this._addCollider(c.x - c.fwdX * 0.6 - c.fwdZ * 1.4, c.z - c.fwdZ * 0.6 + c.fwdX * 1.4, 1.4);
     }
+  }
+
+  // Höhlenfelsen in der realistischen Grafik: Steinstruktur über den bisherigen Farben
+  _caveMaterial() {
+    if (!this.caveMat) {
+      const rock = realMaterials().rock;
+      this.caveMat = rock;
+    }
+    return this.caveMat;
   }
 
   showNest(cave) {
@@ -692,9 +770,10 @@ export class World {
   }
 
   _buildArenas() {
-    const geo = makeDecorGeometry('standingstone', 4);
+    const rs = this.real ? makeRealDecor('standingstone', 4) : null;
+    const geo = rs ? rs.geo : makeDecorGeometry('standingstone', 4);
     const count = this.arenas.length * 8;
-    const im = new THREE.InstancedMesh(geo, sharedMaterial, count);
+    const im = new THREE.InstancedMesh(geo, rs ? rs.mat : sharedMaterial, count);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     let n = 0;
     for (const a of this.arenas) {
@@ -713,7 +792,8 @@ export class World {
   }
 
   _buildGates() {
-    const geo = makeDecorGeometry('bramble', 21);
+    const rb = this.real ? makeRealDecor('bramble', 21) : null;
+    const geo = rb ? rb.geo : makeDecorGeometry('bramble', 21);
     const groups = new Map();
     const addPiece = (key, guards, x, z) => {
       let g = groups.get(key);
@@ -740,7 +820,8 @@ export class World {
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     const rnd = mulberry32(this.seed + 5);
     for (const [key, g] of groups) {
-      const im = new THREE.InstancedMesh(geo, sharedMaterial, g.pts.length);
+      const im = new THREE.InstancedMesh(geo, rb ? rb.mat : sharedMaterial, g.pts.length);
+      if (rb && rb.depthMat) im.customDepthMaterial = rb.depthMat;
       g.pts.forEach(([x, z], i) => {
         q.setFromAxisAngle(up, Math.floor(rnd() * 4) * Math.PI / 2);
         const s = 0.85 + rnd() * 0.35;
@@ -773,7 +854,7 @@ export class World {
   }
 
   _buildShrooms(rnd) {
-    const geo = makeLuckyShroomGeometry();
+    const geo = this.real ? makeRealLuckyShroom() : makeLuckyShroomGeometry();
     this.shroomMaterial = patchMaterial(baseMaterial({ emissive: 0x6a5000, emissiveIntensity: 0.6 }), { gloss: GFX.smooth });
     let id = 0;
     for (let b = 0; b < 5; b++) {

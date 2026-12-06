@@ -16,8 +16,10 @@ import { LOW_DETAIL, IS_TOUCH } from './device.js';
 import { GFX } from './gfx.js';
 import { timeUniform } from './materials.js';
 import { GrassField } from './grass.js';
+import { RealGrass } from './realgrass.js';
 import { K } from './keys.js';
 import { SeeThrough, blocksView } from './seethrough.js';
+import { RealSky } from './realism.js';
 
 const WORLD_SEED = 4242;
 const SAVE_KEY = 'tehrian_save_v1';
@@ -69,8 +71,14 @@ export class Game {
     this.scene.add(this.sun.target);
 
     this.world = new World(this.scene, WORLD_SEED, { low: LOW_DETAIL });
-    if (GFX.sky) this._buildSky();
-    this.grass = GFX.grass > 0 ? new GrassField(this.scene, this.world, GFX.grass, GFX.grassR) : null;
+    if (GFX.real) {
+      // Realistisch: physikalischer Himmel mit Wolken und Umgebungslicht aus dem Himmel
+      this.realSky = new RealSky(renderer, this.scene, this.camera);
+      this.scene.background = null;
+      for (const c of this.world.clouds) c.visible = false;
+    } else if (GFX.sky) this._buildSky();
+    const GrassCls = GFX.real ? RealGrass : GrassField;
+    this.grass = GFX.grass > 0 ? new GrassCls(this.scene, this.world, GFX.grass, GFX.grassR) : null;
     this.seeThrough = new SeeThrough(this.scene, this.world.occ);
     this.fx = new Particles(this.scene);
     this.overlay = new Overlay(document.getElementById('overlay'), this.camera);
@@ -1150,6 +1158,7 @@ export class Game {
     const dayF = smoothstep(-0.18, 0.22, elev);
     const dusk = Math.max(0, 1 - Math.abs(elev - 0.05) / 0.3);
     this.dayF = dayF;
+    if (this.realSky) { this._realDayNight(dt, fixed, ang, elev, dayF); return; }
     const sky = SKY.night.clone().lerp(SKY.day, dayF).lerp(SKY.dusk, dusk * 0.45);
     this.scene.background.copy(sky);
     const b = this.player ? biomeAt(this.player.pos.x, this.player.pos.z) : 0;
@@ -1183,6 +1192,42 @@ export class Game {
     if (this.player && dayF < 0.4 && Math.random() < dt * 8 && (b === 0 || b === 2 || b === 1)) {
       const p = this.player.pos;
       this.fx.spawn(p.x + (Math.random() - 0.5) * 24, p.y + 0.5 + Math.random() * 2, p.z + (Math.random() - 0.5) * 24, { color: 0xeaff7a, spread: 0.6, up: 0.4, gravity: -0.05, size: 0.09, life: 3 });
+    }
+  }
+
+  // Tag und Nacht in der realistischen Darstellung
+  _realDayNight(dt, fixed, ang, elev, dayF) {
+    const sunDir = new THREE.Vector3(Math.cos(ang), elev, 0.42).normalize();
+    const moonDir = new THREE.Vector3(-Math.cos(ang) * 0.6, Math.max(0.3, -elev), -0.45).normalize();
+    const night = 1 - smoothstep(-0.22, 0.02, elev);
+    this.realSky.update(fixed !== undefined ? 1 : dt, this.time, sunDir, moonDir, night);
+    this.scene.fog.color.lerp(this.realSky.fogColor, fixed !== undefined ? 1 : Math.min(1, dt * 1.5));
+    // Sonnenlicht: mittags fast weiß, tief am Himmel warm; nachts kühles Mondlicht
+    const sunUp = smoothstep(-0.04, 0.38, elev);
+    const warm = 1 - smoothstep(0.04, 0.5, elev);
+    const isDay = elev > -0.05;
+    if (isDay) {
+      this.sun.color.setRGB(1, 0.95 - warm * 0.3, 0.88 - warm * 0.5);
+      this.sun.intensity = 6.5 * sunUp;
+    } else {
+      this.sun.color.setHex(0x9fb2e8);
+      this.sun.intensity = 1.3 * night;
+    }
+    this.hemi.intensity = 0.08 + 0.1 * dayF + 0.5 * night;
+    this.hemi.color.setHex(0x8899cc).lerp(C(0xcfe4ff), dayF);
+    this.hemi.groundColor.setHex(0x1a1f2a).lerp(C(0x4a5a38), dayF);
+    const dir = isDay ? new THREE.Vector3(sunDir.x, Math.max(0.12, sunDir.y), sunDir.z) : moonDir.clone();
+    dir.normalize();
+    const tgt = this.player ? this.player.pos : this.camTarget;
+    this.sun.target.position.set(Math.round(tgt.x), 0, Math.round(tgt.z));
+    this.sun.position.copy(this.sun.target.position).addScaledVector(dir, 90);
+    this.world.shroomMaterial.emissiveIntensity = 0.4 + (1 - dayF) * 1.4;
+    if (this.player && dayF < 0.4 && Math.random() < dt * 8) {
+      const b = biomeAt(this.player.pos.x, this.player.pos.z);
+      if (b <= 2) {
+        const p = this.player.pos;
+        this.fx.spawn(p.x + (Math.random() - 0.5) * 24, p.y + 0.5 + Math.random() * 2, p.z + (Math.random() - 0.5) * 24, { color: 0xeaff7a, spread: 0.6, up: 0.4, gravity: -0.05, size: 0.09, life: 3 });
+      }
     }
   }
 

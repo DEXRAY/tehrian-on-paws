@@ -6,6 +6,24 @@ import { GFX } from './gfx.js';
 // Weiche Grafik: Die Quader werden ohnehin abgerundet. Die flachen „Stufen-Platten“, die im
 // Klötzchen-Look eine Kante abschrägen, würden dort wie ein Stirnband oder Deckel abstehen.
 const SM = !!GFX.smooth;
+// Realistische Grafik: natürliche Proportionen, kleinere Augen, Fell aus Schichten
+const REAL = !!GFX.real;
+import { furMaterial, furShells } from './fur.js';
+
+function realisticParams(p) {
+  const small = p.bodyL <= 7; // Maus, Hamster & Co. haben auch in echt große Köpfe
+  const k = small ? 0.88 : 0.74;
+  // Katzen kurze, Wölfe mittlere, Füchse lange schmale Schnauze
+  const sk = p.ears === 'tuft' ? 1.1 : p.snoutL >= 3.5 ? 1.28 : small ? 1.2 : 1.6;
+  return {
+    ...p,
+    headW: p.headW * k, headH: p.headH * k, headL: p.headL * (small ? 0.92 : 0.86),
+    snoutL: p.snoutL * sk + (small ? 0 : 0.3), snoutW: p.snoutW * 0.82, snoutH: p.snoutH * 0.85,
+    bodyL: p.bodyL * (small ? 1.05 : 1.12), legH: p.legH * (small ? 1.05 : 1.18), legW: p.legW * (small ? 0.85 : 0.72),
+    earH: (p.earH || 0) * (small ? 0.95 : 0.9),
+    eyeSize: small ? 1.5 : 1.25,
+  };
+}
 
 const EYE = 0x1a1420, WHITE = 0xffffff, BLUSH = 0xff9eb5, GOLD = 0xffcf3a, GEM = 0xe8405a;
 // Irisfarben für die weiche Grafik (dort bekommen die Augen Iris, Pupille und Glanz)
@@ -28,7 +46,10 @@ function addEyes(b, ex, ey, ez, es, opts = {}) {
     b.tag = 'eye';
     bm(b, cx - es / 2, ey, ez - 0.2, cx + es / 2, ey + es, ez + 0.25, opts.closed ? darken(opts.closed, 0.8) : SM ? (opts.iris || IRIS) : EYE);
     b.tag = 'decalg';
-    if (!opts.closed && SM) {
+    if (!opts.closed && REAL) {
+      const hx = cx + es * 0.18, hy = ey + es * 0.68;
+      bm(b, hx - 0.2, hy - 0.2, ez + 0.2, hx + 0.2, hy + 0.2, ez + 0.34, WHITE);
+    } else if (!opts.closed && SM) {
       // Glanzpunkte bei beiden Augen auf derselben Seite, damit der Blick geradeaus wirkt
       const hx = cx + es * 0.17, hy = ey + es * 0.7;
       bm(b, hx - 0.38, hy - 0.38, ez + 0.2, hx + 0.38, hy + 0.38, ez + 0.36, WHITE);
@@ -40,7 +61,7 @@ function addEyes(b, ex, ey, ez, es, opts = {}) {
       bm(b, cx - s * (es / 2 - 0.4) - 0.2, ey + 0.3, ez + 0.2, cx - s * (es / 2 - 0.4) + 0.2, ey + 0.7, ez + 0.32, WHITE);
     }
     b.tag = 'decal';
-    if (!opts.noBlush) {
+    if (!opts.noBlush && !REAL) {
       const bx = s * (ex + 0.4);
       bm(b, bx - 0.85, ey - 1.05, ez - 0.2, bx + 0.85, ey - 0.4, ez + 0.18, BLUSH);
     }
@@ -67,6 +88,7 @@ function addCrown(b, cx, y, cz, half) {
 // Vierbeiner (Fuchs, Luchs, Wolf, Maus, Hase, Reh, Bär ...)
 // ---------------------------------------------------------------------------
 function buildQuad(p, c, opt) {
+  if (REAL) p = realisticParams(p);
   const W = p.bodyW, H = p.bodyH, L = p.bodyL, lh = p.legH, lw = p.legW;
   const hw = p.headW, hh = p.headH, hl = p.headL;
   const sl = p.snoutL, sw = p.snoutW, sh = p.snoutH;
@@ -85,7 +107,12 @@ function buildQuad(p, c, opt) {
 
   // Körper (Drehpunkt auf Hüfthöhe)
   const bb = new VoxBuilder('animal');
-  bm(bb, -W / 2, -0.6, -L / 2, W / 2, SM ? H - 0.45 : H - 0.9, L / 2, main);
+  if (REAL) {
+    // Brustkorb vorn breiter und tiefer, Hüften schmaler, Hals zum Kopf hin
+    bm(bb, -W * 0.42, -0.3, -L / 2, W * 0.42, H - 0.6, L * 0.1, main);
+    bm(bb, -W / 2, -0.8, -L * 0.15, W / 2, H - 0.4, L / 2, main);
+    bm(bb, -W * 0.36, H * 0.3, L / 2 - 2.2, W * 0.36, H + 0.5, L / 2 + 0.4, main);
+  } else bm(bb, -W / 2, -0.6, -L / 2, W / 2, SM ? H - 0.45 : H - 0.9, L / 2, main);
   if (!SM) bm(bb, -W / 2 + 0.6, H - 0.9, -L / 2 + 0.6, W / 2 - 0.6, H - 0.4, L / 2 - 0.6, main);
   // Bauch und Brust: in der weichen Grafik nur aufgemalt (sonst stehen sie wie ein Kragen ab)
   if (SM) bb.tag = 'decal';
@@ -131,7 +158,19 @@ function buildQuad(p, c, opt) {
   // Schnauze
   const snoutCol = p.snout === 'pig' ? main : (p.headPattern === 'badger' ? c.inner : belly);
   const sy0 = hy0 + 0.1;
-  bm(hb, -sw / 2, sy0, hz1 - 0.4, sw / 2, sy0 + sh, hz1 + sl, snoutCol);
+  let noseY0 = sy0 + sh - 1.1, noseY1 = sy0 + sh + 0.15, noseW = 0.95;
+  if (REAL && p.snout !== 'pig') {
+    // kegelförmige Schnauze: oben Fellfarbe, darunter heller Unterkiefer
+    const top = p.headPattern === 'badger' ? c.inner : headMain;
+    const S3 = 3;
+    for (let i = 0; i < S3; i++) {
+      const t0 = i / S3, t1 = (i + 1) / S3, k = 1 - t0 * 0.45, dy = -t0 * sh * 0.25;
+      bm(hb, -sw / 2 * k, sy0 + dy + sh * 0.3, hz1 - 0.6 + sl * t0, sw / 2 * k, sy0 + dy + sh * k, hz1 + sl * t1 + 0.15, top);
+    }
+    bm(hb, -sw / 2 * 0.78, sy0 - 0.25, hz1 - 1.0, sw / 2 * 0.78, sy0 + sh * 0.42, hz1 + sl * 0.82, snoutCol);
+    const tipTop = sy0 - sh * 0.1667 + sh * 0.7;
+    noseY0 = tipTop - 0.85; noseY1 = tipTop + 0.15; noseW = 0.72;
+  } else bm(hb, -sw / 2, sy0, hz1 - 0.4, sw / 2, sy0 + sh, hz1 + sl, snoutCol);
   if (p.snout === 'pig') {
     hb.tag = 'nose';
     bm(hb, -sw / 2 + 0.3, sy0 + 0.3, hz1 + sl - 0.1, sw / 2 - 0.3, sy0 + sh - 0.3, hz1 + sl + 0.6, c.nose);
@@ -139,7 +178,7 @@ function buildQuad(p, c, opt) {
     for (const s of [-1, 1]) bm(hb, s * 0.5, sy0 + 0.9, hz1 + sl + 0.55, s * 1.2, sy0 + 1.8, hz1 + sl + 0.7, darken(c.nose, 0.5));
   } else {
     hb.tag = 'nose';
-    bm(hb, -0.95, sy0 + sh - 1.1, hz1 + sl - 0.2, 0.95, sy0 + sh + 0.15, hz1 + sl + 0.45, c.nose);
+    bm(hb, -noseW, noseY0, hz1 + sl - 0.2, noseW, noseY1, hz1 + sl + 0.45, c.nose);
     hb.tag = null;
   }
   if (p.tusks) {
@@ -151,16 +190,18 @@ function buildQuad(p, c, opt) {
   let ey = sy0 + sh + 0.35;
   if (ey + es > hy1 - 0.6) ey = hy1 - 0.6 - es;
   const ex = Math.max(es / 2 + 0.6, hw * 0.27 + 0.2);
-  addEyes(hb, SM ? ex * 0.86 : ex, ey, hz1, es, { patch: p.headPattern === 'eyepatch' ? dark : null });
+  const irisReal = p.ears === 'pointy' || p.ears === 'tuft' ? 0xc58a2a : 0x3a2214; // Raubtiere: bernsteinfarben
+  addEyes(hb, SM ? ex * 0.86 : ex, ey, hz1, es, { patch: p.headPattern === 'eyepatch' ? dark : null, iris: REAL ? irisReal : undefined });
 
   // Wangen
   if (p.cheeks) {
     for (const s of [-1, 1]) bm(hb, s * (hw / 2 + 0.25), hy0 - 0.1, hz1 - 3.2, s * (hw / 2 - 1.4), hy0 + 2.3, hz1 + 0.05, belly);
   }
   if (p.ruff) {
+    const rk = REAL ? 0.45 : 1;
     for (const s of [-1, 1]) {
-      bm(hb, s * (hw / 2 - 0.4), hy0 - 0.8, hz0 + 0.4, s * (hw / 2 + 0.9), hy0 + 2.6, hz1 - 1.8, belly);
-      bm(hb, s * (hw / 2 + 0.3), hy0 - 1.7, hz0 + 1.0, s * (hw / 2 + 1.3), hy0 - 0.4, hz0 + 2.6, belly);
+      bm(hb, s * (hw / 2 - 0.4), hy0 - 0.8, hz0 + 0.4, s * (hw / 2 + 0.9 * rk), hy0 + 2.6, hz1 - 1.8, belly);
+      if (!REAL) bm(hb, s * (hw / 2 + 0.3), hy0 - 1.7, hz0 + 1.0, s * (hw / 2 + 1.3), hy0 - 0.4, hz0 + 2.6, belly);
     }
   }
 
@@ -509,6 +550,7 @@ function getParts(model, params, colors, opt) {
 // ---------------------------------------------------------------------------
 // Rig erzeugen
 // ---------------------------------------------------------------------------
+let sharedFur = null;
 export function createRig(model, params, colors, size, opt = {}) {
   const parts = getParts(model, params, colors, opt);
   const material = opt.material || sharedMaterial;
@@ -517,9 +559,18 @@ export function createRig(model, params, colors, size, opt = {}) {
   root.add(inner);
   const scale = VOX * size;
   inner.scale.setScalar(scale);
+  // Fell (nur Säugetiere, nur realistische Grafik)
+  const furOn = REAL && GFX.furShells > 0 && model === 'quad' && opt.fur !== false;
+  const furMat = furOn ? (sharedFur || (sharedFur = furMaterial(GFX.furShells, 0.42, 7))) : null;
+  const fur = [];
   const mk = (geo) => {
     const m = new THREE.Mesh(geo, material);
     m.castShadow = true;
+    if (furOn) {
+      const f = furShells(geo, furMat, GFX.furShells);
+      m.add(f);
+      fur.push(f);
+    }
     return m;
   };
   const body = new THREE.Group();
@@ -561,7 +612,7 @@ export function createRig(model, params, colors, size, opt = {}) {
     return g;
   });
   return {
-    root, inner, body, head, tail, legs, wings, model, tongue,
+    root, inner, body, head, tail, legs, wings, model, tongue, fur, furMat,
     scale,
     legH: parts.legH,
     headBase: head.position.clone(),
