@@ -1,6 +1,11 @@
 // Niedliche Voxel-Tiere: Baupläne, Rig (bewegliche Teile) und Animation.
 import * as THREE from '../vendor/three.module.js';
 import { VoxBuilder, darken } from './voxel.js';
+import { GFX } from './gfx.js';
+
+// Weiche Grafik: Die Quader werden ohnehin abgerundet. Die flachen „Stufen-Platten“, die im
+// Klötzchen-Look eine Kante abschrägen, würden dort wie ein Stirnband oder Deckel abstehen.
+const SM = !!GFX.smooth;
 
 const EYE = 0x1a1420, WHITE = 0xffffff, BLUSH = 0xff9eb5, GOLD = 0xffcf3a, GEM = 0xe8405a;
 export const VOX = 0.1;
@@ -72,10 +77,13 @@ function buildQuad(p, c, opt) {
 
   // Körper (Drehpunkt auf Hüfthöhe)
   const bb = new VoxBuilder('animal');
-  bm(bb, -W / 2, -0.6, -L / 2, W / 2, H - 0.9, L / 2, main);
-  bm(bb, -W / 2 + 0.6, H - 0.9, -L / 2 + 0.6, W / 2 - 0.6, H - 0.4, L / 2 - 0.6, main);
+  bm(bb, -W / 2, -0.6, -L / 2, W / 2, SM ? H - 0.45 : H - 0.9, L / 2, main);
+  if (!SM) bm(bb, -W / 2 + 0.6, H - 0.9, -L / 2 + 0.6, W / 2 - 0.6, H - 0.4, L / 2 - 0.6, main);
+  // Bauch und Brust: in der weichen Grafik nur aufgemalt (sonst stehen sie wie ein Kragen ab)
+  if (SM) bb.tag = 'decal';
   bm(bb, -W / 2 + 1, -0.85, -L / 2 + 1.4, W / 2 - 1, 0.6, L / 2 - 1.2, belly);
   bm(bb, -W / 2 + 1.1, 0.2, L / 2 - 0.3, W / 2 - 1.1, H - 2.2, L / 2 + 0.25, belly);
+  bb.tag = null;
   if (p.pattern === 'spots' || p.pattern === 'fawn') {
     const spot = c.spot || dark;
     const sp = [[1.0, -2.6], [2.4, 0.2], [0.9, 2.4], [2.9, -1.4], [1.6, -0.8], [3.0, 2.0]];
@@ -105,8 +113,8 @@ function buildQuad(p, c, opt) {
   const hy0 = -hh * 0.32, hy1 = hy0 + hh, hz0 = -hl * 0.3, hz1 = hz0 + hl;
   let headMain = main;
   if (p.headPattern === 'badger') headMain = c.inner;
-  bm(hb, -hw / 2, hy0, hz0, hw / 2, hy1 - 0.8, hz1, headMain);
-  bm(hb, -hw / 2 + 0.7, hy1 - 0.8, hz0 + 0.5, hw / 2 - 0.7, hy1, hz1 - 0.5, headMain);
+  bm(hb, -hw / 2, hy0, hz0, hw / 2, SM ? hy1 - 0.1 : hy1 - 0.8, hz1, headMain);
+  if (!SM) bm(hb, -hw / 2 + 0.7, hy1 - 0.8, hz0 + 0.5, hw / 2 - 0.7, hy1, hz1 - 0.5, headMain);
   if (p.headPattern === 'badger') {
     for (const s of [-1, 1]) bm(hb, s * 1.0, hy0 + 1.2, hz0 - 0.05, s * (hw / 2 + 0.06), hy1 + 0.06, hz1 + 0.06, dark);
   }
@@ -157,15 +165,27 @@ function buildQuad(p, c, opt) {
     switch (p.ears) {
       case 'pointy':
       case 'tuft': {
-        bm(hb, x - 1.5, hy1 - 0.6, ez - 0.55, x + 1.5, hy1 + eh * 0.42, ez + 0.55, main);
-        bm(hb, x - 1.0, hy1 + eh * 0.42, ez - 0.55, x + 1.0, hy1 + eh * 0.76, ez + 0.55, main);
-        bm(hb, x - 0.5, hy1 + eh * 0.76, ez - 0.55, x + 0.5, hy1 + eh, ez + 0.55, p.ears === 'tuft' ? main : dark);
+        if (SM) {
+          // kegelförmiges Ohr aus mehreren Schichten, die weich verschmelzen
+          const y0 = hy1 - 1.7, y1 = hy1 + eh;
+          const NL = 5;
+          for (let i = 0; i < NL; i++) {
+            const t0 = i / NL, t1 = (i + 1) / NL;
+            const w = 1.35 * (1 - t0 * 0.78);
+            const tipCol = p.ears === 'tuft' ? main : dark;
+            bm(hb, x - w, y0 + (y1 - y0) * t0, ez - 0.6, x + w, y0 + (y1 - y0) * t1 + 0.35, ez + 0.6, i === NL - 1 ? tipCol : main);
+          }
+        } else {
+          bm(hb, x - 1.5, hy1 - 0.6, ez - 0.55, x + 1.5, hy1 + eh * 0.42, ez + 0.55, main);
+          bm(hb, x - 1.0, hy1 + eh * 0.42, ez - 0.55, x + 1.0, hy1 + eh * 0.76, ez + 0.55, main);
+          bm(hb, x - 0.5, hy1 + eh * 0.76, ez - 0.55, x + 0.5, hy1 + eh, ez + 0.55, p.ears === 'tuft' ? main : dark);
+        }
         bm(hb, x - 0.9, hy1 - 0.2, ez + 0.5, x + 0.9, hy1 + eh * 0.58, ez + 0.7, c.inner);
         if (p.ears === 'tuft') bm(hb, x - 0.3, hy1 + eh, ez - 0.3, x + 0.3, hy1 + eh + 1.8, ez + 0.3, c.tip || dark);
         break;
       }
       case 'long': {
-        bm(hb, x - 1.0, hy1 - 0.5, ez - 0.6, x + 1.0, hy1 + eh * 0.6, ez + 0.6, main);
+        bm(hb, x - 1.0, SM ? hy1 - 1.5 : hy1 - 0.5, ez - 0.6, x + 1.0, hy1 + eh * 0.6, ez + 0.6, main);
         bm(hb, x - 1.0 + s * 0.6, hy1 + eh * 0.6, ez - 0.6, x + 1.0 + s * 0.6, hy1 + eh, ez + 0.6, main);
         bm(hb, x - 0.45, hy1 + 0.2, ez + 0.55, x + 0.45, hy1 + eh * 0.6, ez + 0.75, c.inner);
         bm(hb, x - 0.45 + s * 0.6, hy1 + eh * 0.6, ez + 0.55, x + 0.45 + s * 0.6, hy1 + eh - 0.5, ez + 0.75, c.inner);
@@ -173,12 +193,12 @@ function buildQuad(p, c, opt) {
       }
       case 'round': {
         const r = Math.max(1.3, eh * 0.55);
-        bm(hb, x - r, hy1 - 0.6, ez - 0.5, x + r, hy1 + eh, ez + 0.5, main);
+        bm(hb, x - r, SM ? hy1 - 1.4 : hy1 - 0.6, ez - 0.5, x + r, hy1 + eh, ez + 0.5, main);
         bm(hb, x - r + 0.55, hy1 - 0.1, ez + 0.45, x + r - 0.55, hy1 + eh - 0.55, ez + 0.65, c.inner);
         break;
       }
       case 'small':
-        bm(hb, x - 0.8, hy1 - 0.4, ez - 0.45, x + 0.8, hy1 + eh, ez + 0.45, main);
+        bm(hb, x - 0.8, SM ? hy1 - 1.2 : hy1 - 0.4, ez - 0.45, x + 0.8, hy1 + eh, ez + 0.45, main);
         break;
       case 'side': {
         bm(hb, s * (hw / 2 - 0.3), hy1 - 1.8, ez - 0.5, s * (hw / 2 + eh), hy1 - 0.3, ez + 0.5, main);
@@ -291,8 +311,8 @@ function buildBird(p, c, opt) {
   const legGeo = lb.geometry();
 
   const bb = new VoxBuilder('animal');
-  bm(bb, -W / 2, -0.4, -L / 2, W / 2, H - 1, L / 2, c.main);
-  bm(bb, -W / 2 + 0.6, H - 1, -L / 2 + 0.6, W / 2 - 0.6, H - 0.4, L / 2 - 0.6, c.main);
+  bm(bb, -W / 2, -0.4, -L / 2, W / 2, SM ? H - 0.45 : H - 1, L / 2, c.main);
+  if (!SM) bm(bb, -W / 2 + 0.6, H - 1, -L / 2 + 0.6, W / 2 - 0.6, H - 0.4, L / 2 - 0.6, c.main);
   bm(bb, -W / 2 + 0.6, -0.6, -L / 2 + 1.2, W / 2 - 0.6, H * 0.55, L / 2 + 0.15, c.belly);
 
   const hb = new VoxBuilder('animal');
@@ -301,8 +321,8 @@ function buildBird(p, c, opt) {
     bm(hb, -1.1, -0.5, -0.6, 1.1, p.neck + 0.5, 1.2, c.head);
     ny = p.neck;
   }
-  bm(hb, -hw / 2, ny, -hl / 2 + 0.6, hw / 2, ny + hh - 0.6, hl / 2 + 0.6, c.head);
-  bm(hb, -hw / 2 + 0.5, ny + hh - 0.6, -hl / 2 + 1.0, hw / 2 - 0.5, ny + hh, hl / 2 + 0.2, c.head);
+  bm(hb, -hw / 2, ny, -hl / 2 + 0.6, hw / 2, SM ? ny + hh - 0.1 : ny + hh - 0.6, hl / 2 + 0.6, c.head);
+  if (!SM) bm(hb, -hw / 2 + 0.5, ny + hh - 0.6, -hl / 2 + 1.0, hw / 2 - 0.5, ny + hh, hl / 2 + 0.2, c.head);
   const fz = hl / 2 + 0.6;
   if (p.beak === 'duck') bm(hb, -1.3, ny + 0.6, fz - 0.2, 1.3, ny + 1.5, fz + 2.4, c.beak);
   else if (p.beak === 'long') bm(hb, -0.8, ny + 0.7, fz - 0.2, 0.8, ny + 1.9, fz + 2.4, c.beak);
@@ -341,8 +361,8 @@ function buildBird(p, c, opt) {
 function buildFrog(p, c, opt) {
   const lh = 1.2;
   const bb = new VoxBuilder('animal');
-  bm(bb, -3.5, 0, -3.5, 3.5, 3.2, 3, c.main);
-  bm(bb, -3, 3.2, -3, 3, 3.8, 2.5, c.main);
+  bm(bb, -3.5, 0, -3.5, 3.5, SM ? 3.75 : 3.2, 3, c.main);
+  if (!SM) bm(bb, -3, 3.2, -3, 3, 3.8, 2.5, c.main);
   bm(bb, -2.8, -0.2, -2.6, 2.8, 1.6, 3.15, c.belly);
   const spots = [[-1.6, -1.6], [1.2, -0.4], [-0.2, 1.4], [1.9, -2.4]];
   for (const [x, z] of spots) bm(bb, x - 0.55, 3.75, z - 0.55, x + 0.55, 3.95, z + 0.55, p.toad ? c.wart : c.dark);
