@@ -16,7 +16,7 @@ export class Creature {
     this.colors = o.colors;
     this.size = o.size ?? o.def.size;
     this.material = creatureMaterial(o.kind !== 'player' && o.kind !== 'preview');
-    this.rig = createRig(o.def.model, o.def.params, o.colors, this.size, { crown: o.crown, material: this.material });
+    this.rig = createRig(o.def.model, o.def.params, o.colors, this.size, { crown: o.crown, material: this.material, tongue: o.kind === 'player' });
     this.root = this.rig.root;
     game.scene.add(this.root);
     this.pos = new THREE.Vector3(o.x, game.world.groundAt(o.x, o.z), o.z);
@@ -159,6 +159,20 @@ export class Creature {
     this.atkT = 0.28;
   }
 
+  // Weich durchsichtig werden, wenn das Tier die Sicht auf die Spielfigur versperrt
+  setSeeThrough(on, dt) {
+    const u = this.material.userData.uSee;
+    if (!u) return;
+    const amt = (this.seeAmt || 0) + ((on ? 1 : 0) - (this.seeAmt || 0)) * Math.min(1, dt * 9);
+    this.seeAmt = amt < 0.01 && !on ? 0 : amt;
+    const tr = this.seeAmt > 0;
+    if (tr !== this.material.transparent) {
+      this.material.transparent = tr;
+      this.material.needsUpdate = true;
+    }
+    u.value = this.seeAmt;
+  }
+
   updateVisual(dt, time) {
     if (this.atkT > 0) {
       this.atkT -= dt;
@@ -170,7 +184,7 @@ export class Creature {
     animateRig(this.rig, dt, {
       move: Math.min(1, this.speedNow / ref),
       time, attack: this.atk, crouch: this.crouch, air: this.air,
-      down: this.down, hop: this.def.hop, happy: this.happy > 0,
+      down: this.down, hop: this.def.hop, happy: this.happy > 0, tired: this.tired || 0,
     });
     if (this.happy > 0) this.happy -= dt;
     if (this.flash > 0) {

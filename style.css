@@ -146,6 +146,8 @@ kbd { background: #fff; border: 2px solid var(--ink); border-bottom-width: 4px; 
 .bar.hp .fill { background: linear-gradient(#ff9ab8, #f05a8a); }
 .bar.hunger .fill { background: linear-gradient(#ffd27a, #f0a030); }
 .bar.hunger.low { animation: blink 0.8s infinite; }
+.bar.energy.low { animation: blink 0.5s infinite; }
+.bar.energy.low .fill { background: #f08a5a; }
 .bar.energy { height: 7px; }
 .bar.energy .fill { background: linear-gradient(#a8f0ff, #4ac0e8); }
 .bar.xp .fill { background: linear-gradient(#c8a8ff, #8a5cf0); }
@@ -260,6 +262,8 @@ kbd { background: #fff; border: 2px solid var(--ink); border-bottom-width: 4px; 
 .floater.heart { color: #ff7eb6; font-size: 28px; }
 .marker { position: absolute; left: 0; top: 0; font-size: 24px; animation: bob 1.2s ease-in-out infinite; filter: drop-shadow(0 2px 0 rgba(0,0,0,0.4)); }
 .marker.hungry { font-size: 18px; }
+.marker.sweat { font-size: 22px; animation: sweat 0.7s ease-in-out infinite; }
+@keyframes sweat { 0%, 100% { margin-top: 0; } 50% { margin-top: -6px; } }
 
 /* ---------- Laden ---------- */
 #loading { position: fixed; inset: 0; z-index: 50; background: linear-gradient(#8fd4ff, #bfe8c8); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
@@ -286,10 +290,18 @@ body.touch .help .tc { display: table; }
 .tb.active { background: #ffe08a; transform: scale(0.94); }
 .tb.on { background: #c8f0b0; }
 #t-bite { right: calc(18px + var(--sr)); bottom: calc(18px + var(--sb)); width: 80px; height: 80px; font-size: 36px; background: #ffd9c2; }
-#t-jump { right: calc(110px + var(--sr)); bottom: calc(12px + var(--sb)); width: 60px; height: 60px; font-size: 26px; }
-#t-use { right: calc(22px + var(--sr)); bottom: calc(110px + var(--sb)); width: 56px; height: 56px; font-size: 24px; }
-#t-eat { right: calc(104px + var(--sr)); bottom: calc(84px + var(--sb)); width: 52px; height: 52px; font-size: 22px; }
-#t-sneak { right: calc(180px + var(--sr)); bottom: calc(10px + var(--sb)); width: 50px; height: 50px; font-size: 21px; }
+#t-jump { right: calc(112px + var(--sr)); bottom: calc(12px + var(--sb)); width: 62px; height: 62px; font-size: 26px; }
+#t-use { right: calc(24px + var(--sr)); bottom: calc(110px + var(--sb)); width: 62px; height: 62px; font-size: 27px; background: #fff1c8; }
+#t-sneak { right: calc(104px + var(--sr)); bottom: calc(88px + var(--sb)); width: 52px; height: 52px; font-size: 22px; }
+
+/* Fortschrittsring beim Gedrückthalten */
+#hold {
+  position: absolute; left: 50%; top: 38%; width: 74px; height: 74px; margin: -37px 0 0 -37px; border-radius: 50%;
+  background: conic-gradient(#ffd34a var(--p, 0deg), rgba(58,46,63,0.55) 0); display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+}
+#hold span { width: 56px; height: 56px; border-radius: 50%; background: #fff8ec; display: flex; align-items: center; justify-content: center; font-size: 30px; }
+#hold.hidden { display: none; }
 
 /* Hochkant-Hinweis */
 #rotate { display: none; }

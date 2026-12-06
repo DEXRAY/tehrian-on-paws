@@ -4,8 +4,6 @@ const ACTIONS = {
   bite: ['KeyF'],
   jump: ['Space'],
   interact: ['KeyE'],
-  eat: ['KeyR'],
-  sleep: ['KeyZ', 'KeyY'],
   quests: ['KeyQ', 'Tab'],
   map: ['KeyM'],
   pause: ['Escape', 'KeyP'],
@@ -150,6 +148,7 @@ export class Input {
           this.sneakOn = !this.sneakOn;
           el.classList.toggle('on', this.sneakOn);
         } else if (mode === 'hold') this.touchHold.add(action);
+        else if (mode === 'press') { this.pressed.add(action); this.touchHold.add(action); }
         else this.pressed.add(action);
         el.classList.add('active');
         e.preventDefault();
@@ -182,6 +181,13 @@ export class Input {
   }
   get sneak() {
     return this.keys.has('KeyC') || this.keys.has('ControlLeft') || this.touchHold.has('sneak') || !!this.sneakOn;
+  }
+
+  // Wird die Aktionstaste (E bzw. ✋) gerade gehalten?
+  held(action) {
+    if (this.touchHold.has(action)) return true;
+    const codes = ACTIONS[action];
+    return !!codes && codes.some((c) => this.keys.has(c));
   }
 
   take(action) {

@@ -5,6 +5,7 @@ import { WORLD_R, forestRadius } from './world.js';
 import { storage } from './storage.js';
 import { IS_TOUCH, IS_IOS, IS_STANDALONE } from './device.js';
 import { GFX_LEVELS, GFX_LEVEL, DEFAULT_GFX, setGfxLevel } from './gfx.js';
+import { K, keys } from './keys.js';
 
 const $ = (id) => document.getElementById(id);
 const ICON = { fox: '🦊', lynx: '🐱', wolf: '🐺' };
@@ -21,6 +22,7 @@ export class UI {
     this.mapT = 0;
     this.bindButtons();
     this.setupTouch();
+    this.adaptTexts();
     this.showScreen('title');
   }
 
@@ -103,6 +105,17 @@ export class UI {
     $('btn-victory').onclick = () => { this.click(); this.showScreen(null); };
     $('dialog').onclick = () => $('dialog').classList.add('hidden');
     this.refreshSettings();
+  }
+
+  // Feste Texte passend zum Gerät (auf Touch-Geräten keine Tastennamen)
+  adaptTexts() {
+    $('btn-quests-close').textContent = IS_TOUCH ? 'Schließen' : 'Schließen (Q)';
+    $('btn-map-close').textContent = IS_TOUCH ? 'Schließen' : 'Schließen (M)';
+    $('create-hint').textContent = IS_TOUCH ? 'Wische über das Bild, um dein Tier zu drehen.' : 'Ziehe mit der Maus, um dein Tier zu drehen.';
+    if (IS_TOUCH) {
+      for (const id of ['btn-menu', 'btn-quests-m', 'btn-map-m']) $(id).title = $(id).title.replace(/ \(.*\)$/, '');
+      $('hud-food').title = 'Futter in den Pfoten';
+    }
   }
 
   // Eigener Bestätigungsdialog (confirm() ist nicht überall erlaubt)
@@ -266,6 +279,7 @@ export class UI {
     $('bar-hunger').style.width = s.hunger + '%';
     $('bar-hunger').parentElement.classList.toggle('low', s.hunger < 25);
     $('bar-energy').style.width = p.energy + '%';
+    $('bar-energy').parentElement.classList.toggle('low', !!p.exhausted);
     const need = xpForLevel(s.level);
     $('bar-xp').style.width = (100 * s.xp / need) + '%';
     $('txt-xp').textContent = `${s.xp}/${need} EP`;
@@ -322,9 +336,9 @@ export class UI {
     const g = this.game, s = g.s;
     if (!s) return;
     const open = QUESTS.filter((q) => !s.done.includes(q.id)).slice(0, 3);
-    $('quest-tracker').innerHTML = '<div class="qt-title">📜 Aufgaben <span>(Q)</span></div>' + open.map((q) => {
+    $('quest-tracker').innerHTML = `<div class="qt-title">📜 Aufgaben${IS_TOUCH ? '' : ' <span>(Q)</span>'}</div>` + open.map((q) => {
       const p = Math.min(q.n, g.questProgress(q));
-      return `<div class="qt"><div class="qt-name">${q.title}</div><div class="qt-desc">${q.desc}</div>${q.n > 1 ? `<div class="qt-prog"><div style="width:${100 * p / q.n}%"></div><span>${p}/${q.n}</span></div>` : ''}</div>`;
+      return `<div class="qt"><div class="qt-name">${q.title}</div><div class="qt-desc">${keys(q.desc)}</div>${q.n > 1 ? `<div class="qt-prog"><div style="width:${100 * p / q.n}%"></div><span>${p}/${q.n}</span></div>` : ''}</div>`;
     }).join('');
   }
 
@@ -335,7 +349,7 @@ export class UI {
     list.innerHTML = QUESTS.map((q) => {
       const done = s.done.includes(q.id);
       const p = Math.min(q.n, g.questProgress(q));
-      return `<div class="ql ${done ? 'done' : ''}"><div class="ql-check">${done ? '✅' : '⬜'}</div><div class="ql-body"><div class="ql-title">${q.title}</div><div class="ql-desc">${q.desc}</div>` +
+      return `<div class="ql ${done ? 'done' : ''}"><div class="ql-check">${done ? '✅' : '⬜'}</div><div class="ql-body"><div class="ql-title">${q.title}</div><div class="ql-desc">${keys(q.desc)}</div>` +
         `${!done && q.n > 1 ? `<div class="qt-prog"><div style="width:${100 * p / q.n}%"></div><span>${p}/${q.n}</span></div>` : ''}` +
         `<div class="ql-reward">${q.xp ? `+${q.xp} EP` : ''}${q.reward ? ` · 🎁 ${q.reward}` : ''}</div></div></div>`;
     }).join('');
@@ -496,7 +510,7 @@ export class UI {
     const box = $('toasts');
     const el = document.createElement('div');
     el.className = 'toast ' + type;
-    el.textContent = text;
+    el.textContent = keys(text);
     box.appendChild(el);
     const max = document.body.classList.contains('compact') ? 2 : 4;
     while (box.children.length > max) box.firstChild.remove();
@@ -531,10 +545,26 @@ export class UI {
 
   dialog(title, text) {
     const el = $('dialog');
-    el.innerHTML = `<div class="d-title">${title}</div><div class="d-text">${text}</div><div class="d-hint">(Klicken zum Schließen)</div>`;
+    el.innerHTML = `<div class="d-title">${title}</div><div class="d-text">${text}</div><div class="d-hint">(${K.click} zum Schließen)</div>`;
     el.classList.remove('hidden');
     clearTimeout(this.dialogT);
     this.dialogT = setTimeout(() => el.classList.add('hidden'), 7000);
+  }
+
+  // Fortschrittsring beim Gedrückthalten der Aktionstaste (z. B. Schlafen)
+  holdRing(frac, icon = '') {
+    const el = $('hold');
+    if (frac == null) { el.classList.add('hidden'); this.holdIcon = null; return; }
+    el.classList.remove('hidden');
+    el.style.setProperty('--p', Math.min(1, frac) * 360 + 'deg');
+    if (this.holdIcon !== icon) { this.holdIcon = icon; el.querySelector('span').textContent = icon; }
+  }
+
+  // Der ✋-Knopf zeigt, was er gerade tut
+  useIcon(icon) {
+    if (icon === this.lastUseIcon) return;
+    this.lastUseIcon = icon;
+    $('t-use').textContent = icon;
   }
 
   victory() {
@@ -561,11 +591,20 @@ export class UI {
     const compact = () => document.body.classList.toggle('compact', Math.min(window.innerWidth, window.innerHeight) < 540);
     compact();
     window.addEventListener('resize', compact);
-    // Hinweis antippen = Aktion ausführen
-    $('prompt').addEventListener('click', (e) => {
+    // Hinweis antippen = Aktion ausführen (gedrückt halten wie bei der Aktionstaste)
+    let promptAct = null;
+    $('prompt').addEventListener('pointerdown', (e) => {
       const el = e.target.closest('[data-act]') || $('prompt').querySelector('[data-act]');
-      if (el) { this.audio.unlock(); this.input.pressed.add(el.dataset.act); }
+      if (!el) return;
+      e.preventDefault();
+      this.audio.unlock();
+      promptAct = el.dataset.act;
+      this.input.pressed.add(promptAct);
+      this.input.touchHold.add(promptAct);
     });
+    const release = () => { if (promptAct) { this.input.touchHold.delete(promptAct); promptAct = null; } };
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
     $('btn-quests-m').onclick = () => { this.click(); if (this.game.mode === 'play') this.openQuests(); };
     $('btn-map-m').onclick = () => { this.click(); if (this.game.mode === 'play') this.openMap(); };
     $('btn-rotate-ok').onclick = () => { this.click(); document.body.classList.add('allow-portrait'); };
@@ -575,8 +614,7 @@ export class UI {
     this.input.bindTouchControls($('t-zone'), $('t-stick'), $('t-knob'), [
       [$('t-bite'), 'bite', 'tap'],
       [$('t-jump'), 'jump', 'tap'],
-      [$('t-use'), 'interact', 'tap'],
-      [$('t-eat'), 'eat', 'tap'],
+      [$('t-use'), 'interact', 'press'],
       [$('t-sneak'), 'sneak', 'toggle'],
     ]);
   }

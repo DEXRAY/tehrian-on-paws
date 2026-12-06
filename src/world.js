@@ -9,6 +9,7 @@ import {
 import { decorMaterial as sharedMaterial } from './models.js';
 import { GFX } from './gfx.js';
 import { terrainMaterial, baseMaterial, patchMaterial, timeUniform } from './materials.js';
+import { OccluderGrid } from './seethrough.js';
 
 export const WORLD_R = 150;
 export const FOREST_R = 56;
@@ -30,7 +31,7 @@ function normAngle(a) {
   return a;
 }
 
-// Welches Biom liegt an Position x/z? (0 Wald, 1 Wiese, 2 Sumpf, 3 Wüste, 4 Schnee)
+// Welches Biom liegt an Position x/z? (0 Wiese in der Mitte, 1 Wald, 2 Sumpf, 3 Wüste, 4 Schnee)
 export function biomeAt(x, z) {
   const r = Math.hypot(x, z);
   const th = Math.atan2(-z, x);
@@ -87,6 +88,7 @@ export class World {
     this.arenas = [];
     this.shrooms = [];
     this.clouds = [];
+    this.occ = new OccluderGrid(); // was die Sicht auf die Spielfigur versperren kann
 
     const rnd = mulberry32(seed * 13 + 5);
     this._planLandmarks(rnd);
@@ -110,12 +112,19 @@ export class World {
     const r = Math.hypot(x, z);
     let h = 0;
     if (w[0] > 0.001) {
-      let hf = 1.3 + (fbm(x * 0.035, z * 0.035) - 0.5) * 4.0;
+      // Sonnenwiese: sanfte Hügel und ein paar Teiche
+      let hm = 1.3 + (fbm(x * 0.028, z * 0.028) - 0.5) * 3.2;
       const p = this.noise2.noise(x * 0.025 + 50, z * 0.025);
-      if (p < 0.3) hf -= (0.3 - p) * 14 * smoothstep(14, 26, r);
-      h += w[0] * hf;
+      if (p < 0.28) hm -= (0.28 - p) * 14 * smoothstep(14, 26, r);
+      h += w[0] * hm;
     }
-    if (w[1] > 0.001) h += w[1] * (1.4 + (fbm(x * 0.025, z * 0.025) - 0.5) * 3.4);
+    if (w[1] > 0.001) {
+      // Flüsterwald: hügeliger, mit Waldseen
+      let hf = 1.6 + (fbm(x * 0.035, z * 0.035) - 0.5) * 4.4;
+      const p = this.noise2.noise(x * 0.03 + 80, z * 0.03);
+      if (p < 0.26) hf -= (0.26 - p) * 14;
+      h += w[1] * hf;
+    }
     if (w[2] > 0.001) h += w[2] * (0.42 + (fbm(x * 0.06, z * 0.06) - 0.5) * 2.6);
     if (w[3] > 0.001) {
       let hd = 1.5 + (fbm(x * 0.03, z * 0.03) - 0.5) * 3 + Math.abs(Math.sin(x * 0.07 + noise(x * 0.05, z * 0.05) * 3)) * 0.8;
@@ -133,7 +142,7 @@ export class World {
   }
 
   _planLandmarks(rnd) {
-    // Höhlen: 3 im Wald, 1 pro anderem Biom
+    // Höhlen: 3 auf der Wiese in der Mitte, 1 pro anderem Biom
     const caveSpots = [
       [16, 2.2], [36, -0.5], [44, 2.9],
       [100, 0.42], [96, -1.95], [100, 2.75], [104, 1.25],
@@ -187,7 +196,7 @@ export class World {
         this.colors[j * N + i] = this._tileColor(x, z, h, w, i, j);
         const dom = w.indexOf(Math.max(...w));
         this.dom[j * N + i] = dom;
-        let dn = [0.8, 1.0, 0.85, 0.14, 0][dom];
+        let dn = [1.0, 0.8, 0.85, 0.14, 0][dom];
         if (h <= WATER_Y + 0.15 || (dom === 3 && h > 5)) dn = 0;
         else if (this.onPath(x, z)) dn *= 0.08;
         this.dens[j * N + i] = Math.round(dn * 255);
@@ -517,11 +526,12 @@ export class World {
   // -------------------------------------------------------------------------
   _placeDecor(rnd) {
     const TABLE = {
-      // Wald: Bäume wachsen in Hainen, dazwischen offene Lichtungen für bessere Übersicht
-      0: { treeP: (n) => (n < 0.45 ? 0.03 : 0.05 + 0.6 * (n - 0.45)), trees: [['oak', 3], ['oak2', 1.4], ['pine', 2.2], ['birch', 1.4]], smallP: 0.5,
-        smalls: [['bush', 1.1], ['berrybush', 0.7], ['fern', 3], ['grass', 5], ['mushroomRed', 1.4], ['mushroomBrown', 1.5], ['flowerPink', 1], ['flowerWhite', 0.8], ['flowerBlue', 0.6], ['rock', 0.5], ['mossrock', 0.7], ['log', 0.35], ['stump', 0.4]] },
-      1: { treeP: (n) => 0.01 + 0.05 * n, trees: [['oak2', 2], ['birch', 2], ['bush', 1.5]], smallP: 0.62,
-        smalls: [['tallgrass', 4], ['grass', 3], ['flowerPink', 2], ['flowerYellow', 3], ['flowerBlue', 1.5], ['flowerWhite', 2], ['flowerPurple', 1], ['berrybush', 0.4], ['rock', 0.4], ['bush', 0.6]] },
+      // Sonnenwiese (Start): offene Wiese mit vereinzelten Bäumen und kleinen Baumgruppen
+      0: { treeP: (n) => (n < 0.6 ? 0.007 : 0.015 + 0.3 * (n - 0.6)), trees: [['oak', 3], ['oak2', 2], ['birch', 2.2], ['pine', 0.4]], smallP: 0.6,
+        smalls: [['tallgrass', 3], ['grass', 3], ['flowerPink', 2], ['flowerYellow', 2.5], ['flowerBlue', 1.2], ['flowerWhite', 1.6], ['flowerPurple', 0.8], ['mushroomRed', 0.8], ['mushroomBrown', 0.7], ['berrybush', 0.9], ['bush', 0.9], ['fern', 0.6], ['rock', 0.5], ['mossrock', 0.3], ['log', 0.2], ['stump', 0.3]] },
+      // Flüsterwald: Bäume in Hainen, dazwischen Lichtungen
+      1: { treeP: (n) => (n < 0.44 ? 0.038 : 0.062 + 0.55 * (n - 0.44)), trees: [['oak', 3], ['oak2', 1.4], ['pine', 2.4], ['birch', 1.2]], smallP: 0.5,
+        smalls: [['bush', 1.1], ['berrybush', 0.6], ['fern', 3.2], ['grass', 4], ['mushroomRed', 1.5], ['mushroomBrown', 1.6], ['flowerWhite', 0.6], ['flowerBlue', 0.5], ['rock', 0.5], ['mossrock', 0.9], ['log', 0.5], ['stump', 0.5]] },
       2: { treeP: (n) => 0.03 + 0.08 * n, trees: [['deadtree', 2], ['pine', 0.6], ['oak', 0.5]], smallP: 0.5,
         smalls: [['reed', 2.5], ['glowshroom', 1.3], ['mushroomBrown', 1.5], ['mushroomRed', 0.6], ['fern', 2], ['grass', 3], ['mossrock', 0.6], ['log', 0.5], ['stump', 0.6]] },
       3: { treeP: (n) => 0.015 + 0.03 * n, trees: [['cactus', 3]], smallP: 0.22,
@@ -548,7 +558,7 @@ export class World {
         const b = biomeAt(x, z);
         const rr = rnd();
         if (h < WATER_Y) {
-          if (b === 2 || b === 0) {
+          if (b <= 2) {
             if (rr < 0.06) add('lily', x, z, WATER_Y - 0.05, rnd() * 6.28, 0.8 + rnd() * 0.5);
             else if (rr < 0.1 && h > WATER_Y - 0.6) add('reed', x, z, h, rnd() * 6.28, 0.9 + rnd() * 0.3);
           }
@@ -600,6 +610,7 @@ export class World {
         sc.set(s, s, s);
         m4.compose(v, q, sc);
         im.setMatrixAt(i, m4);
+        this.occ.add(im, i, m4);
         if (info.r > 0) {
           if (info.long) {
             const dx = Math.cos(rot) * info.long * s, dz = -Math.sin(rot) * info.long * s;
@@ -649,7 +660,7 @@ export class World {
   // Höhlen, Arenen, Dornenhecken, Glückspilze, Wolken
   // -------------------------------------------------------------------------
   _buildCaves() {
-    const rockCols = { 0: [0x8a8a96, 0x5aa040], 1: [0x9a9a9a, 0x7ac04a], 2: [0x6e7066, 0x4a7a3a], 3: [0xc8864e, 0xe0b070], 4: [0x9aa4b8, 0xf4f8ff] };
+    const rockCols = { 0: [0x9a9a9a, 0x7ac04a], 1: [0x8a8a96, 0x5aa040], 2: [0x6e7066, 0x4a7a3a], 3: [0xc8864e, 0xe0b070], 4: [0x9aa4b8, 0xf4f8ff] };
     this.nestGeo = makeNestGeometry();
     for (const c of this.caves) {
       const [rc, mc] = rockCols[c.biome];
@@ -660,6 +671,8 @@ export class World {
       m.receiveShadow = true;
       this.group.add(m);
       c.mesh = m;
+      m.updateMatrixWorld();
+      this.occ.add(m, -1, m.matrixWorld);
       this._addCollider(c.x - c.fwdX * 0.6, c.z - c.fwdZ * 0.6, 2.0);
       this._addCollider(c.x - c.fwdX * 0.6 + c.fwdZ * 1.4, c.z - c.fwdZ * 0.6 - c.fwdX * 1.4, 1.4);
       this._addCollider(c.x - c.fwdX * 0.6 - c.fwdZ * 1.4, c.z - c.fwdZ * 0.6 + c.fwdX * 1.4, 1.4);
@@ -690,6 +703,7 @@ export class World {
         const x = a.x + Math.cos(ang) * 11.5, z = a.z + Math.sin(ang) * 11.5;
         q.setFromAxisAngle(up, -ang + Math.PI / 2);
         m4.compose(new THREE.Vector3(x, this.groundAt(x, z) - 0.1, z), q, new THREE.Vector3(1.1, 1.1, 1.1));
+        this.occ.add(im, n, m4);
         im.setMatrixAt(n++, m4);
         this._addCollider(x, z, 0.45);
       }
@@ -706,7 +720,7 @@ export class World {
       if (!g) { g = { guards, pts: [] }; groups.set(key, g); }
       g.pts.push([x, z]);
     };
-    // Ring um den Wald
+    // Ring um die Wiese in der Mitte
     const stepA = 1.7 / FOREST_R;
     for (let th = -Math.PI; th < Math.PI; th += stepA) {
       const r = forestRadius(th) + 0.4;
@@ -732,6 +746,7 @@ export class World {
         const s = 0.85 + rnd() * 0.35;
         m4.compose(new THREE.Vector3(x, this.groundAt(x, z) - 0.2, z), q, new THREE.Vector3(s, s * (0.9 + rnd() * 0.3), s));
         im.setMatrixAt(i, m4);
+        this.occ.add(im, i, m4, 0.8);
       });
       im.castShadow = true;
       im.computeBoundingSphere();

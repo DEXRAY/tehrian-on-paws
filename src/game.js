@@ -16,11 +16,14 @@ import { LOW_DETAIL, IS_TOUCH } from './device.js';
 import { GFX } from './gfx.js';
 import { timeUniform } from './materials.js';
 import { GrassField } from './grass.js';
+import { K } from './keys.js';
+import { SeeThrough, blocksView } from './seethrough.js';
 
 const WORLD_SEED = 4242;
 const SAVE_KEY = 'tehrian_save_v1';
 const META_KEY = 'tehrian_meta_v1';
 const DAY_LEN = 480; // Sekunden pro Tag
+const SLEEP_HOLD = 3; // Sekunden Aktionstaste halten zum Schlafen
 const SLOTS = [[-1.8, -0.4], [1.8, -0.4], [-1.4, -2.3], [1.4, -2.3], [-3.0, -1.3], [3.0, -1.3], [0, -3.4]];
 
 const C = (hex) => new THREE.Color(hex);
@@ -68,6 +71,7 @@ export class Game {
     this.world = new World(this.scene, WORLD_SEED, { low: LOW_DETAIL });
     if (GFX.sky) this._buildSky();
     this.grass = GFX.grass > 0 ? new GrassField(this.scene, this.world, GFX.grass, GFX.grassR) : null;
+    this.seeThrough = new SeeThrough(this.scene, this.world.occ);
     this.fx = new Particles(this.scene);
     this.overlay = new Overlay(document.getElementById('overlay'), this.camera);
     this.telegraphs = new Telegraphs(this.scene);
@@ -144,9 +148,9 @@ export class Game {
     this.startSession();
     this.s.hp = this.player.maxHp;
     this.player.hp = this.player.maxHp;
-    this.ui.toast(`Willkommen im Flüsterwald, ${this.s.name}!`, 'big');
+    this.ui.toast(`Willkommen auf der ${BIOMES[0].name}, ${this.s.name}!`, 'big');
     this.timers.push({ t: 3, fn: () => this.ui.toast('Suche dir eine Höhle als Zuhause. Folge den Pfaden!', 'tip') });
-    this.timers.push({ t: 8, fn: () => this.ui.toast('Schleiche dich an (C) und schnapp zu (F oder Klick)!', 'tip') });
+    this.timers.push({ t: 8, fn: () => this.ui.toast('Schleiche dich an ([sneak]) und schnapp zu ([bite]) – oder spring aus dem Schleichen ([jump])!', 'tip') });
     this.save();
   }
 
@@ -175,6 +179,7 @@ export class Game {
     if (this.preview) { this.preview.remove(); this.preview = null; }
     this.pack = []; this.babies = []; this.bosses = []; this.foods = []; this.timers = [];
     this.stranger = null; this.player = null; this.packTarget = null; this.engagedBoss = null;
+    this.useHold = null;
     this.telegraphs.clear();
     if (this.ui) this.ui.bossBar(null);
   }
@@ -390,7 +395,10 @@ export class Game {
       if (!c.alive || c.down || (c.kind === 'boss' && c.state === 'defeated')) continue;
       if (c === direct || Math.hypot(c.pos.x - cx, c.pos.z - cz) < c.radius + 1.0) {
         this.pounceHit = true;
-        c.takeHit(Math.round(p.dmg * p.stats.pounce), p);
+        // Angeschlichen und unbemerkt: Überraschungsbonus
+        const surprise = p.sneakPounce && c.kind === 'wild' && c.state !== 'flee' && c.state !== 'fight';
+        if (surprise) this.overlay.float('Überraschung!', c.pos.x, c.pos.y + c.rig.height + 0.9, c.pos.z, 'combo');
+        c.takeHit(Math.round(p.dmg * p.stats.pounce * (surprise ? 1.5 : 1)), p);
         this.pounceHit = false;
         hit = true;
       }
@@ -560,7 +568,7 @@ export class Game {
           this.overlay.float('+1 🍖', f.x, f.y + 0.8, f.z, 'pickup');
           this.scene.remove(f.mesh);
           this.foods.splice(i, 1);
-          if (!this.s.seenTips.eat) { this.s.seenTips.eat = 1; this.ui.toast('Futter eingesammelt! R = fressen. Bring Futter auch deinen Jungen in die Höhle.', 'tip'); }
+          if (!this.s.seenTips.eat) { this.s.seenTips.eat = 1; this.ui.toast('Futter eingesammelt! Mit [use] frisst du es. Bring auch deinen Jungen Futter in die Höhle.', 'tip'); }
           continue;
         } else if (!this.fullWarnT || this.time - this.fullWarnT > 4) {
           this.fullWarnT = this.time;
@@ -585,7 +593,7 @@ export class Game {
   }
 
   // -------------------------------------------------------------------------
-  // Interaktion (E)
+  // Aktionstaste (E bzw. ✋): macht je nach Ort das Passende
   // -------------------------------------------------------------------------
   findInteraction() {
     const p = this.player, s = this.s;
@@ -602,43 +610,103 @@ export class Game {
     return null;
   }
 
+  hungryBaby() {
+    return this.babies.find((b) => b.data.fed < 3) || null;
+  }
+
+  wantsToEat() {
+    const s = this.s, p = this.player;
+    return s.food > 0 && (s.hunger < 99 || p.hp < p.maxHp);
+  }
+
+  // Symbol für den ✋-Knopf (Touch)
+  useIcon(it) {
+    if (it) {
+      if (it.type === 'befriend') return '💕';
+      if (it.type === 'claim') return '🏠';
+      if (it.type === 'berry') return '🫐';
+      if (it.type === 'den') return this.hungryBaby() && this.s.food > 0 ? '🍼' : '💤';
+    }
+    return this.s.food > 0 ? '🍖' : '✋';
+  }
+
   interactionPrompt(it) {
-    const s = this.s;
-    // Aktion als antippbares Feld (Touch) bzw. mit Tastenhinweis (Tastatur)
-    const act = (a, key, label) => `<span class="act" data-act="${a}"><b>${IS_TOUCH ? '👆' : key}</b> ${label}</span>`;
+    const s = this.s, p = this.player;
+    // Aktion als antippbares Feld mit Taste (Tastatur) bzw. Knopf (Touch)
+    const act = (label, key = K.use) => `<span class="act" data-act="interact"><b>${key}</b> ${label}</span>`;
     if (!it) {
       // Dornenhecke voraus?
-      const p = this.player;
       const ax = p.pos.x + Math.sin(p.heading) * 2.5, az = p.pos.z + Math.cos(p.heading) * 2.5;
       const b = biomeAt(ax, az);
       if (!this.isBiomeOpen(b)) {
         const need = BOSSES[b - 1];
         return `🌿 Eine Dornenhecke versperrt den Weg ins Gebiet ${BIOMES[b].name}. Besiege zuerst ${need.title} (${BIOMES[b - 1].name}).`;
       }
+      if (s.food > 0 && (s.hunger < 60 || p.hp < p.maxHp * 0.6)) return act(`Futter fressen (🍖 ${s.food})`);
       return null;
     }
     switch (it.type) {
       case 'befriend':
         if (!this.stranger) return null;
-        return s.food >= 2 ? act('interact', 'E', `${this.stranger.name} 2 🍖 schenken und Freundschaft schließen`) : `💕 ${this.stranger.name} möchte gern 2 🍖 Futter. Geh jagen und komm zurück!`;
+        return s.food >= 2 ? act(`${this.stranger.name} 2 🍖 schenken und Freundschaft schließen`) : `💕 ${this.stranger.name} möchte gern 2 🍖 Futter. Geh jagen und komm zurück!`;
       case 'claim':
-        return s.den == null ? act('interact', 'E', 'Höhle beziehen (euer Zuhause & Schlafplatz)') : act('interact', 'E', 'In diese Höhle umziehen');
+        return s.den == null ? act('Höhle beziehen (euer Zuhause & Schlafplatz)') : act('In diese Höhle umziehen');
       case 'den': {
-        const hungry = this.babies.find((b) => b.data.fed < 3);
+        const hungry = this.hungryBaby();
         const parts = [];
-        if (hungry) parts.push(s.food > 0 ? act('interact', 'E', `${hungry.name} füttern (${hungry.data.fed}/3)`) : `${hungry.name} hat Hunger – bring Futter!`);
-        parts.push(act('sleep', 'Z', 'Schlafen bis zum Morgen'));
+        if (hungry) parts.push(s.food > 0 ? act(`${hungry.name} füttern (${hungry.data.fed}/3)`) : `${hungry.name} hat Hunger – bring Futter!`);
+        else if (this.wantsToEat()) parts.push(act('Futter fressen'));
+        parts.push(act('Schlafen 💤', K.hold));
         return '🏠 ' + parts.join(' · ');
       }
       case 'berry':
-        return act('interact', 'E', 'Beeren naschen');
+        return act('Beeren naschen');
       default: return null;
     }
   }
 
-  doInteract(it, sleepKey) {
+  // Aktionstaste: kurz drücken = Aktion, in der eigenen Höhle 3 s halten = schlafen
+  updateUse(dt, it) {
+    const input = this.input;
+    const pressed = input.take('interact');
+    if (this.useHold) {
+      if (!it || it.type !== 'den') {
+        this.useHold = null;
+        this.ui.holdRing(null);
+      } else if (input.held('interact')) {
+        // echte Zeit, damit es auch bei ruckelnder Grafik genau 3 Sekunden sind
+        this.useHold.t = (performance.now() - this.useHold.t0) / 1000;
+        if (this.useHold.t > 0.25) this.ui.holdRing(this.useHold.t / SLEEP_HOLD, '💤');
+        if (this.useHold.t >= SLEEP_HOLD) {
+          this.useHold = null;
+          this.ui.holdRing(null);
+          this.sleep();
+        }
+      } else {
+        const short = this.useHold.t < 0.45;
+        this.useHold = null;
+        this.ui.holdRing(null);
+        if (short) this.denTap();
+      }
+      return;
+    }
+    if (!pressed) return;
+    if (it && it.type === 'den') { this.useHold = { t: 0, t0: performance.now() }; return; }
+    this.doInteract(it);
+  }
+
+  // Kurzer Druck in der eigenen Höhle
+  denTap() {
+    const s = this.s;
+    const hungry = this.hungryBaby();
+    if (hungry && s.food > 0) this.feedBaby(hungry);
+    else if (this.wantsToEat()) this.eat();
+    else this.ui.toast(`Halte [use] gedrückt, um bis zum Morgen zu schlafen.`, 'tip');
+  }
+
+  doInteract(it) {
     const s = this.s, p = this.player;
-    if (!it) return;
+    if (!it) { this.eat(); return; }
     switch (it.type) {
       case 'befriend': {
         if (s.food < 2) { this.ui.toast(`${this.stranger.name} möchte 2 Futter.`, 'tip'); return; }
@@ -654,7 +722,7 @@ export class Game {
         this.addPartnerCreature(at);
         this.ui.toast(`💕 ${s.partner.name} gehört jetzt zu deinem Rudel!`, 'big');
         if (s.den == null) this.timers.push({ t: 3, fn: () => this.ui.toast('Mit einer Höhle könnt ihr Junge bekommen. Schlaft dort gemeinsam!', 'tip') });
-        else this.timers.push({ t: 3, fn: () => this.ui.toast('Schlaft gemeinsam in eurer Höhle, dann kommt vielleicht ein Junges zur Welt!', 'tip') });
+        else this.timers.push({ t: 3, fn: () => this.ui.toast('Schlaft gemeinsam in eurer Höhle ([hold]), dann kommt vielleicht ein Junges zur Welt!', 'tip') });
         this.checkQuests();
         break;
       }
@@ -664,17 +732,14 @@ export class Game {
         for (const b of this.babies) { const n = this.nestPos(); b.pos.set(n.x, this.world.groundAt(n.x, n.z), n.z); b.home = biomeAt(n.x, n.z); }
         this.audio.play('quest');
         this.fx.burst(it.cave.denX, this.world.groundAt(it.cave.denX, it.cave.denZ) + 0.5, it.cave.denZ, 16, { colors: [0xffe14a, 0xffffff], spread: 4, up: 4, size: 0.16 });
-        this.ui.toast('🏠 Das ist jetzt euer Zuhause! Hier könnt ihr schlafen.', 'big');
+        this.ui.toast('🏠 Das ist jetzt euer Zuhause! Zum Schlafen hier [use] 3 Sekunden gedrückt halten.', 'big');
         this.checkQuests();
         this.save();
         break;
       }
-      case 'den': {
-        const hungry = this.babies.find((b) => b.data.fed < 3);
-        if (!sleepKey && hungry && s.food > 0) this.feedBaby(hungry);
-        else this.sleep();
+      case 'den':
+        this.denTap();
         break;
-      }
       case 'berry': {
         this.world.setBerries(it.bush, false);
         it.bush.regrow = 150;
@@ -748,7 +813,7 @@ export class Game {
         this.ui.toast(`☀️ Tag ${s.day} – ihr seid ausgeschlafen!`, 'big');
         if (born) {
           this.audio.play('baby');
-          this.timers.push({ t: 1.5, fn: () => this.ui.toast(`🍼 Ein Junges ist geboren: ${born.name}! Füttere es 3x mit Futter (E in der Höhle).`, 'big') });
+          this.timers.push({ t: 1.5, fn: () => this.ui.toast(`🍼 Ein Junges ist geboren: ${born.name}! Füttere es 3x mit Futter ([use] in der Höhle).`, 'big') });
         } else if (s.partner && s.kids.length >= slots && s.kids.length < 6) {
           this.timers.push({ t: 1.5, fn: () => this.ui.toast(`Für mehr Junge braucht ihr Level ${s.level + 1}.`, 'tip') });
         }
@@ -791,7 +856,7 @@ export class Game {
     this.fx.burst(p.pos.x, p.pos.y + 1, p.pos.z, 30, { colors: [0xffe14a, 0xffffff, 0x8affc8], spread: 5, up: 6, size: 0.18 });
     this.ui.levelUp(s.level);
     const msgs = [];
-    if (s.level === PARTNER_LEVEL) msgs.push(`💕 Ein einsamer ${PLAYABLE[s.species].name} streift durch den Flüsterwald!`);
+    if (s.level === PARTNER_LEVEL) msgs.push(`💕 Ein einsamer ${PLAYABLE[s.species].name} streift über die ${BIOMES[0].name}!`);
     const slots = kidSlotsForLevel(s.level), prev = kidSlotsForLevel(s.level - 1);
     if (slots > prev) msgs.push(`🐾 Rudel erweitert: Platz für ${slots} Junge${s.partner ? '' : ' (du brauchst zuerst einen Partner)'}.`);
     msgs.forEach((m, i) => this.timers.push({ t: 1.5 + i * 2.5, fn: () => this.ui.toast(m, 'big') }));
@@ -872,6 +937,7 @@ export class Game {
     this.telegraphs.update(dt, this.time);
     this.world.update(dt, this.time, this.camera.position);
     this.updateCamera(dt);
+    this.updateSeeThrough(dt);
     input.endFrame();
   }
 
@@ -896,17 +962,15 @@ export class Game {
     const s = this.s, p = this.player, input = this.input;
     if (this.mode === 'play') {
       p.control(dt, input, this.camYaw);
-      if (input.take('eat')) {
+      this.updateUse(dt, this.findInteraction());
+      if (this.mode === 'play') {
         const it = this.findInteraction();
-        if (it && it.type === 'den' && this.babies.some((b) => b.data.fed < 3) && s.food > 0) this.doInteract(it);
-        else this.eat();
-      }
-      const it = this.findInteraction();
-      if (input.take('interact')) this.doInteract(it, false);
-      if (input.take('sleep') && it && it.type === 'den') this.doInteract(it, true);
-      this.ui.prompt(this.mode === 'play' ? this.interactionPrompt(this.findInteraction()) : null);
+        this.ui.prompt(this.interactionPrompt(it));
+        this.ui.useIcon(this.useIcon(it));
+      } else this.ui.prompt(null);
     } else {
       this.ui.prompt(null);
+      if (this.useHold) { this.useHold = null; this.ui.holdRing(null); }
     }
     p.physics(dt);
     p.updateVisual(dt, this.time);
@@ -1007,7 +1071,7 @@ export class Game {
     for (const c of this.world.caves) {
       if (!s.caves.includes(c.id) && Math.hypot(p.pos.x - c.x, p.pos.z - c.z) < 22) {
         s.caves.push(c.id);
-        if (s.den == null) this.ui.toast('🕳️ Eine Höhle! Geh zum Eingang und drücke E.', 'tip');
+        if (s.den == null) this.ui.toast('🕳️ Eine Höhle! Geh zum Eingang und drücke [use].', 'tip');
       }
     }
 
@@ -1020,7 +1084,7 @@ export class Game {
       } else if (s.hunger > 50 && p.hp < p.maxHp) {
         p.hp = Math.min(p.maxHp, p.hp + dt * p.maxHp * 0.006);
       }
-      if (s.hunger < 25 && !this.hungerWarned) { this.hungerWarned = true; this.ui.toast('Dein Magen knurrt! Drücke R, um Futter zu fressen.', 'warn'); }
+      if (s.hunger < 25 && !this.hungerWarned) { this.hungerWarned = true; this.ui.toast(s.food > 0 ? 'Dein Magen knurrt! Mit [use] frisst du Futter.' : 'Dein Magen knurrt! Geh jagen oder nasche Beeren.', 'warn'); }
       if (s.hunger > 40) this.hungerWarned = false;
     }
 
@@ -1210,6 +1274,31 @@ void main() {
     if (this.mode === 'title') f.set(0, 0, 1);
     else if (this.mode === 'create' && this.preview) f.copy(this.preview.pos).setY(this.preview.pos.y + 0.6).applyMatrix4(cam.matrixWorldInverse);
     else if (this.player) f.copy(this.player.pos).setY(this.player.pos.y + 0.7).applyMatrix4(cam.matrixWorldInverse);
+  }
+
+  // -------------------------------------------------------------------------
+  // Durchsicht: Was die Sicht auf die Spielfigur versperrt, wird durchsichtig
+  // -------------------------------------------------------------------------
+  updateSeeThrough(dt) {
+    const p = this.player;
+    if (!p || (this.mode !== 'play' && this.mode !== 'sleeping')) {
+      this.seeThrough.clear();
+      return;
+    }
+    const c = this.camera.position;
+    const fy = p.pos.y + 0.7;
+    this.seeThrough.update(dt, c.x, c.y, c.z, p.pos.x, fy, p.pos.z);
+    const test = (m) => {
+      if (!m || !m.alive || !m.root.visible) return;
+      const near = Math.abs(m.pos.x - p.pos.x) + Math.abs(m.pos.z - p.pos.z) < 30;
+      const on = near && blocksView(c.x, c.y, c.z, p.pos.x, fy, p.pos.z, m.pos.x, m.pos.z, Math.max(m.radius, m.rig.length * 0.45), m.pos.y, m.pos.y + m.rig.height);
+      m.setSeeThrough(on, dt);
+    };
+    for (const m of this.pack) test(m);
+    for (const b of this.babies) test(b);
+    for (const b of this.bosses) test(b);
+    for (const w of this.wild) test(w);
+    test(this.stranger);
   }
 
   // -------------------------------------------------------------------------

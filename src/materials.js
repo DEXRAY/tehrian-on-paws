@@ -1,5 +1,6 @@
 // Materialien je nach Grafikstufe, mit kleinen Shader-Ergänzungen:
-// Durchsicht (Bäume vor dem Spieler), Glanz (Augen, Nasen), Wind (Blätter, Gras), Fell, Bodendetails.
+// Durchsicht (was vor der Spielfigur steht, wird weich durchsichtig), Glanz (Augen, Nasen),
+// Wind (Blätter, Gras), Fell, Bodendetails.
 import * as THREE from '../vendor/three.module.js';
 import { GFX } from './gfx.js';
 
@@ -17,16 +18,21 @@ float tpNoise3(vec3 p) {
 float tpNoise2(vec2 p) { return tpNoise3(vec3(p, 0.37)); }
 `;
 
+// Echte Transparenz: rund um die Sichtlinie zur Spielfigur sinkt die Deckkraft weich ab.
+// uSee (0..1) blendet den Effekt ein und aus. Wirkt nur, wenn das Material gerade transparent ist.
 const SEE_THROUGH = `
+{
+  float seeA = 1.0;
   float vd = -vViewP.z;
   float fd = -uFocus.z;
-  if (vd < 1.0) discard;
-  if (fd > 0.0 && vd < fd - 0.7) {
+  if (fd > 0.0 && vd < fd - 0.5) {
     vec2 onRay = uFocus.xy * (vd / fd);
     float rr = length(vViewP.xy - onRay);
-    if (rr < 1.0) discard;
-    if (rr < 1.9 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 1.0) discard;
+    seeA = mix(0.2, 1.0, smoothstep(0.7, 2.4, rr));
   }
+  seeA *= smoothstep(0.35, 1.3, vd);
+  diffuseColor.a *= mix(1.0, seeA, uSee);
+}
 `;
 
 const WIND = `
@@ -49,6 +55,7 @@ export function patchMaterial(mat, f) {
     shader.uniforms.uFocus = focusUniform;
     shader.uniforms.uTime = timeUniform;
     shader.uniforms.uDetail = detailUniform;
+    if (f.see) shader.uniforms.uSee = mat.userData.uSee || (mat.userData.uSee = { value: 0 });
     let vHead = 'varying vec3 vViewP;\nuniform float uTime;\n';
     let fHead = 'varying vec3 vViewP;\nuniform vec3 uFocus;\nuniform float uTime;\nuniform float uDetail;\n';
     if (f.gloss) { vHead += 'attribute float gloss;\nvarying float vGloss;\n'; fHead += 'varying float vGloss;\n'; }
@@ -62,7 +69,7 @@ export function patchMaterial(mat, f) {
     vs = vs.replace('#include <begin_vertex>', bv);
     vs = vs.replace('#include <project_vertex>', '#include <project_vertex>\nvViewP = mvPosition.xyz;\n' + (f.detail ? 'vNoiseP = (modelMatrix * vec4(transformed, 1.0)).xyz;\n' : ''));
     let fs = shader.fragmentShader.replace('#include <common>', '#include <common>\n' + fHead);
-    if (f.see) fs = fs.replace('void main() {', 'void main() {\n' + SEE_THROUGH);
+    if (f.see) fs = fs.replace('#include <common>', '#include <common>\nuniform float uSee;').replace('#include <color_fragment>', '#include <color_fragment>\n' + SEE_THROUGH);
     if (f.gloss && isStd) fs = fs.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.14, vGloss);');
     if (f.fur) fs = fs.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 0.88 + 0.24 * tpNoise3(vNoiseP * 2.4);');
     if (f.detail) {
@@ -86,13 +93,26 @@ export function baseMaterial(extra = {}) {
 // Für Futter, Vorschau usw.
 export const sharedMaterial = patchMaterial(baseMaterial(), { gloss: GFX.smooth });
 
-// Jedes Tier bekommt sein eigenes Material (für das Aufleuchten bei Treffern)
+// Jedes Tier bekommt sein eigenes Material (für das Aufleuchten bei Treffern und die Durchsicht)
 export function creatureMaterial(seeThrough) {
-  return patchMaterial(baseMaterial(), { see: seeThrough, gloss: GFX.smooth, fur: GFX.fur });
+  const m = patchMaterial(baseMaterial(), { see: seeThrough, gloss: GFX.smooth, fur: GFX.fur });
+  m.userData.uSee = { value: 0 };
+  return m;
 }
 
-// Bäume, Pflanzen, Felsen …
-export const decorMaterial = patchMaterial(baseMaterial(), { see: true, gloss: GFX.smooth, wind: GFX.wind && GFX.smooth });
+// Bäume, Pflanzen, Felsen … (immer deckend; was die Sicht versperrt, ersetzt seethrough.js durch einen „Geist“)
+const DECOR_FLAGS = { gloss: GFX.smooth, wind: GFX.wind && GFX.smooth };
+export const decorMaterial = patchMaterial(baseMaterial(), DECOR_FLAGS);
+
+// Zwei Materialien für einen durchsichtigen Doppelgänger:
+// erst nur die Tiefe (damit nur die vorderste Fläche sichtbar ist), dann die Farbe mit Transparenz.
+export function ghostMaterials() {
+  const depth = patchMaterial(baseMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }), DECOR_FLAGS);
+  depth.transparent = true;
+  const color = patchMaterial(baseMaterial({ transparent: true, depthWrite: false, depthFunc: THREE.LessEqualDepth }), { ...DECOR_FLAGS, see: true });
+  color.userData.uSee = { value: 0 };
+  return { depth, color };
+}
 
 export function terrainMaterial() {
   const m = baseMaterial({ roughness: 0.95 });

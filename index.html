@@ -31,13 +31,14 @@
         <div class="bar xp" title="Erfahrung"><div class="fill" id="bar-xp"></div><span id="txt-xp"></span></div>
       </div>
     </div>
-    <div id="hud-food" class="panel" title="Futter in den Pfoten (R = fressen)">🍖 <b id="food-count">0</b>/<span id="food-cap">3</span></div>
+    <div id="hud-food" class="panel" title="Futter in den Pfoten (E = fressen)">🍖 <b id="food-count">0</b>/<span id="food-cap">3</span></div>
     <div id="hud-right">
       <div id="minimap-wrap"><canvas id="minimap" width="170" height="170"></canvas><div id="clock"></div></div>
       <div id="quest-tracker" class="panel"></div>
     </div>
     <div id="pack-panel" class="panel"></div>
     <div id="prompt" class="hidden"></div>
+    <div id="hold" class="hidden"><span></span></div>
     <div id="bossbar" class="hidden"><div class="title"></div><div class="bar"><div class="fill"></div></div></div>
     <div id="banner"></div>
     <div id="toasts"></div>
@@ -52,7 +53,6 @@
       <button id="t-bite" class="tb" aria-label="Zuschnappen">🦷</button>
       <button id="t-jump" class="tb" aria-label="Springen">⤴️</button>
       <button id="t-use" class="tb" aria-label="Aktion">✋</button>
-      <button id="t-eat" class="tb" aria-label="Fressen">🍖</button>
       <button id="t-sneak" class="tb" aria-label="Schleichen">🐾</button>
     </div>
   </div>
@@ -93,7 +93,7 @@
         <button id="btn-create-back">← Zurück</button>
         <button id="btn-start" class="big">Los geht's! 🐾</button>
       </div>
-      <div class="hint">Ziehe mit der Maus, um dein Tier zu drehen.</div>
+      <div class="hint" id="create-hint">Ziehe mit der Maus, um dein Tier zu drehen.</div>
     </div>
   </div>
 
@@ -140,24 +140,22 @@
         <tr><td>Daumen links</td><td>Laufen (ganz nach außen = rennen)</td></tr>
         <tr><td>Wischen rechts · 2 Finger</td><td>Kamera drehen · zoomen</td></tr>
         <tr><td>🦷</td><td>Zuschnappen</td></tr>
-        <tr><td>⤴️</td><td>Springen – im Lauf: Sprungangriff!</td></tr>
+        <tr><td>⤴️</td><td>Springen – im Lauf oder beim Schleichen: Sprungangriff!</td></tr>
         <tr><td>🐾</td><td>Schleichen an/aus</td></tr>
-        <tr><td>✋ / Hinweis antippen</td><td>Höhle, Junge füttern, schlafen, Beeren, Freunde</td></tr>
-        <tr><td>🍖</td><td>Futter fressen</td></tr>
+        <tr><td>✋</td><td>Macht, was gerade passt: Höhle beziehen, Junge füttern, Beeren naschen, Freunde finden – sonst Futter fressen. Das Symbol zeigt, was passiert.</td></tr>
+        <tr><td>✋ 3 Sek. halten</td><td>In der eigenen Höhle schlafen</td></tr>
         <tr><td>📜 · 🗺️ · ☰</td><td>Aufgaben · Karte · Pause</td></tr>
       </table>
       <table class="kb">
         <tr><td><kbd>W A S D</kbd> / Pfeile</td><td>Laufen</td></tr>
         <tr><td><kbd>Shift</kbd></td><td>Rennen</td></tr>
         <tr><td><kbd>C</kbd></td><td>Schleichen (Beute merkt dich später)</td></tr>
-        <tr><td><kbd>Leertaste</kbd></td><td>Springen – im Lauf: Sprungangriff!</td></tr>
+        <tr><td><kbd>Leertaste</kbd></td><td>Springen – im Lauf oder beim Schleichen: Sprungangriff!</td></tr>
         <tr><td><kbd>F</kbd> / Klick</td><td>Zuschnappen</td></tr>
-        <tr><td><kbd>E</kbd></td><td>Höhle beziehen, Junge füttern, Beeren naschen, Freunde finden</td></tr>
-        <tr><td><kbd>Z</kbd></td><td>In der eigenen Höhle schlafen</td></tr>
-        <tr><td><kbd>R</kbd></td><td>Futter fressen</td></tr>
-        <tr><td><kbd>Q</kbd> · <kbd>M</kbd></td><td>Aufgaben · Karte</td></tr>
+        <tr><td><kbd>E</kbd></td><td>Macht, was gerade passt: Höhle beziehen, Junge füttern, Beeren naschen, Freunde finden – sonst Futter fressen</td></tr>
+        <tr><td><kbd>E</kbd> 3 Sek. halten</td><td>In der eigenen Höhle schlafen</td></tr>
+        <tr><td><kbd>Q</kbd> · <kbd>M</kbd> · <kbd>Esc</kbd></td><td>Aufgaben · Karte · Pause</td></tr>
         <tr><td>Maus ziehen · Mausrad</td><td>Kamera drehen · zoomen</td></tr>
-        <tr><td><kbd>Esc</kbd></td><td>Pause</td></tr>
       </table>
       <p class="tip">💡 Gefangene Tiere lassen Futter fallen. Mit Level 2 triffst du einen Partner, in eurer Höhle kommen Junge zur Welt. Füttere sie 3x – dann jagen sie mit dir! Jedes Gebiet hat einen König mit Krone. Besiege ihn, dann verschwindet die Dornenhecke zum nächsten Gebiet.</p>
       <button id="btn-help-close">Zurück</button>
@@ -200,7 +198,7 @@
 
   <div id="loading">
     <div class="paws">🐾 🐾 🐾</div>
-    <div id="loading-text">Der Wald wächst …</div>
+    <div id="loading-text">Die Wiese blüht auf …</div>
   </div>
 
   <script type="module" src="src/main.js"></script>

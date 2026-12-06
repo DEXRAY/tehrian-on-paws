@@ -67,7 +67,7 @@ export const PALETTES = {
 // Freischaltbedingungen der Tierarten (Aufgaben-IDs)
 export const SPECIES_UNLOCK = {
   fox: null,
-  lynx: { quest: 'boss1', text: 'Besiege den König der Sonnenwiese' },
+  lynx: { quest: 'boss1', text: 'Besiege den König des Flüsterwaldes' },
   wolf: { quest: 'wolfcall', text: 'Besiege den Sumpfkönig und ziehe 3 Junge groß' },
 };
 
@@ -76,7 +76,7 @@ export const SPECIES_UNLOCK = {
 // behavior: prey (flieht), brave (wehrt sich, wenn angegriffen), grumpy (greift an), boss
 // ---------------------------------------------------------------------------
 export const WILD = {
-  // --- Flüsterwald ---
+  // --- Sonnenwiese (Startgebiet) und Flüsterwald ---
   mouse: {
     name: 'Maus', model: 'quad', size: 0.42,
     params: { bodyW: 5, bodyH: 4, bodyL: 6, legH: 2, legW: 1.6, headW: 7, headH: 6, headL: 6, snoutL: 2.5, snoutW: 3, snoutH: 2.4, ears: 'round', earH: 4, tail: 'thin', tailL: 9 },
@@ -99,9 +99,8 @@ export const WILD = {
     name: 'Dachs', model: 'quad', size: 0.85,
     params: { bodyW: 8, bodyH: 5, bodyL: 10, legH: 2.6, legW: 2.4, headW: 7, headH: 6, headL: 7, snoutL: 3, snoutW: 3.4, snoutH: 2.6, ears: 'small', earH: 2, tail: 'short', tailL: 2, headPattern: 'badger' },
     c: { main: 0x9a9aa2, belly: 0x55555e, dark: 0x2a2a30, nose: 0x18181c, inner: 0xf4f4f4, tip: 0x6a6a72 },
-    hp: 46, walk: 2.0, run: 6.2, xp: 18, food: 2, detect: 7, behavior: 'grumpy', dmg: 5, aggro: 5.5,
+    hp: 62, walk: 2.0, run: 6.4, xp: 28, food: 2, detect: 7, behavior: 'grumpy', dmg: 8, aggro: 6,
   },
-  // --- Sonnenwiese ---
   hamster: {
     name: 'Feldhamster', model: 'quad', size: 0.5,
     params: { bodyW: 7, bodyH: 5.5, bodyL: 7, legH: 1.8, legW: 1.8, headW: 7.5, headH: 6.5, headL: 6, snoutL: 1.4, snoutW: 3.8, snoutH: 2.4, ears: 'round', earH: 2.6, tail: 'none', tailL: 0, cheeks: true },
@@ -124,7 +123,7 @@ export const WILD = {
     name: 'Wiesengans', model: 'bird', size: 0.85,
     params: { bodyW: 6, bodyH: 5.5, bodyL: 8, legH: 2.4, headW: 4, headH: 4, headL: 4.5, beak: 'long', neck: 4 },
     c: { main: 0xf8f8f8, belly: 0xffffff, dark: 0xd0d0d8, head: 0xffffff, beak: 0xffa030, leg: 0xff9a30, wing: 0xe4e4ec },
-    hp: 60, walk: 2.0, run: 6.8, xp: 28, food: 2, detect: 7, behavior: 'grumpy', dmg: 8, aggro: 6,
+    hp: 44, walk: 2.0, run: 6.6, xp: 18, food: 2, detect: 7, behavior: 'grumpy', dmg: 5, aggro: 5.5,
   },
   // --- Nebelsumpf ---
   frog: {
@@ -214,16 +213,16 @@ export const WILD = {
 // ---------------------------------------------------------------------------
 export const BOSSES = [
   {
-    key: 'boar', title: 'Borstenbart', subtitle: 'König des Flüsterwaldes', model: 'quad', size: 1.9,
-    params: { bodyW: 9, bodyH: 7, bodyL: 12, legH: 3.4, legW: 2.6, headW: 8, headH: 7, headL: 7, snoutL: 3, snoutW: 4.6, snoutH: 3.4, snout: 'pig', ears: 'small', earH: 3, tail: 'curl', tailL: 2, tusks: true, pattern: 'mane' },
-    c: { main: 0x7a5a44, belly: 0x9a7a62, dark: 0x4a3426, nose: 0xe8a0a0, inner: 0xc88a7a, tip: 0x4a3426 },
-    hp: 300, dmg: 11, walk: 2.4, run: 11, xp: 160, food: 4, level: 3, attacks: ['charge', 'charge', 'swipe'],
-  },
-  {
     key: 'stag', title: 'Kronengeweih', subtitle: 'König der Sonnenwiese', model: 'quad', size: 1.75,
     params: { bodyW: 7, bodyH: 7, bodyL: 12, legH: 7.5, legW: 2, headW: 7, headH: 7, headL: 7, snoutL: 3, snoutW: 3.6, snoutH: 2.8, ears: 'side', earH: 3.5, tail: 'puff', tailL: 2, antlers: 'big', ruff: true },
     c: { main: 0xa86a3e, belly: 0xf4e8d6, dark: 0x5a3820, nose: 0x241a14, inner: 0xe8c0a0, tip: 0xffffff, antler: 0xf2e4c4 },
-    hp: 520, dmg: 15, walk: 2.6, run: 12, xp: 280, food: 5, level: 5, attacks: ['charge', 'swipe', 'stomp'],
+    hp: 300, dmg: 11, walk: 2.6, run: 11, xp: 160, food: 4, level: 3, attacks: ['charge', 'swipe', 'charge'],
+  },
+  {
+    key: 'boar', title: 'Borstenbart', subtitle: 'König des Flüsterwaldes', model: 'quad', size: 1.9,
+    params: { bodyW: 9, bodyH: 7, bodyL: 12, legH: 3.4, legW: 2.6, headW: 8, headH: 7, headL: 7, snoutL: 3, snoutW: 4.6, snoutH: 3.4, snout: 'pig', ears: 'small', earH: 3, tail: 'curl', tailL: 2, tusks: true, pattern: 'mane' },
+    c: { main: 0x7a5a44, belly: 0x9a7a62, dark: 0x4a3426, nose: 0xe8a0a0, inner: 0xc88a7a, tip: 0x4a3426 },
+    hp: 520, dmg: 15, walk: 2.4, run: 11.5, xp: 280, food: 5, level: 5, attacks: ['charge', 'stomp', 'charge', 'swipe'],
   },
   {
     key: 'toad', title: 'Quaksus', subtitle: 'König des Nebelsumpfes', model: 'frog', size: 2.3,
@@ -250,14 +249,14 @@ export const BOSSES = [
 // ---------------------------------------------------------------------------
 export const BIOMES = [
   {
-    id: 'forest', name: 'Flüsterwald', icon: '🌲',
-    ground: [0x5fae4a, 0x58a544, 0x66b650, 0x52a040, 0x6aba54], side: 0x7a5236,
-    fog: 0xbfe3c8, spawns: [['mouse', 5], ['rabbit', 4], ['squirrel', 3], ['badger', 1.4]], pop: 34,
-  },
-  {
     id: 'meadow', name: 'Sonnenwiese', icon: '🌼',
     ground: [0x9cd65a, 0xa6dc62, 0x92cf54, 0xaee26c, 0x98d45c], side: 0x8a6238,
-    fog: 0xe8f4c8, spawns: [['rabbit', 3], ['hamster', 4], ['partridge', 3], ['deer', 2], ['goose', 1.3]], pop: 28,
+    fog: 0xe8f4c8, spawns: [['mouse', 4], ['rabbit', 4], ['hamster', 3.5], ['partridge', 3], ['goose', 1.3]], pop: 34,
+  },
+  {
+    id: 'forest', name: 'Flüsterwald', icon: '🌲',
+    ground: [0x5fae4a, 0x58a544, 0x66b650, 0x52a040, 0x6aba54], side: 0x7a5236,
+    fog: 0xbfe3c8, spawns: [['squirrel', 4.5], ['mouse', 2], ['rabbit', 2.5], ['deer', 2.5], ['badger', 1.4]], pop: 30,
   },
   {
     id: 'swamp', name: 'Nebelsumpf', icon: '🍄',
@@ -281,16 +280,16 @@ export const BIOMES = [
 // type: catch (bestimmte Art), catchAny, den, partner, raise, boss, shroom, berries, pounce, pack, wolfcall
 // ---------------------------------------------------------------------------
 export const QUESTS = [
-  { id: 'mice', title: 'Kleiner Jäger', desc: 'Fange 5 Mäuse im Flüsterwald.', type: 'catch', target: 'mouse', n: 5, xp: 30, reward: 'Fellfarbe: Silberfuchs' },
-  { id: 'den', title: 'Ein Zuhause', desc: 'Finde eine Höhle und beziehe sie (E).', type: 'den', n: 1, xp: 30 },
-  { id: 'berries', title: 'Naschkatze', desc: 'Nasche an 5 Beerensträuchern (E).', type: 'berries', n: 5, xp: 20 },
+  { id: 'mice', title: 'Kleiner Jäger', desc: 'Fange 5 Mäuse auf der Sonnenwiese.', type: 'catch', target: 'mouse', n: 5, xp: 30, reward: 'Fellfarbe: Silberfuchs' },
+  { id: 'den', title: 'Ein Zuhause', desc: 'Finde eine Höhle und beziehe sie ([use]).', type: 'den', n: 1, xp: 30 },
+  { id: 'berries', title: 'Naschkatze', desc: 'Nasche an 5 Beerensträuchern ([use]).', type: 'berries', n: 5, xp: 20 },
   { id: 'rabbits', title: 'Hasenjagd', desc: 'Fange 6 Kaninchen.', type: 'catch', target: 'rabbit', n: 6, xp: 45 },
-  { id: 'partner', title: 'Seelenverwandt', desc: 'Ab Level 2 streift ein einsames Tier durch den Wald. Schenke ihm Futter.', type: 'partner', n: 1, xp: 45 },
-  { id: 'pounce', title: 'Sprungmeister', desc: 'Fange 8 Tiere mit einem Sprungangriff (Leertaste im Lauf).', type: 'pounce', n: 8, xp: 50, reward: 'Fellfarbe: Kreuzfuchs' },
-  { id: 'family', title: 'Familienglück', desc: 'Ziehe ein Junges groß (3x füttern).', type: 'raise', n: 1, xp: 60, reward: 'Fellfarbe: Polarfuchs' },
-  { id: 'boss0', title: 'Herz des Waldes', desc: 'Besiege Borstenbart, den König des Flüsterwaldes.', type: 'boss', target: 0, n: 1, xp: 0, reward: 'Weg zur Sonnenwiese' },
+  { id: 'partner', title: 'Seelenverwandt', desc: 'Ab Level 2 streift ein einsames Tier über die Sonnenwiese. Schenke ihm 2 Futter.', type: 'partner', n: 1, xp: 45 },
+  { id: 'pounce', title: 'Sprungmeister', desc: 'Fange 8 Tiere mit einem Sprungangriff ([jump] im Lauf oder beim Schleichen).', type: 'pounce', n: 8, xp: 50, reward: 'Fellfarbe: Kreuzfuchs' },
+  { id: 'family', title: 'Familienglück', desc: 'Ziehe ein Junges groß (3x füttern mit [use] in der Höhle).', type: 'raise', n: 1, xp: 60, reward: 'Fellfarbe: Polarfuchs' },
+  { id: 'boss0', title: 'Wiesenkrone', desc: 'Besiege Kronengeweih, den König der Sonnenwiese.', type: 'boss', target: 0, n: 1, xp: 0, reward: 'Weg in den Flüsterwald' },
   { id: 'shrooms', title: 'Glückspilze', desc: 'Sammle 5 leuchtende Glückspilze.', type: 'shroom', n: 5, xp: 70, reward: 'Sternenfell für alle Tiere' },
-  { id: 'boss1', title: 'Wiesenkrone', desc: 'Besiege Kronengeweih auf der Sonnenwiese.', type: 'boss', target: 1, n: 1, xp: 0, reward: 'Neues Tier: Luchs!' },
+  { id: 'boss1', title: 'Herz des Waldes', desc: 'Besiege Borstenbart im Flüsterwald.', type: 'boss', target: 1, n: 1, xp: 0, reward: 'Neues Tier: Luchs!' },
   { id: 'nest3', title: 'Volles Nest', desc: 'Ziehe 3 Junge groß.', type: 'raise', n: 3, xp: 120, reward: 'Schneeluchs & Polarwolf' },
   { id: 'boss2', title: 'Sumpfstille', desc: 'Besiege Quaksus im Nebelsumpf.', type: 'boss', target: 2, n: 1, xp: 0, reward: 'Weg zur Glutschlucht' },
   { id: 'wolfcall', title: 'Ruf der Wölfe', desc: 'Besiege Quaksus und ziehe 3 Junge groß.', type: 'wolfcall', n: 1, xp: 150, reward: 'Neues Tier: Wolf!' },

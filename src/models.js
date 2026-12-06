@@ -257,8 +257,18 @@ function buildQuad(p, c, opt) {
   const lx = W / 2 - lw / 2 - 0.1, lzF = L / 2 - lw / 2 - 0.6, lzB = -L / 2 + lw / 2 + 0.6;
   legPos.push([-lx, lh, lzF], [lx, lh, lzF], [-lx, lh, lzB], [lx, lh, lzB]);
 
+  // Zunge zum Hecheln (nur für die Spielfigur, sonst unsichtbar)
+  let tongue = null, tonguePos = null;
+  if (opt.tongue) {
+    const tg = new VoxBuilder('animal');
+    bm(tg, -0.8, -2.2, -0.65, 0.8, 0.3, 0.65, 0xff6f91);
+    tongue = tg.geometry();
+    tonguePos = [0, sy0 + 0.25, hz1 + sl - 1.0];
+  }
+
   return {
     legH: lh,
+    tongue, tonguePos,
     body: bb.geometry(),
     head: hb.geometry(), headPos: [0, H * 0.62, L / 2 - 0.6],
     tail: p.tail && p.tail !== 'none' ? tb.geometry() : null, tailPos: [0, H * 0.62, -L / 2 + 0.4], tailRest,
@@ -459,7 +469,7 @@ const BUILDERS = { quad: buildQuad, bird: buildBird, frog: buildFrog, lizard: bu
 const partsCache = new Map();
 
 function getParts(model, params, colors, opt) {
-  const key = model + JSON.stringify(params) + JSON.stringify(colors) + (opt.crown ? 'C' : '');
+  const key = model + JSON.stringify(params) + JSON.stringify(colors) + (opt.crown ? 'C' : '') + (opt.tongue ? 'T' : '');
   let parts = partsCache.get(key);
   if (!parts) {
     parts = BUILDERS[model](params, colors, opt);
@@ -492,6 +502,13 @@ export function createRig(model, params, colors, size, opt = {}) {
   head.position.set(...parts.headPos);
   head.add(mk(parts.head));
   body.add(head);
+  let tongue = null;
+  if (parts.tongue) {
+    tongue = new THREE.Mesh(parts.tongue, material);
+    tongue.position.set(...parts.tonguePos);
+    tongue.visible = false;
+    head.add(tongue);
+  }
   let tail = null;
   if (parts.tail) {
     tail = new THREE.Group();
@@ -516,7 +533,7 @@ export function createRig(model, params, colors, size, opt = {}) {
     return g;
   });
   return {
-    root, inner, body, head, tail, legs, wings, model,
+    root, inner, body, head, tail, legs, wings, model, tongue,
     scale,
     legH: parts.legH,
     headBase: head.position.clone(),
@@ -532,7 +549,7 @@ export function createRig(model, params, colors, size, opt = {}) {
 
 // ---------------------------------------------------------------------------
 // Animation
-// a = { move: 0..1, time, attack: 0..1, crouch, air, down, hop, sleep, happy }
+// a = { move: 0..1, time, attack: 0..1, crouch, air, down, hop, sleep, happy, tired: 0..1 }
 // ---------------------------------------------------------------------------
 export function animateRig(rig, dt, a) {
   const move = a.move || 0;
@@ -568,11 +585,14 @@ export function animateRig(rig, dt, a) {
     rig.legs.forEach((l, i) => { l.rotation.x = i < 2 ? -0.9 : 0.9; });
   }
   if (a.crouch) bodyY -= rig.legH * 0.35;
+  const tired = a.tired || 0;
+  bodyY -= rig.legH * 0.12 * tired;
   rig.inner.position.y = hopY * rig.scale;
   rig.body.position.y = bodyY;
-  // Atmen
-  const breath = 1 + Math.sin(t * 2.6 + rig.seed) * 0.025;
-  rig.body.scale.set(1, breath, 1);
+  // Atmen (erschöpft: schnelles Hecheln)
+  const pant = Math.sin(t * 15 + rig.seed);
+  const breath = 1 + Math.sin(t * 2.6 + rig.seed) * 0.025 * (1 - tired) + pant * 0.055 * tired;
+  rig.body.scale.set(1 + pant * 0.025 * tired, breath, 1);
   // Körper neigen beim Rennen
   rig.body.rotation.x = -move * 0.08 + (a.air ? -0.2 : 0);
 
@@ -580,16 +600,20 @@ export function animateRig(rig, dt, a) {
   const look = move < 0.05 && !a.attack ? Math.sin(t * 0.6 + rig.seed) * 0.45 * (Math.sin(t * 0.23 + rig.seed) > 0.2 ? 1 : 0) : 0;
   rig.head.rotation.y += (look - rig.head.rotation.y) * Math.min(1, dt * 3);
   const atk = a.attack || 0;
-  rig.head.rotation.x = -atk * 0.35 + Math.sin(ph * 2) * 0.04 * move + (a.happy ? Math.sin(t * 10) * 0.12 : 0);
+  rig.head.rotation.x = -atk * 0.35 + Math.sin(ph * 2) * 0.04 * move + (a.happy ? Math.sin(t * 10) * 0.12 : 0) + tired * (0.26 + pant * 0.05);
   rig.head.position.z = rig.headBase.z + atk * 2.0;
-  rig.head.position.y = rig.headBase.y - atk * 0.6 + (a.crouch ? -0.8 : 0);
+  rig.head.position.y = rig.headBase.y - atk * 0.6 + (a.crouch ? -0.8 : 0) - tired * 0.9;
+  if (rig.tongue) {
+    rig.tongue.visible = tired > 0.15 && !a.attack;
+    if (rig.tongue.visible) rig.tongue.scale.set(1, (0.45 + 0.55 * tired) * (1 + pant * 0.18), 1);
+  }
 
   // Schwanz
   if (rig.tail) {
     const wagSpeed = a.happy ? 16 : move > 0.05 ? 9 : 2.5;
     const wagAmp = a.happy ? 0.6 : move > 0.05 ? 0.25 : 0.18;
     rig.tail.rotation.y = Math.sin(t * wagSpeed + rig.seed) * wagAmp;
-    rig.tail.rotation.x = rig.tailRest + (a.happy ? 0.4 : 0) + move * 0.15;
+    rig.tail.rotation.x = rig.tailRest + (a.happy ? 0.4 : 0) + move * 0.15 - tired * 0.55;
   }
 
   // Flügel

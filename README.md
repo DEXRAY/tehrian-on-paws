@@ -1,7 +1,7 @@
 # 🐾 Tehrian on Paws
 
 Ein kuscheliges Rudel-Abenteuer im Browser, in niedlicher Pixel-Voxel-3D-Grafik.
-Du startest als kleiner Fuchs im **Flüsterwald**, jagst, findest eine Höhle, gründest eine Familie
+Du startest als kleiner Fuchs auf der **Sonnenwiese**, jagst, findest eine Höhle, gründest eine Familie
 und besiegst die Könige der fünf Gebiete.
 
 Geeignet für Kinder ab etwa 10 Jahren. Es gibt kein Blut. Gefangene Tiere verschwinden in einer
@@ -19,8 +19,11 @@ erschöpft ist, wacht in der Höhle wieder auf.
   wie eine App, mit Fuchs-Icon.
 - Linker Daumen: Der Joystick erscheint dort, wo du hintippst. Ganz nach außen schieben = rennen.
 - Rechte Bildschirmseite: wischen dreht die Kamera, mit zwei Fingern zoomen.
-- Knöpfe: 🦷 zuschnappen, ⤴️ springen, 🐾 schleichen an/aus, ✋ Aktion, 🍖 fressen.
-  Hinweise am unteren Rand (z. B. „Höhle beziehen“) kann man direkt antippen.
+- Knöpfe: 🦷 zuschnappen, ⤴️ springen, 🐾 schleichen an/aus, ✋ Aktion.
+  Der ✋-Knopf macht, was gerade passt, und zeigt das passende Symbol (🏠 Höhle, 🍼 füttern, 🫐 Beeren,
+  💕 Freundschaft, 🍖 fressen, 💤 schlafen). In der eigenen Höhle ✋ 3 Sekunden halten = schlafen.
+  Hinweise am unteren Rand kann man auch direkt antippen.
+- Auf dem Handy erscheinen nur Knopf-Symbole, keine Tastennamen.
 - Auf dem Handy werden automatisch weniger kleine Pflanzen gezeichnet, die Sichtweite ist etwas kürzer,
   die Formen sind gröber und es gibt weniger Gras. So läuft das Spiel flüssiger. Ruckelt es trotzdem,
   hilft eine niedrigere Grafikstufe oder „Schatten: Aus“ im Pausenmenü.
@@ -71,8 +74,9 @@ und setzt den Spielstand fort. Auf dem Handy werden die Formen automatisch etwas
   jeweils mit eigenen Stärken.
 - **21 Fellfarben**: Pro Tier gibt es zwei Startfarben, die übrigen werden durch Aufgaben freigeschaltet
   (z. B. Silberfuchs, Polarfuchs, Sternenfell, Mondfell, Goldfell).
-- **5 Gebiete**: Flüsterwald in der Mitte, umgeben von Sonnenwiese, Nebelsumpf, Glutschlucht und
-  Frostgipfeln. Überall gibt es Pflanzen, Pilze, Blumen und eigene Tiere.
+- **5 Gebiete**: Die Sonnenwiese mit vereinzelten Bäumen liegt in der Mitte (Startgebiet). Darum herum
+  liegen Flüsterwald (2. Gebiet), Nebelsumpf, Glutschlucht und Frostgipfel. Überall gibt es Pflanzen,
+  Pilze, Blumen und eigene Tiere.
 - **Könige (Bosse)**: Jedes Gebiet hat einen König mit Krone. Wird er besiegt, verschwindet die
   Dornenhecke zum nächsten Gebiet.
 - **Levelsystem mit Erfahrungspunkten**: Jedes Level macht dich stärker und erweitert das Rudel.
@@ -81,7 +85,11 @@ und setzt den Spielstand fort. Auf dem Handy werden die Formen automatisch etwas
 - **Höhle als Zuhause**: Hier schlaft ihr bis zum Morgen, und hier liegt das Nest. Junge werden beim
   Schlafen geboren und müssen 3x gefüttert werden, dann jagen sie mit.
 - **Aufgaben**, Glückspilze zum Sammeln, Beerensträucher, ein Tag-Nacht-Wechsel mit Glühwürmchen
-  und ein Mäusesprung (Sprungangriff).
+  und ein Mäusesprung (Sprungangriff, auch direkt aus dem Schleichen – unbemerkt gibt es einen
+  Überraschungsbonus).
+- **Durchsicht**: Was zwischen Kamera und Spielfigur steht, wird weich durchsichtig.
+- **Erschöpfung**: Ist die Puste weg, hechelt das Tier mit heraushängender Zunge, lässt Kopf und Schwanz
+  hängen und schwitzt.
 - Der Spielstand wird automatisch im Browser gespeichert. Freigeschaltete Tiere und Farben bleiben
   auch bei einem neuen Abenteuer erhalten.
 
@@ -92,14 +100,13 @@ und setzt den Spielstand fort. Auf dem Handy werden die Formen automatisch etwas
 | W A S D / Pfeiltasten | Laufen |
 | Shift | Rennen |
 | C | Schleichen |
-| Leertaste | Springen, im Lauf: Sprungangriff |
+| Leertaste | Springen, im Lauf oder beim Schleichen: Sprungangriff |
 | F / Mausklick | Zuschnappen |
-| E | Höhle beziehen, Junge füttern, Beeren naschen, Freunde finden |
-| Z | In der eigenen Höhle schlafen |
-| R | Futter fressen |
+| E | Macht, was gerade passt: Höhle beziehen, Junge füttern, Beeren naschen, Freunde finden, sonst Futter fressen |
+| E 3 Sekunden halten | In der eigenen Höhle schlafen |
 | Q / M | Aufgaben / Karte |
 | Maus ziehen, Mausrad | Kamera drehen, zoomen |
-| Esc | Pause und Einstellungen (Pixel-Look, Schatten, Ton) |
+| Esc | Pause und Einstellungen (Grafik, Schatten, Ton) |
 
 Auf Tablets und Handys erscheinen automatisch ein Joystick und Touch-Knöpfe.
 
@@ -116,6 +123,8 @@ Auf Tablets und Handys erscheinen automatisch ein Joystick und Touch-Knöpfe.
 | `src/smooth.js` | Verschmilzt Voxel-Baupläne zu weichen Formen (Grafikstufen 3–5) |
 | `src/materials.js` | Materialien und Shader-Effekte (Durchsicht, Glanz, Wind, Fell, Bodendetails) |
 | `src/grass.js` | Wehendes Grasmeer |
+| `src/seethrough.js` | Durchsicht: verdeckende Bäume, Felsen und Tiere werden durchsichtig |
+| `src/keys.js` | Tasten- bzw. Knopfnamen in Hinweisen (Tastatur oder Touch) |
 | `src/gfx.js` | Die 5 Grafikstufen |
 | `src/decor.js` | Bäume, Pflanzen, Pilze, Höhlen |
 | `src/world.js` | Gelände, Biome, Dornenhecken, Minikarte |
