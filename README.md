@@ -35,6 +35,18 @@ python3 -m http.server 8000
 
 Danach im Browser `http://localhost:8000` öffnen.
 
+### Veröffentlichen
+
+GitHub Pages veröffentlicht die Seite aus dem Branch `gh-pages`. Nach Änderungen an `main` wird er so
+auf den gleichen Stand gebracht:
+
+```bash
+git push origin main:gh-pages
+```
+
+Wer lieber nur einen Branch pflegen möchte, stellt unter Settings → Pages die Quelle auf `main` (Ordner `/`)
+um und kann `gh-pages` danach löschen.
+
 ## Was es gibt
 
 - **3 spielbare Tiere**: Fuchs (zu Beginn), Luchs und Wolf (werden durch Aufgaben freigeschaltet),
