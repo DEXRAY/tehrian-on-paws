@@ -8,6 +8,8 @@ import { GFX } from './gfx.js';
 const SM = !!GFX.smooth;
 
 const EYE = 0x1a1420, WHITE = 0xffffff, BLUSH = 0xff9eb5, GOLD = 0xffcf3a, GEM = 0xe8405a;
+// Irisfarben für die weiche Grafik (dort bekommen die Augen Iris, Pupille und Glanz)
+const IRIS = 0x7a4a2a, IRIS_AMBER = 0xa8801e;
 export const VOX = 0.1;
 
 import { sharedMaterial } from './materials.js';
@@ -24,9 +26,15 @@ function addEyes(b, ex, ey, ez, es, opts = {}) {
     const prevTag = b.tag;
     if (opts.patch) { b.tag = 'decal'; bm(b, cx - es / 2 - 0.45, ey - 0.45, ez - 0.15, cx + es / 2 + 0.45, ey + es + 0.35, ez + 0.12, opts.patch); }
     b.tag = 'eye';
-    bm(b, cx - es / 2, ey, ez - 0.2, cx + es / 2, ey + es, ez + 0.25, opts.closed ? darken(opts.closed, 0.8) : EYE);
+    bm(b, cx - es / 2, ey, ez - 0.2, cx + es / 2, ey + es, ez + 0.25, opts.closed ? darken(opts.closed, 0.8) : SM ? (opts.iris || IRIS) : EYE);
     b.tag = 'decalg';
-    if (!opts.closed) {
+    if (!opts.closed && SM) {
+      // Glanzpunkte bei beiden Augen auf derselben Seite, damit der Blick geradeaus wirkt
+      const hx = cx + es * 0.17, hy = ey + es * 0.7;
+      bm(b, hx - 0.38, hy - 0.38, ez + 0.2, hx + 0.38, hy + 0.38, ez + 0.36, WHITE);
+      const lx = cx - es * 0.2, ly = ey + es * 0.28;
+      bm(b, lx - 0.17, ly - 0.17, ez + 0.2, lx + 0.17, ly + 0.17, ez + 0.32, WHITE);
+    } else if (!opts.closed) {
       const hx = cx + s * (es / 2 - 0.55);
       bm(b, hx - 0.42, ey + es - 0.95, ez + 0.2, hx + 0.42, ey + es - 0.15, ez + 0.36, WHITE);
       bm(b, cx - s * (es / 2 - 0.4) - 0.2, ey + 0.3, ez + 0.2, cx - s * (es / 2 - 0.4) + 0.2, ey + 0.7, ez + 0.32, WHITE);
@@ -143,7 +151,7 @@ function buildQuad(p, c, opt) {
   let ey = sy0 + sh + 0.35;
   if (ey + es > hy1 - 0.6) ey = hy1 - 0.6 - es;
   const ex = Math.max(es / 2 + 0.6, hw * 0.27 + 0.2);
-  addEyes(hb, ex, ey, hz1, es, { patch: p.headPattern === 'eyepatch' ? dark : null });
+  addEyes(hb, SM ? ex * 0.86 : ex, ey, hz1, es, { patch: p.headPattern === 'eyepatch' ? dark : null });
 
   // Wangen
   if (p.cheeks) {
@@ -375,7 +383,7 @@ function buildFrog(p, c, opt) {
   for (const s of [-1, 1]) {
     bm(hb, s * 1.0, 2.2, 0.4, s * 3.7, 4.6, 3.0, c.main);
   }
-  addEyes(hb, 2.35, 2.7, 3.0, 1.9, { noBlush: true });
+  addEyes(hb, 2.35, 2.7, 3.0, 1.9, { noBlush: true, iris: IRIS_AMBER });
   for (const s of [-1, 1]) bm(hb, s * 2.0, 1.0, 3.45, s * 3.5, 1.6, 3.65, BLUSH);
   if (opt.crown) addCrown(hb, 0, 2.6, 1.0, 1.0);
 
@@ -418,7 +426,7 @@ function buildLizard(p, c, opt) {
   bm(hb, -1.4, -0.6, 3.6, 1.4, 1.1, 5.0, c.main);
   bm(hb, -1.5, -0.7, 0.5, 1.5, -0.3, 4.9, c.belly);
   for (const s of [-1, 1]) bm(hb, s * 0.4, 1.2, 1.4, s * 2.3, 3.0, 3.4, c.main);
-  addEyes(hb, 1.35, 1.45, 3.4, 1.4, { noBlush: true });
+  addEyes(hb, 1.35, 1.45, 3.4, 1.4, { noBlush: true, iris: IRIS_AMBER });
   for (const s of [-1, 1]) bm(hb, s * 1.0, 0.2, 4.95, s * 1.45, 0.7, 5.05, BLUSH);
   bm(hb, -0.5, 0.5, 5.0, 0.5, 0.8, 5.1, darken(c.main, 0.5));
   if (opt.crown) addCrown(hb, 0, 1.9, 1.0, 1.2);
@@ -462,7 +470,7 @@ function buildTurtle(p, c, opt) {
   for (const [x, z] of [[-2.4, -2.6], [2.4, -2.6], [-2.4, 2.4], [2.4, 2.4], [0, 0]]) bm(bb, x - 0.9, 3.38, z - 0.9, x + 0.9, 3.5, z + 0.9, c.dark);
   const hb = new VoxBuilder('animal');
   bm(hb, -1.6, -0.6, -0.6, 1.6, 2.0, 3.0, c.skin);
-  addEyes(hb, 0.95, 0.7, 3.0, 1.2, { noBlush: true });
+  addEyes(hb, 0.95, 0.7, 3.0, 1.2, { noBlush: true, iris: IRIS_AMBER });
   bm(hb, -0.6, -0.4, 2.9, 0.6, 0.3, 3.4, darken(c.skin, 0.6));
   if (opt.crown) addCrown(hb, 0, 2.0, 1.0, 1.0);
   const lb = new VoxBuilder('animal');

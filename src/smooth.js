@@ -239,7 +239,7 @@ export function smoothGeometry(boxes, profileName, baseStep, scale = 1, offset =
 
   // Abschluss: Augen, Kugeln, Skalierung, Geometrie
   function finish(pos, nor, col, gloss, sway, idx) {
-    // Augen: glänzende Halbkugeln mit kleinen Lichtpunkten
+    // Augen: glänzende Halbkugeln mit Iris, Pupille und kleinen Lichtpunkten
     const posA = pos, norA = Array.from(nor), colA = Array.from(col), glA = Array.from(gloss), swA = Array.from(sway), idxA = idx;
     if (eyes.length) {
       const ell = [];
@@ -248,7 +248,7 @@ export function smoothGeometry(boxes, profileName, baseStep, scale = 1, offset =
         const rz = Math.max(0.5, Math.min(rx, ry) * 0.55);
         const e = { cx: (b[0] + b[3]) / 2, cy: (b[1] + b[4]) / 2, cz: b[5] - rz * 0.95, rx, ry, rz };
         ell.push(e);
-        addEllipsoid(e.cx, e.cy, e.cz, rx, ry, rz, b[6], 1, 16, 10);
+        addEllipsoid(e.cx, e.cy, e.cz, rx, ry, rz, b[6], 1, 32, 18, irisColor(b[6], Math.sign(e.cx)));
       }
       for (const b of sparkles) {
         const cx = (b[0] + b[3]) / 2, cy = (b[1] + b[4]) / 2;
@@ -261,7 +261,29 @@ export function smoothGeometry(boxes, profileName, baseStep, scale = 1, offset =
         addEllipsoid(cx, cy, cz, r, r, r * 0.6, b[6], 1, 8, 6);
       }
     }
-    function addEllipsoid(cx, cy, cz, rx, ry, rz, hex, gl, ws, hs) {
+    // Farbe eines Auges je nach Richtung: Pupille (leicht zur Nase gerückt), Iris mit hellerem
+    // unterem Rand, dunkler Ring außen
+    function irisColor(hex, side) {
+      const iris = new THREE.Color(hex);
+      const light = iris.clone().lerp(new THREE.Color(0xffe2b8), 0.45);
+      const ring = iris.clone().multiplyScalar(0.32);
+      const pupil = new THREE.Color(0x120b0e);
+      const out = new THREE.Color();
+      const cxp = -side * 0.1, cyp = -0.03;
+      return (nx, ny, nz) => {
+        if (nz <= 0.05) return out.copy(ring);
+        const u = nx - cxp, v = ny - cyp;
+        const r = Math.hypot(u, v);
+        if (r < 0.36) return out.copy(pupil);
+        // Iris: unten heller, oben dunkler
+        const t = Math.min(1, Math.max(0, (0.35 - v) / 0.9));
+        out.copy(iris).lerp(light, t * 0.85);
+        if (r < 0.46) out.lerp(pupil, (0.46 - r) / 0.1);
+        if (r > 0.74) out.lerp(ring, Math.min(1, (r - 0.74) / 0.16));
+        return out;
+      };
+    }
+    function addEllipsoid(cx, cy, cz, rx, ry, rz, hex, gl, ws, hs, colorFn) {
       tmpC.setHex(hex);
       const base = posA.length / 3;
       for (let j = 0; j <= hs; j++) {
@@ -272,7 +294,8 @@ export function smoothGeometry(boxes, profileName, baseStep, scale = 1, offset =
           posA.push(cx + nx * rx, cy + ny * ry, cz + nz * rz);
           const gx = nx / rx, gy = ny / ry, gz = nz / rz, l = Math.hypot(gx, gy, gz) || 1;
           norA.push(gx / l, gy / l, gz / l);
-          colA.push(tmpC.r, tmpC.g, tmpC.b);
+          const c = colorFn ? colorFn(nx, ny, nz) : tmpC;
+          colA.push(c.r, c.g, c.b);
           glA.push(gl); swA.push(0);
         }
       }
