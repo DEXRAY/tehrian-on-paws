@@ -13,6 +13,9 @@ import { sharedMaterial, focusUniform } from './models.js';
 import { weightedPick, angleDiff, clamp, smoothstep } from './util.js';
 import { storage } from './storage.js';
 import { LOW_DETAIL, IS_TOUCH } from './device.js';
+import { GFX } from './gfx.js';
+import { timeUniform } from './materials.js';
+import { GrassField } from './grass.js';
 
 const WORLD_SEED = 4242;
 const SAVE_KEY = 'tehrian_save_v1';
@@ -52,8 +55,9 @@ export class Game {
     this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xfff2d6, 2.6);
     this.sun.castShadow = true;
-    const sm = LOW_DETAIL ? 1024 : 2048, sr = LOW_DETAIL ? 26 : 34;
+    const sm = LOW_DETAIL ? Math.min(1024, GFX.shadowSize) : GFX.shadowSize, sr = LOW_DETAIL ? 26 : 34;
     this.sun.shadow.mapSize.set(sm, sm);
+    this.sun.shadow.radius = GFX.shadowRadius;
     const sc = this.sun.shadow.camera;
     sc.left = -sr; sc.right = sr; sc.top = sr; sc.bottom = -sr; sc.near = 1; sc.far = 180;
     this.sun.shadow.bias = -0.0006;
@@ -62,6 +66,8 @@ export class Game {
     this.scene.add(this.sun.target);
 
     this.world = new World(this.scene, WORLD_SEED, { low: LOW_DETAIL });
+    if (GFX.sky) this._buildSky();
+    this.grass = GFX.grass > 0 ? new GrassField(this.scene, this.world, GFX.grass, GFX.grassR) : null;
     this.fx = new Particles(this.scene);
     this.overlay = new Overlay(document.getElementById('overlay'), this.camera);
     this.telegraphs = new Telegraphs(this.scene);
@@ -178,12 +184,12 @@ export class Game {
     this.player = new Player(this, { species: s.species, colors: paletteOf(s.species, s.palette).c, x: s.x, z: s.z, heading: s.heading });
     this.player.applyLevel(s.level);
     this.camYaw = s.heading + Math.PI;
-    this.camTarget.set(s.x, this.world.heightAt(s.x, s.z) + 1, s.z);
+    this.camTarget.set(s.x, this.world.groundAt(s.x, s.z) + 1, s.z);
     // Bosse
     BOSSES.forEach((def, i) => {
       if (s.bosses[i]) return;
       const a = this.world.arenas[i];
-      a.h = this.world.heightAt(a.x, a.z);
+      a.h = this.world.groundAt(a.x, a.z);
       this.bosses.push(new Boss(this, { index: i, arena: a, key: def.key, def, colors: def.c, x: a.x, z: a.z, hp: def.hp, home: i, dmg: def.dmg, heading: Math.random() * 6 }));
     });
     // Höhle und Rudel
@@ -199,7 +205,7 @@ export class Game {
     for (const c of this.wild) {
       if (c.def.behavior === 'grumpy' && Math.hypot(c.pos.x - s.x, c.pos.z - s.z) < 22) {
         const p = this.world.randomPointInBiome(c.home, Math.random, { awayX: s.x, awayZ: s.z, awayR: 30 });
-        if (p) { c.pos.set(p.x, this.world.heightAt(p.x, p.z), p.z); c.homeX = p.x; c.homeZ = p.z; }
+        if (p) { c.pos.set(p.x, this.world.groundAt(p.x, p.z), p.z); c.homeX = p.x; c.homeZ = p.z; }
       }
     }
     this.currentBiome = -1;
@@ -305,7 +311,7 @@ export class Game {
 
   teleportNearPlayer(m) {
     const pos = this.behindPlayer(2.5);
-    m.pos.set(pos.x, this.world.heightAt(pos.x, pos.z), pos.z);
+    m.pos.set(pos.x, this.world.groundAt(pos.x, pos.z), pos.z);
     m.vel.set(0, 0, 0);
     this.fx.poof(pos.x, m.pos.y + 0.5, pos.z, 0.6);
   }
@@ -487,7 +493,7 @@ export class Game {
       const s = this.s;
       let x = 0, z = 3;
       if (s.den != null) { const c = this.world.caves[s.den]; x = c.denX; z = c.denZ; }
-      p.pos.set(x, this.world.heightAt(x, z), z);
+      p.pos.set(x, this.world.groundAt(x, z), z);
       p.down = false;
       p.hp = Math.round(p.maxHp * 0.6);
       p.invuln = 2;
@@ -521,7 +527,7 @@ export class Game {
     const mesh = new THREE.Mesh(this.foodGeo, sharedMaterial);
     mesh.castShadow = true;
     const a = Math.random() * Math.PI * 2;
-    const f = { mesh, x, z, vx: Math.cos(a) * 2, vz: Math.sin(a) * 2, y: this.world.heightAt(x, z) + 0.6, vy: 4, t: 0 };
+    const f = { mesh, x, z, vx: Math.cos(a) * 2, vz: Math.sin(a) * 2, y: this.world.groundAt(x, z) + 0.6, vy: 4, t: 0 };
     mesh.position.set(x, f.y, z);
     this.scene.add(mesh);
     this.foods.push(f);
@@ -536,12 +542,12 @@ export class Game {
     for (let i = this.foods.length - 1; i >= 0; i--) {
       const f = this.foods[i];
       f.t += dt;
-      if (f.vy !== 0 || f.y > this.world.heightAt(f.x, f.z) + 0.01) {
+      if (f.vy !== 0 || f.y > this.world.groundAt(f.x, f.z) + 0.01) {
         f.vy -= 18 * dt;
         f.x += f.vx * dt; f.z += f.vz * dt;
         f.vx *= 1 - dt * 2; f.vz *= 1 - dt * 2;
         f.y += f.vy * dt;
-        const g = Math.max(this.world.heightAt(f.x, f.z), WATER_Y - 0.1);
+        const g = Math.max(this.world.groundAt(f.x, f.z), WATER_Y - 0.1);
         if (f.y < g) { f.y = g; f.vy = 0; f.vx = 0; f.vz = 0; }
       }
       f.mesh.position.set(f.x, f.y + Math.sin(this.time * 3 + i) * 0.06 + 0.05, f.z);
@@ -655,9 +661,9 @@ export class Game {
       case 'claim': {
         s.den = it.cave.id;
         this.world.showNest(it.cave);
-        for (const b of this.babies) { const n = this.nestPos(); b.pos.set(n.x, this.world.heightAt(n.x, n.z), n.z); b.home = biomeAt(n.x, n.z); }
+        for (const b of this.babies) { const n = this.nestPos(); b.pos.set(n.x, this.world.groundAt(n.x, n.z), n.z); b.home = biomeAt(n.x, n.z); }
         this.audio.play('quest');
-        this.fx.burst(it.cave.denX, this.world.heightAt(it.cave.denX, it.cave.denZ) + 0.5, it.cave.denZ, 16, { colors: [0xffe14a, 0xffffff], spread: 4, up: 4, size: 0.16 });
+        this.fx.burst(it.cave.denX, this.world.groundAt(it.cave.denX, it.cave.denZ) + 0.5, it.cave.denZ, 16, { colors: [0xffe14a, 0xffffff], spread: 4, up: 4, size: 0.16 });
         this.ui.toast('🏠 Das ist jetzt euer Zuhause! Hier könnt ihr schlafen.', 'big');
         this.checkQuests();
         this.save();
@@ -852,6 +858,7 @@ export class Game {
   // -------------------------------------------------------------------------
   update(dt) {
     this.time += dt;
+    timeUniform.value = this.time;
     const input = this.input;
     for (let i = this.timers.length - 1; i >= 0; i--) {
       const t = this.timers[i];
@@ -863,7 +870,7 @@ export class Game {
     this.fx.update(dt);
     this.overlay.update(dt);
     this.telegraphs.update(dt, this.time);
-    this.world.update(dt, this.time);
+    this.world.update(dt, this.time, this.camera.position);
     this.updateCamera(dt);
     input.endFrame();
   }
@@ -1029,7 +1036,7 @@ export class Game {
       this.audio.play('poof');
       for (let i = 0; i < g.pts.length; i += 3) {
         const [x, z] = g.pts[i];
-        if (Math.hypot(x - p.pos.x, z - p.pos.z) < 60) this.fx.burst(x, this.world.heightAt(x, z) + 1, z, 3, { colors: [0xc06aff, 0xffffff, 0x8affc8], spread: 3, up: 4, size: 0.2, life: 1.2 });
+        if (Math.hypot(x - p.pos.x, z - p.pos.z) < 60) this.fx.burst(x, this.world.groundAt(x, z) + 1, z, 3, { colors: [0xc06aff, 0xffffff, 0x8affc8], spread: 3, up: 4, size: 0.2, life: 1.2 });
       }
     });
 
@@ -1098,6 +1105,14 @@ export class Game {
     const tgt = this.player ? this.player.pos : this.camTarget;
     this.sun.target.position.set(Math.round(tgt.x), 0, Math.round(tgt.z));
     this.sun.position.copy(this.sun.target.position).addScaledVector(dir, 90);
+    if (this.sky) {
+      const u = this.sky.material.uniforms;
+      u.top.value.copy(SKY.night).lerp(C(0x4a9ae8), dayF).lerp(C(0x7a8ad0), dusk * 0.3);
+      u.horizon.value.copy(this.scene.fog.color);
+      // sichtbare Sonne (tagsüber) bzw. Mond (nachts)
+      if (dayF > 0.5) { u.sunDir.value.set(sx, sy, 0.45).normalize(); u.sunCol.value.setHex(0xfff1d0).lerp(C(0xffa060), dusk * 0.6); u.sunSize.value = 1; }
+      else { u.sunDir.value.set(-sx * 0.6, -sy, -0.4).normalize(); u.sunCol.value.setHex(0xc8d8ff).multiplyScalar(0.6); u.sunSize.value = 0.55; }
+    }
     this.world.cloudMaterial.emissiveIntensity = 0.1 + 0.3 * dayF;
     this.world.shroomMaterial.emissiveIntensity = 0.5 + (1 - dayF) * 1.2;
     // Glühwürmchen in der Nacht
@@ -1105,6 +1120,34 @@ export class Game {
       const p = this.player.pos;
       this.fx.spawn(p.x + (Math.random() - 0.5) * 24, p.y + 0.5 + Math.random() * 2, p.z + (Math.random() - 0.5) * 24, { color: 0xeaff7a, spread: 0.6, up: 0.4, gravity: -0.05, size: 0.09, life: 3 });
     }
+  }
+
+  _buildSky() {
+    const geo = new THREE.SphereGeometry(1, 32, 16);
+    const mat = new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
+      uniforms: {
+        top: { value: new THREE.Color(0x4a9ae8) }, horizon: { value: new THREE.Color(0xbfe3c8) },
+        sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color(0xfff1d0) }, sunSize: { value: 1 },
+      },
+      vertexShader: `varying vec3 vDir;
+void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 sunDir; uniform vec3 sunCol; uniform float sunSize; varying vec3 vDir;
+void main() {
+  vec3 d = normalize(vDir);
+  vec3 c = mix(horizon, top, smoothstep(-0.02, 0.5, d.y));
+  float sd = max(dot(d, sunDir), 0.0);
+  c += sunCol * (smoothstep(0.9993 - 0.0012 * (1.0 - sunSize), 0.9997, sd) * 1.6 + pow(sd, 14.0) * 0.28 * sunSize);
+  gl_FragColor = vec4(c, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`,
+    });
+    this.sky = new THREE.Mesh(geo, mat);
+    this.sky.scale.setScalar(this.camera.far * 0.9);
+    this.sky.renderOrder = -1000;
+    this.sky.frustumCulled = false;
+    this.scene.add(this.sky);
   }
 
   clockText() {
@@ -1124,7 +1167,7 @@ export class Game {
       target = new THREE.Vector3(0, 2.5, 0);
       yaw = this.camYaw; pitch = 0.62; dist = 30;
     } else if (this.mode === 'create') {
-      target = new THREE.Vector3(0, this.world.heightAt(0, 2.5) + 0.75, 2.5);
+      target = new THREE.Vector3(0, this.world.groundAt(0, 2.5) + 0.75, 2.5);
       this.camYaw += input.dragX * -0.008;
       yaw = this.camYaw; pitch = 0.18; dist = 4.2;
       // Auf kleinen Bildschirmen das Tier nach rechts rücken (links liegt das Menü)
@@ -1151,7 +1194,7 @@ export class Game {
     this.camTarget.lerp(target, k);
     const off = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist);
     cam.position.copy(this.camTarget).add(off);
-    const gh = this.world.heightAt(cam.position.x, cam.position.z) + 0.7;
+    const gh = this.world.groundAt(cam.position.x, cam.position.z) + 0.7;
     if (cam.position.y < gh) cam.position.y = gh;
     if (this.shakeT > 0) {
       this.shakeT -= dt;
@@ -1160,6 +1203,8 @@ export class Game {
       cam.position.y += (Math.random() - 0.5) * a;
     }
     cam.lookAt(this.camTarget);
+    if (this.sky) this.sky.position.copy(cam.position);
+    if (this.grass) this.grass.update(this.camTarget, this.player ? this.player.pos : this.camTarget);
     cam.updateMatrixWorld();
     const f = focusUniform.value;
     if (this.mode === 'title') f.set(0, 0, 1);

@@ -21,8 +21,9 @@ erschöpft ist, wacht in der Höhle wieder auf.
 - Rechte Bildschirmseite: wischen dreht die Kamera, mit zwei Fingern zoomen.
 - Knöpfe: 🦷 zuschnappen, ⤴️ springen, 🐾 schleichen an/aus, ✋ Aktion, 🍖 fressen.
   Hinweise am unteren Rand (z. B. „Höhle beziehen“) kann man direkt antippen.
-- Auf dem Handy werden automatisch weniger kleine Pflanzen gezeichnet, die Sichtweite ist etwas kürzer und
-  die Schatten sind einfacher. So läuft das Spiel flüssiger.
+- Auf dem Handy werden automatisch weniger kleine Pflanzen gezeichnet, die Sichtweite ist etwas kürzer,
+  die Formen sind gröber und es gibt weniger Gras. So läuft das Spiel flüssiger. Ruckelt es trotzdem,
+  hilft eine niedrigere Grafikstufe oder „Schatten: Aus“ im Pausenmenü.
 
 ### Lokal starten
 
@@ -46,6 +47,23 @@ git push origin main:gh-pages
 
 Wer lieber nur einen Branch pflegen möchte, stellt unter Settings → Pages die Quelle auf `main` (Ordner `/`)
 um und kann `gh-pages` danach löschen.
+
+## Grafikstufen
+
+Im Titel- und Pausenmenü (🎨 **Grafik**) gibt es 5 Stufen von pixelig bis realistisch. Voreingestellt ist
+die Mitte:
+
+| Stufe | Name | Aussehen |
+| --- | --- | --- |
+| 1 | Pixel | Klötzchen-Tiere, grobe Pixel, am schnellsten |
+| 2 | Retro | Klötzchen-Tiere, leichter Pixel-Look |
+| 3 | **Weich** (Standard) | runde Tiere mit glänzenden Augen, sanfte Hügel, Grasmeer, weiche Schatten, Himmel mit Sonne, glitzerndes Wasser |
+| 4 | Detailliert | feinere Formen, Wind in Bäumen und Gras, Fellstruktur, mehr Gras |
+| 5 | Realistisch | höchste Detailstufe, dichtes Grasmeer, schärfere Schatten (braucht ein starkes Gerät) |
+
+Alle Modelle entstehen aus denselben Voxel-Bauplänen. In den Stufen 3 bis 5 werden die Quader über ein
+Abstandsfeld zu organischen Formen verschmolzen (`src/smooth.js`). Beim Wechsel lädt das Spiel kurz neu
+und setzt den Spielstand fort. Auf dem Handy werden die Formen automatisch etwas gröber berechnet.
 
 ## Was es gibt
 
@@ -95,6 +113,10 @@ Auf Tablets und Handys erscheinen automatisch ein Joystick und Touch-Knöpfe.
 | --- | --- |
 | `src/data.js` | Tierarten, Fellfarben, Biome, Bosse, Aufgaben |
 | `src/models.js` | Voxel-Tiermodelle und Animation |
+| `src/smooth.js` | Verschmilzt Voxel-Baupläne zu weichen Formen (Grafikstufen 3–5) |
+| `src/materials.js` | Materialien und Shader-Effekte (Durchsicht, Glanz, Wind, Fell, Bodendetails) |
+| `src/grass.js` | Wehendes Grasmeer |
+| `src/gfx.js` | Die 5 Grafikstufen |
 | `src/decor.js` | Bäume, Pflanzen, Pilze, Höhlen |
 | `src/world.js` | Gelände, Biome, Dornenhecken, Minikarte |
 | `src/entities.js` | Tier-KI (Flucht, Angriff, Rudel, Bosse) |

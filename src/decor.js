@@ -10,6 +10,8 @@ function bm(b, xa, ya, za, xb, yb, zb, col) {
 
 // Blätterklumpen mit leichten Farbtupfern
 function leafBlob(b, cx, y0, cz, w, h, d, col, rnd) {
+  const prevTag = b.tag;
+  b.tag = 'leaf';
   bm(b, cx - w / 2, y0, cz - d / 2, cx + w / 2, y0 + h, cz + d / 2, col);
   bm(b, cx - w / 2 + 1, y0 + h, cz - d / 2 + 1, cx + w / 2 - 1, y0 + h + 1, cz + d / 2 - 1, col);
   bm(b, cx - w / 2 + 1, y0 - 0.8, cz - d / 2 + 1, cx + w / 2 - 1, y0, cz + d / 2 - 1, darken(col, 0.85));
@@ -24,6 +26,7 @@ function leafBlob(b, cx, y0, cz, w, h, d, col, rnd) {
     if (side === 2) bm(b, cx + t - 1, yy, cz + d / 2 - 0.1, cx + t + 1, yy + 1.5, cz + d / 2 + 0.25, c);
     if (side === 3) bm(b, cx + t - 1, yy, cz - d / 2 + 0.1, cx + t + 1, yy + 1.5, cz - d / 2 - 0.25, c);
   }
+  b.tag = prevTag;
 }
 
 const MAKERS = {
@@ -56,9 +59,12 @@ const MAKERS = {
     bm(b, -1, -1, -1, 1, 5, 1, 0x6e4a30);
     const tiers = [[12, 5, 3.5], [9.5, 8.5, 3.5], [7, 12, 3.5], [4, 15.5, 3], [1.6, 18.5, 2]];
     for (const [w, y, h] of tiers) {
+      b.tag = 'leaf';
       bm(b, -w / 2, y, -w / 2, w / 2, y + h, w / 2, g);
+      b.tag = 'sway';
       if (snowy) bm(b, -w / 2 + 0.5, y + h, -w / 2 + 0.5, w / 2 - 0.5, y + h + 0.6, w / 2 - 0.5, snow);
       else bm(b, -w / 2 - 0.1, y, -w / 2 - 0.1, w / 2 + 0.1, y + 0.6, w / 2 + 0.1, darken(g, 0.8));
+      b.tag = null;
     }
     if (rnd() < 0.5 && !snowy) bm(b, 6, 6, -0.5, 6.3, 7, 0.5, 0xffb84a);
     return b.geometry(U);
@@ -84,6 +90,7 @@ const MAKERS = {
   },
   berries() {
     const b = new VoxBuilder();
+    b.tag = 'ball'; // glänzende Kugeln
     const pts = [[2.9, 1.5, 0.5], [-2.9, 2.2, -1], [0.5, 2.6, 2.9], [-1.5, 1.2, -2.9], [1.2, 4.2, 0.5], [-1, 4.2, -1], [2.9, 2.6, -1.6], [-1.8, 3, 2.9]];
     for (const [x, y, z] of pts) {
       bm(b, x - 0.55, y, z - 0.55, x + 0.55, y + 1.1, z + 0.55, 0xe8324a);
@@ -93,6 +100,7 @@ const MAKERS = {
   },
   fern() {
     const b = new VoxBuilder();
+    b.tag = 'sway';
     const g = 0x3f9a46;
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       bm(b, 0, 0, 0, dx * 3 + (dz ? 0.5 : 0), 1.6, dz * 3 + (dx ? 0.5 : 0), g);
@@ -103,6 +111,8 @@ const MAKERS = {
   },
   grass() {
     const b = new VoxBuilder();
+    b.tag = 'sway';
+    b.fine = true; // dünne Halme brauchen ein feines Raster
     const g = 0x5cb04a;
     bm(b, -0.3, 0, -0.3, 0.3, 2.2, 0.3, g);
     bm(b, 0.8, 0, 0.3, 1.3, 1.5, 0.8, darken(g, 1.1));
@@ -112,6 +122,8 @@ const MAKERS = {
   },
   tallgrass() {
     const b = new VoxBuilder();
+    b.tag = 'sway';
+    b.fine = true; // dünne Halme brauchen ein feines Raster
     const g = 0x9ccf54;
     for (const [x, z, h] of [[0, 0, 4], [1, 0.6, 3], [-1, 0.4, 3.4], [0.4, -1, 2.6], [-0.6, -0.8, 3.2]]) bm(b, x - 0.25, 0, z - 0.25, x + 0.25, h, z + 0.25, darken(g, 0.9 + (h - 2.6) * 0.1));
     bm(b, -0.4, 4, -0.4, 0.4, 5, 0.4, 0xd8c070);
@@ -119,6 +131,8 @@ const MAKERS = {
   },
   flower(rnd, color = 0xff7eb6) {
     const b = new VoxBuilder();
+    b.tag = 'sway';
+    b.fine = true; // dünne Halme brauchen ein feines Raster
     bm(b, -0.2, 0, -0.2, 0.2, 2.4, 0.2, 0x4a9a3c);
     bm(b, 0.2, 0.8, -0.2, 1.0, 1.1, 0.4, 0x4a9a3c);
     bm(b, -0.45, 2.4, -0.45, 0.45, 3.1, 0.45, 0xffe14a);
@@ -206,6 +220,8 @@ const MAKERS = {
   },
   reed() {
     const b = new VoxBuilder();
+    b.tag = 'sway';
+    b.fine = true; // dünne Halme brauchen ein feines Raster
     for (const [x, z, h] of [[0, 0, 8], [1.2, 0.6, 6.5], [-1, 0.8, 7], [0.4, -1.1, 5.5]]) {
       bm(b, x - 0.25, -1, z - 0.25, x + 0.25, h, z + 0.25, 0x6a9a3a);
       if (h > 6) bm(b, x - 0.45, h - 2.2, z - 0.45, x + 0.45, h - 0.4, z + 0.45, 0x7a4a2a);
@@ -307,6 +323,7 @@ const MAKERS = {
   },
   bramble(rnd) {
     const b = new VoxBuilder();
+    b.coarse = true; // viele Hecken-Stücke: gröberes Raster spart Leistung
     const g = 0x3a5a3e, thorn = 0xf2d6e8;
     leafBlob(b, 0, -0.5, 0, 7, 6, 6, g, rnd);
     leafBlob(b, 1, 5, 0, 5, 3, 4, darken(g, 0.9), rnd);
@@ -417,7 +434,8 @@ export function makeFoodGeometry() {
 
 export function makeCloudGeometry(seed) {
   const rnd = mulberry32(seed);
-  const b = new VoxBuilder();
+  const b = new VoxBuilder('cloud');
+  b.tag = 'leaf';
   const n = 3 + Math.floor(rnd() * 3);
   for (let i = 0; i < n; i++) {
     const x = (rnd() - 0.5) * 30, z = (rnd() - 0.5) * 14, w = 10 + rnd() * 14, d = 8 + rnd() * 8;

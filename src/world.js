@@ -7,12 +7,14 @@ import {
   makeCloudGeometry,
 } from './decor.js';
 import { decorMaterial as sharedMaterial } from './models.js';
+import { GFX } from './gfx.js';
+import { terrainMaterial, baseMaterial, patchMaterial, timeUniform } from './materials.js';
 
 export const WORLD_R = 150;
 export const FOREST_R = 56;
 export const WATER_Y = 0.35;
-const EXT = WORLD_R + 16;
-const N = EXT * 2;
+export const EXT = WORLD_R + 16;
+export const N = EXT * 2;
 const Q = Math.PI / 4;
 const SECTOR_CENTER = { 1: 0, 4: Math.PI / 2, 3: Math.PI, 2: -Math.PI / 2 };
 
@@ -69,8 +71,12 @@ export class World {
     this.low = !!opts.low; // weniger Kleinkram (Handy)
     this.noise = makeNoise(seed);
     this.noise2 = makeNoise(seed + 77);
-    this.heights = new Float32Array(N * N);
+    this.heights = new Float32Array(N * N); // gestufte Höhe (Spielregeln, Klötzchen-Grafik)
+    this.raw = new Float32Array(N * N); // ungestufte Höhe (weiche Grafik)
     this.colors = new Uint32Array(N * N);
+    this.dens = new Uint8Array(N * N); // Grasdichte 0..255
+    this.dom = new Uint8Array(N * N); // vorherrschendes Biom
+    this.smooth = !!GFX.smooth;
     this.colliderGrid = new Map();
     this.group = new THREE.Group();
     scene.add(this.group);
@@ -174,12 +180,50 @@ export class World {
             h = h * (1 - t) + f.h * t;
           }
         }
+        this.raw[j * N + i] = Math.max(h, WATER_Y - 0.65);
         h = Math.round(h * 2) / 2;
         h = Math.max(h, WATER_Y - 0.65);
         this.heights[j * N + i] = h;
         this.colors[j * N + i] = this._tileColor(x, z, h, w, i, j);
+        const dom = w.indexOf(Math.max(...w));
+        this.dom[j * N + i] = dom;
+        let dn = [0.8, 1.0, 0.85, 0.14, 0][dom];
+        if (h <= WATER_Y + 0.15 || (dom === 3 && h > 5)) dn = 0;
+        else if (this.onPath(x, z)) dn *= 0.08;
+        this.dens[j * N + i] = Math.round(dn * 255);
       }
     }
+    if (this.smooth) this._buildCorners();
+  }
+
+  // Eckhöhen und -farben für das weiche Gelände (Mittel der vier angrenzenden Felder)
+  _buildCorners() {
+    const M = N + 1;
+    this.cornerH = new Float32Array(M * M);
+    const cnt = new Uint8Array(M * M);
+    for (let j = 0; j < N; j++) {
+      for (let i = 0; i < N; i++) {
+        const h = this.raw[j * N + i];
+        for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+          const k = (j + dj) * M + (i + di);
+          this.cornerH[k] += h;
+          cnt[k]++;
+        }
+      }
+    }
+    for (let k = 0; k < M * M; k++) this.cornerH[k] /= cnt[k];
+  }
+
+  // Sichtbare Bodenhöhe (bei weicher Grafik zwischen den Ecken interpoliert)
+  groundAt(x, z) {
+    if (!this.smooth) return this.heightAt(x, z);
+    const u = x + EXT, v = z + EXT;
+    const M = N + 1;
+    if (u < 0 || v < 0 || u >= N || v >= N) return 60;
+    const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
+    const H = this.cornerH;
+    const a = H[j * M + i], b = H[j * M + i + 1], c = H[(j + 1) * M + i], d = H[(j + 1) * M + i + 1];
+    return (a * (1 - fu) + b * fu) * (1 - fv) + (c * (1 - fu) + d * fu) * fv;
   }
 
   onPath(x, z) {
@@ -234,6 +278,7 @@ export class World {
   // Gelände-Meshes (Chunks)
   // -------------------------------------------------------------------------
   _buildTerrainMeshes() {
+    if (this.smooth) { this._buildSmoothTerrain(); return; }
     const CH = 32;
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
     this.terrainMaterial = mat;
@@ -298,7 +343,112 @@ export class World {
     }
   }
 
+  _buildSmoothTerrain() {
+    const CH = 32, M = N + 1;
+    const mat = terrainMaterial();
+    this.terrainMaterial = mat;
+    const H = this.cornerH;
+    // Eckfarben: Mittel der angrenzenden Felder, steile Hänge werden felsig
+    const cc = new Float32Array(M * M * 3);
+    const cn = new Uint8Array(M * M);
+    const c = new THREE.Color();
+    for (let j = 0; j < N; j++) {
+      for (let i = 0; i < N; i++) {
+        c.setHex(this.colors[j * N + i]);
+        for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+          const k = (j + dj) * M + (i + di);
+          cc[k * 3] += c.r; cc[k * 3 + 1] += c.g; cc[k * 3 + 2] += c.b; cn[k]++;
+        }
+      }
+    }
+    const rock = BIOMES.map((bi) => new THREE.Color(bi.side));
+    const nrm = new Float32Array(M * M * 3);
+    for (let j = 0; j < M; j++) {
+      for (let i = 0; i < M; i++) {
+        const k = j * M + i;
+        const hl = H[j * M + Math.max(0, i - 1)], hr = H[j * M + Math.min(M - 1, i + 1)];
+        const hu = H[Math.max(0, j - 1) * M + i], hd = H[Math.min(M - 1, j + 1) * M + i];
+        let nx = (hl - hr) / 2, ny = 1, nz = (hu - hd) / 2;
+        const l = Math.hypot(nx, ny, nz);
+        nx /= l; ny /= l; nz /= l;
+        nrm[k * 3] = nx; nrm[k * 3 + 1] = ny; nrm[k * 3 + 2] = nz;
+        let r = cc[k * 3] / cn[k], g = cc[k * 3 + 1] / cn[k], b = cc[k * 3 + 2] / cn[k];
+        const slope = 1 - ny;
+        const t = smoothstep(0.18, 0.45, slope);
+        if (t > 0) {
+          const dom = this.dom[Math.min(N - 1, j) * N + Math.min(N - 1, i)];
+          const rc = dom === 4 ? c.setHex(0x8d96a6) : rock[dom];
+          r += (rc.r - r) * t; g += (rc.g - g) * t; b += (rc.b - b) * t;
+        }
+        cc[k * 3] = r; cc[k * 3 + 1] = g; cc[k * 3 + 2] = b;
+      }
+    }
+    for (let cj = 0; cj < N; cj += CH) {
+      for (let ci = 0; ci < N; ci += CH) {
+        const w = Math.min(CH, N - ci), d = Math.min(CH, N - cj);
+        const pos = new Float32Array((w + 1) * (d + 1) * 3), col = new Float32Array(pos.length), nor = new Float32Array(pos.length);
+        let v = 0;
+        for (let b = 0; b <= d; b++) {
+          for (let a = 0; a <= w; a++, v++) {
+            const k = (cj + b) * M + (ci + a);
+            pos[v * 3] = ci + a - EXT; pos[v * 3 + 1] = H[k]; pos[v * 3 + 2] = cj + b - EXT;
+            col[v * 3] = cc[k * 3]; col[v * 3 + 1] = cc[k * 3 + 1]; col[v * 3 + 2] = cc[k * 3 + 2];
+            nor[v * 3] = nrm[k * 3]; nor[v * 3 + 1] = nrm[k * 3 + 1]; nor[v * 3 + 2] = nrm[k * 3 + 2];
+          }
+        }
+        const idx = [];
+        for (let b = 0; b < d; b++) {
+          for (let a = 0; a < w; a++) {
+            const x = ci + a - EXT + 0.5, z = cj + b - EXT + 0.5;
+            if (Math.hypot(x, z) > WORLD_R + 14) continue;
+            const i0 = b * (w + 1) + a, i1 = i0 + 1, i2 = i0 + w + 1, i3 = i2 + 1;
+            idx.push(i0, i2, i1, i1, i2, i3);
+          }
+        }
+        if (!idx.length) continue;
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+        g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        g.setIndex(idx);
+        g.computeBoundingSphere();
+        const m = new THREE.Mesh(g, mat);
+        m.receiveShadow = true;
+        this.group.add(m);
+      }
+    }
+  }
+
   _buildWater() {
+    if (GFX.pbr) {
+      // Glänzendes Wasser mit kleinen Wellen (nur im Shader)
+      const g = new THREE.CircleGeometry(WORLD_R + 6, 96);
+      g.rotateX(-Math.PI / 2);
+      const mat = new THREE.MeshStandardMaterial({ color: 0x3f9fd8, roughness: 0.07, metalness: 0.05, transparent: true, opacity: 0.8 });
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uTime = timeUniform;
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
+          .replace('#include <project_vertex>', '#include <project_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nuniform float uTime;')
+          .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+{
+  vec2 wp = vWPos.xz;
+  float dx = cos(wp.x * 1.7 + uTime * 1.6) * 0.5 + cos(wp.x * 3.1 - wp.y * 1.3 + uTime * 2.3) * 0.3 + cos((wp.x + wp.y) * 5.3 + uTime * 3.1) * 0.2;
+  float dz = cos(wp.y * 1.9 - uTime * 1.4) * 0.5 + cos(wp.y * 2.7 + wp.x * 1.1 + uTime * 2.0) * 0.3 + cos((wp.y - wp.x) * 4.9 - uTime * 2.7) * 0.2;
+  normal = normalize(normal + (viewMatrix * vec4(dx, 0.0, dz, 0.0)).xyz * 0.16);
+}`);
+      };
+      mat.customProgramCacheKey = () => 'water';
+      this.waterMaterial = mat;
+      const m = new THREE.Mesh(g, mat);
+      m.position.y = WATER_Y - 0.08;
+      m.receiveShadow = true;
+      this.water = m;
+      this.group.add(m);
+      return;
+    }
     const g = new THREE.CircleGeometry(WORLD_R + 6, 64);
     g.rotateX(-Math.PI / 2);
     this.waterMaterial = new THREE.MeshLambertMaterial({ color: 0x5ab8ee, transparent: true, opacity: 0.72 });
@@ -382,6 +532,8 @@ export class World {
     const lists = {};
     const TREES = new Set(['oak', 'oak2', 'pine', 'snowpine', 'birch', 'deadtree', 'cactus']);
     const add = (type, x, z, y, rot, s) => {
+      if (GFX.grass > 0 && type === 'grass') return; // Grasbüschel ersetzt das Grasmeer
+      if (this.smooth && y !== WATER_Y - 0.05) y = this.groundAt(x, z);
       // Auf dem Handy etwa jede zweite kleine Pflanze weglassen (spart Grafikleistung)
       if (this.low && !TREES.has(type) && !((DECOR_INFO[type] || {}).r > 0) && hash2(Math.floor(x * 7), Math.floor(z * 7), 991) < 0.45) return;
       (lists[type] || (lists[type] = [])).push([x, y, z, rot, s]);
@@ -420,12 +572,12 @@ export class World {
       const a = rnd() * Math.PI * 2, r = 3 + rnd() * 4.5;
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
       if (this.onPath(x, z)) continue;
-      add(weightedPick([['flowerPink', 2], ['flowerYellow', 2], ['flowerWhite', 1], ['grass', 3], ['mushroomRed', 0.7]], rnd()), x, z, this.heightAt(x, z), rnd() * 6.28, 0.9 + rnd() * 0.3);
+      add(weightedPick([['flowerPink', 2], ['flowerYellow', 2], ['flowerWhite', 1], ['grass', 3], ['mushroomRed', 0.7]], rnd()), x, z, this.groundAt(x, z), rnd() * 6.28, 0.9 + rnd() * 0.3);
     }
 
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     // Große Deko in Kacheln aufteilen, damit Unsichtbares nicht gezeichnet wird
-    const CELL = this.low ? 80 : 48;
+    const CELL = 48;
     const chunked = {};
     for (const type of Object.keys(lists)) {
       for (const it of lists[type]) {
@@ -435,6 +587,7 @@ export class World {
     }
     const geoCache = {};
     this.decorMeshes = {};
+    this.chunks = [];
     for (const key of Object.keys(chunked)) {
       const type = key.split('|')[0];
       const list = chunked[key];
@@ -463,6 +616,10 @@ export class World {
       im.computeBoundingSphere();
       this.group.add(im);
       (this.decorMeshes[type] || (this.decorMeshes[type] = [])).push(im);
+      // Kleine Pflanzen und Steine nur in der Nähe zeichnen, alles andere bis zum Nebel
+      const [, cx, cz] = key.split('|').map(Number);
+      const small = !TREES.has(type) && type !== 'mesa' && type !== 'boulder';
+      this.chunks.push({ mesh: im, small, x: (cx + 0.5) * CELL, z: (cz + 0.5) * CELL, half: CELL * 0.71 });
     }
     // Beeren als eigene Instanzen (damit sie verschwinden können)
     if (this.berryBushes.length) {
@@ -513,7 +670,7 @@ export class World {
     if (this.nestMesh) this.group.remove(this.nestMesh);
     if (!cave) { this.nestMesh = null; return; }
     const m = new THREE.Mesh(this.nestGeo, sharedMaterial);
-    m.position.set(cave.x + cave.fwdX * 2.2, this.heightAt(cave.x + cave.fwdX * 2.2, cave.z + cave.fwdZ * 2.2), cave.z + cave.fwdZ * 2.2);
+    m.position.set(cave.x + cave.fwdX * 2.2, this.groundAt(cave.x + cave.fwdX * 2.2, cave.z + cave.fwdZ * 2.2), cave.z + cave.fwdZ * 2.2);
     m.receiveShadow = true;
     this.group.add(m);
     this.nestMesh = m;
@@ -532,7 +689,7 @@ export class World {
         const ang = (i / 8) * Math.PI * 2 + 0.2;
         const x = a.x + Math.cos(ang) * 11.5, z = a.z + Math.sin(ang) * 11.5;
         q.setFromAxisAngle(up, -ang + Math.PI / 2);
-        m4.compose(new THREE.Vector3(x, this.heightAt(x, z), z), q, new THREE.Vector3(1.1, 1.1, 1.1));
+        m4.compose(new THREE.Vector3(x, this.groundAt(x, z) - 0.1, z), q, new THREE.Vector3(1.1, 1.1, 1.1));
         im.setMatrixAt(n++, m4);
         this._addCollider(x, z, 0.45);
       }
@@ -573,7 +730,7 @@ export class World {
       g.pts.forEach(([x, z], i) => {
         q.setFromAxisAngle(up, Math.floor(rnd() * 4) * Math.PI / 2);
         const s = 0.85 + rnd() * 0.35;
-        m4.compose(new THREE.Vector3(x, this.heightAt(x, z) - 0.2, z), q, new THREE.Vector3(s, s * (0.9 + rnd() * 0.3), s));
+        m4.compose(new THREE.Vector3(x, this.groundAt(x, z) - 0.2, z), q, new THREE.Vector3(s, s * (0.9 + rnd() * 0.3), s));
         im.setMatrixAt(i, m4);
       });
       im.castShadow = true;
@@ -602,7 +759,7 @@ export class World {
 
   _buildShrooms(rnd) {
     const geo = makeLuckyShroomGeometry();
-    this.shroomMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x6a5000, emissiveIntensity: 0.6 });
+    this.shroomMaterial = patchMaterial(baseMaterial({ emissive: 0x6a5000, emissiveIntensity: 0.6 }), { gloss: GFX.smooth });
     let id = 0;
     for (let b = 0; b < 5; b++) {
       let placed = 0, tries = 0;
@@ -614,7 +771,7 @@ export class World {
         if (this._reserved(p.x, p.z)) continue;
         if (this.shrooms.some((s) => Math.hypot(s.x - p.x, s.z - p.z) < 25)) continue;
         const m = new THREE.Mesh(geo, this.shroomMaterial);
-        m.position.set(p.x, this.heightAt(p.x, p.z), p.z);
+        m.position.set(p.x, this.groundAt(p.x, p.z), p.z);
         m.castShadow = true;
         m.scale.setScalar(1.2);
         this.group.add(m);
@@ -636,7 +793,11 @@ export class World {
     }
   }
 
-  update(dt, time) {
+  update(dt, time, cam) {
+    if (cam) {
+      const RS = this.low ? 42 : 58, RB = this.low ? 100 : 128;
+      for (const c of this.chunks) c.mesh.visible = Math.hypot(c.x - cam.x, c.z - cam.z) - c.half < (c.small ? RS : RB);
+    }
     for (const c of this.clouds) {
       c.position.x += dt * 1.6;
       if (c.position.x > 200) c.position.x = -200;
@@ -644,7 +805,7 @@ export class World {
     for (const s of this.shrooms) {
       if (s.taken) continue;
       s.mesh.rotation.y += dt * 1.2;
-      s.mesh.position.y = this.heightAt(s.x, s.z) + 0.15 + Math.sin(time * 2 + s.id) * 0.12;
+      s.mesh.position.y = this.groundAt(s.x, s.z) + 0.15 + Math.sin(time * 2 + s.id) * 0.12;
     }
   }
 

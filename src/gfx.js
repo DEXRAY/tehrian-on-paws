@@ -1,0 +1,59 @@
+// Grafikstufen: von „Pixel“ (1) bis „Realistisch“ (5). Standard ist die Mitte (3).
+import { storage } from './storage.js';
+import { LOW_DETAIL } from './device.js';
+
+export const GFX_LEVELS = [
+  null,
+  {
+    name: 'Pixel', desc: 'Grobe Pixel und Klötzchen, wie ein alter Spielautomat. Am schnellsten.',
+    smooth: false, pixelLines: 270, aa: false, pbr: false, tone: false,
+    shadow: 'basic', shadowSize: 1024, shadowRadius: 0, grass: 0, wind: false, sky: false, fur: false, detail: 0,
+  },
+  {
+    name: 'Retro', desc: 'Klötzchen-Tiere mit leichtem Pixel-Look.',
+    smooth: false, pixelLines: 480, aa: false, pbr: false, tone: false,
+    shadow: 'pcf', shadowSize: 2048, shadowRadius: 1, grass: 0, wind: false, sky: false, fur: false, detail: 0,
+  },
+  {
+    name: 'Weich', desc: 'Runde Tiere, sanfte Hügel, Gras und weiche Schatten. Empfohlen.',
+    smooth: true, animalStep: 0.72, decorStep: 1.05, pixelLines: 0, dprMax: 1.25, aa: true, pbr: true, tone: true,
+    shadow: 'pcf', shadowSize: 2048, shadowRadius: 2.5, grass: 9000, grassR: 20, wind: false, sky: true, fur: false, detail: 0.6,
+  },
+  {
+    name: 'Detailliert', desc: 'Feinere Formen, Wind in den Bäumen, Fell und mehr Gras. Für Computer und neue Tablets.',
+    smooth: true, animalStep: 0.55, decorStep: 0.8, pixelLines: 0, dprMax: 1.6, aa: true, pbr: true, tone: true,
+    shadow: 'pcf', shadowSize: 2048, shadowRadius: 3, grass: 20000, grassR: 26, wind: true, sky: true, fur: true, detail: 1,
+  },
+  {
+    name: 'Realistisch', desc: 'Höchste Detailstufe mit dichtem Grasmeer. Braucht ein starkes Gerät.',
+    smooth: true, animalStep: 0.42, decorStep: 0.62, pixelLines: 0, dprMax: 2, aa: true, pbr: true, tone: true,
+    shadow: 'pcf', shadowSize: 4096, shadowRadius: 3.5, grass: 38000, grassR: 32, wind: true, sky: true, fur: true, detail: 1.2,
+  },
+];
+
+export const DEFAULT_GFX = 3;
+
+function readLevel() {
+  const v = parseInt(storage.get('top_gfx') || '', 10);
+  return v >= 1 && v <= 5 ? v : DEFAULT_GFX;
+}
+
+export const GFX_LEVEL = readLevel();
+
+// Aktive Einstellungen (auf dem Handy etwas sparsamer)
+export const GFX = (() => {
+  const g = { level: GFX_LEVEL, ...GFX_LEVELS[GFX_LEVEL] };
+  if (LOW_DETAIL) {
+    g.grass = Math.round(g.grass * 0.45);
+    g.grassR = Math.round((g.grassR || 0) * 0.8);
+    if (g.animalStep) g.animalStep *= 1.25;
+    if (g.decorStep) g.decorStep *= 1.45;
+    g.shadowSize = Math.min(g.shadowSize, 2048);
+    if (g.dprMax) g.dprMax = Math.min(g.dprMax, 1.5);
+  }
+  return g;
+})();
+
+export function setGfxLevel(level) {
+  storage.set('top_gfx', String(level));
+}

@@ -1,6 +1,7 @@
 // Tiere in der Welt: Bewegung, Kollision und Verhalten (KI).
 import * as THREE from '../vendor/three.module.js';
-import { createRig, animateRig, sharedMaterial, addSeeThrough } from './models.js';
+import { createRig, animateRig } from './models.js';
+import { creatureMaterial } from './materials.js';
 import { biomeAt, WORLD_R, WATER_Y } from './world.js';
 import { turnTowards, angleDiff } from './util.js';
 
@@ -14,12 +15,11 @@ export class Creature {
     this.def = o.def;
     this.colors = o.colors;
     this.size = o.size ?? o.def.size;
-    this.material = sharedMaterial.clone();
-    if (o.kind !== 'player' && o.kind !== 'preview') addSeeThrough(this.material);
+    this.material = creatureMaterial(o.kind !== 'player' && o.kind !== 'preview');
     this.rig = createRig(o.def.model, o.def.params, o.colors, this.size, { crown: o.crown, material: this.material });
     this.root = this.rig.root;
     game.scene.add(this.root);
-    this.pos = new THREE.Vector3(o.x, game.world.heightAt(o.x, o.z), o.z);
+    this.pos = new THREE.Vector3(o.x, game.world.groundAt(o.x, o.z), o.z);
     this.vel = new THREE.Vector3();
     this.knock = new THREE.Vector3();
     this.vy = 0;
@@ -117,8 +117,8 @@ export class Creature {
     if ((tmp2[0] !== this.pos.x || tmp2[1] !== this.pos.z) && this.canEnter(tmp2[0], tmp2[1])) {
       this.pos.x = tmp2[0]; this.pos.z = tmp2[1];
     }
-    const ground = w.heightAt(this.pos.x, this.pos.z);
-    this.inWater = ground < WATER_Y;
+    const ground = w.groundAt(this.pos.x, this.pos.z);
+    this.inWater = w.heightAt(this.pos.x, this.pos.z) < WATER_Y;
     if (this.air) {
       this.vy -= 28 * dt;
       this.pos.y += this.vy * dt;
@@ -611,7 +611,7 @@ export class Boss extends Creature {
       this.heading = Math.atan2(tx - this.pos.x, tz - this.pos.z);
       this.slamR = 3.6;
       this.state = 'slam';
-      g.telegraphs.ring(tx, g.world.heightAt(tx, tz), tz, this.slamR, T);
+      g.telegraphs.ring(tx, g.world.groundAt(tx, tz), tz, this.slamR, T);
     }
   }
 

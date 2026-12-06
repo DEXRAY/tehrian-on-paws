@@ -4,6 +4,7 @@ import { paletteOf } from './game.js';
 import { WORLD_R, forestRadius } from './world.js';
 import { storage } from './storage.js';
 import { IS_TOUCH, IS_IOS, IS_STANDALONE } from './device.js';
+import { GFX_LEVELS, GFX_LEVEL, DEFAULT_GFX, setGfxLevel } from './gfx.js';
 
 const $ = (id) => document.getElementById(id);
 const ICON = { fox: '🦊', lynx: '🐱', wolf: '🐺' };
@@ -86,15 +87,9 @@ export class UI {
     };
     $('btn-sound').onclick = () => { this.audio.setMuted(!this.audio.muted); this.click(); this.refreshSettings(); };
     $('btn-sound-title').onclick = () => { this.audio.setMuted(!this.audio.muted); this.click(); this.refreshSettings(); };
-    $('btn-pixel').onclick = () => {
-      const order = ['strong', 'medium', 'off'];
-      const cur = storage.get('top_pixel') || 'medium';
-      const next = order[(order.indexOf(cur) + 1) % order.length];
-      storage.set('top_pixel', next);
-      this.onPixelChange();
-      this.click();
-      this.refreshSettings();
-    };
+    $('btn-gfx').onclick = () => { this.click(); this.openGfx(); };
+    $('btn-gfx-title').onclick = () => { this.click(); this.openGfx(); };
+    $('gfx-close').onclick = () => { this.click(); $('gfx-modal').classList.add('hidden'); };
     $('btn-shadows').onclick = () => {
       const on = storage.get('top_shadows') !== 'off';
       storage.set('top_shadows', on ? 'off' : 'on');
@@ -119,9 +114,35 @@ export class UI {
     $('ask-no').onclick = () => { this.click(); $('ask').classList.add('hidden'); };
   }
 
+  // Auswahl der Grafikstufe (1 = pixelig … 5 = realistisch)
+  openGfx() {
+    const box = $('gfx-options');
+    box.innerHTML = '';
+    for (let l = 1; l <= 5; l++) {
+      const L = GFX_LEVELS[l];
+      const b = document.createElement('button');
+      b.className = 'gfx-opt' + (l === GFX_LEVEL ? ' current' : '');
+      b.innerHTML = `<span class="n">${l}</span><span><span class="t">${L.name}</span><br><span class="d">${L.desc}</span></span>` +
+        (l === DEFAULT_GFX ? '<span class="badge">Standard</span>' : '') + (l === GFX_LEVEL ? '<span class="badge">Aktiv</span>' : '');
+      b.onclick = () => {
+        this.click();
+        if (l === GFX_LEVEL) { $('gfx-modal').classList.add('hidden'); return; }
+        setGfxLevel(l);
+        const g = this.game;
+        if (g.mode === 'play' || g.mode === 'sleeping') { g.save(); storage.set('top_resume', '1'); }
+        $('loading-text').textContent = 'Die Grafik wird umgebaut …';
+        $('loading').classList.remove('hidden');
+        setTimeout(() => window.location.reload(), 60);
+      };
+      box.appendChild(b);
+    }
+    $('gfx-modal').classList.remove('hidden');
+  }
+
   refreshSettings() {
-    const px = storage.get('top_pixel') || 'medium';
-    $('btn-pixel').textContent = 'Pixel-Look: ' + { strong: 'Stark', medium: 'Mittel', off: 'Aus' }[px];
+    const gfxLabel = `🎨 Grafik: ${GFX_LEVELS[GFX_LEVEL].name} (${GFX_LEVEL}/5)`;
+    $('btn-gfx').textContent = gfxLabel;
+    $('btn-gfx-title').textContent = gfxLabel;
     $('btn-shadows').textContent = 'Schatten: ' + (storage.get('top_shadows') === 'off' ? 'Aus' : 'An');
     const snd = 'Ton: ' + (this.audio.muted ? 'Aus' : 'An');
     $('btn-sound').textContent = snd;

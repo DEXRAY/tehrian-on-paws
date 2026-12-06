@@ -5,34 +5,8 @@ import { VoxBuilder, darken } from './voxel.js';
 const EYE = 0x1a1420, WHITE = 0xffffff, BLUSH = 0xff9eb5, GOLD = 0xffcf3a, GEM = 0xe8405a;
 export const VOX = 0.1;
 
-export const sharedMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
-
-// Durchsicht: Was zwischen Kamera und Spieler steht, wird im Pixelraster ausgeblendet.
-export const focusUniform = { value: new THREE.Vector3(0, 0, 1) };
-function seeThroughHook(shader) {
-  shader.uniforms.uFocus = focusUniform;
-  shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vViewP;')
-    .replace('#include <project_vertex>', '#include <project_vertex>\nvViewP = mvPosition.xyz;');
-  shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vViewP;\nuniform vec3 uFocus;')
-    .replace('void main() {', `void main() {
-  float vd = -vViewP.z;
-  float fd = -uFocus.z;
-  if (vd < 1.0) discard;
-  if (fd > 0.0 && vd < fd - 0.7) {
-    vec2 onRay = uFocus.xy * (vd / fd);
-    float rr = length(vViewP.xy - onRay);
-    if (rr < 1.0) discard;
-    if (rr < 1.9 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 1.0) discard;
-  }`);
-}
-export function addSeeThrough(mat) {
-  mat.onBeforeCompile = seeThroughHook;
-  mat.customProgramCacheKey = () => 'seethrough';
-  return mat;
-}
-export const decorMaterial = addSeeThrough(new THREE.MeshLambertMaterial({ vertexColors: true }));
+import { sharedMaterial } from './materials.js';
+export { sharedMaterial, focusUniform, decorMaterial } from './materials.js';
 
 // Hilfsfunktion: Quader aus zwei beliebigen Ecken
 function bm(b, xa, ya, za, xb, yb, zb, col) {
@@ -42,21 +16,28 @@ function bm(b, xa, ya, za, xb, yb, zb, col) {
 function addEyes(b, ex, ey, ez, es, opts = {}) {
   for (const s of [-1, 1]) {
     const cx = s * ex;
-    if (opts.patch) bm(b, cx - es / 2 - 0.45, ey - 0.45, ez - 0.15, cx + es / 2 + 0.45, ey + es + 0.35, ez + 0.12, opts.patch);
+    const prevTag = b.tag;
+    if (opts.patch) { b.tag = 'decal'; bm(b, cx - es / 2 - 0.45, ey - 0.45, ez - 0.15, cx + es / 2 + 0.45, ey + es + 0.35, ez + 0.12, opts.patch); }
+    b.tag = 'eye';
     bm(b, cx - es / 2, ey, ez - 0.2, cx + es / 2, ey + es, ez + 0.25, opts.closed ? darken(opts.closed, 0.8) : EYE);
+    b.tag = 'decalg';
     if (!opts.closed) {
       const hx = cx + s * (es / 2 - 0.55);
       bm(b, hx - 0.42, ey + es - 0.95, ez + 0.2, hx + 0.42, ey + es - 0.15, ez + 0.36, WHITE);
       bm(b, cx - s * (es / 2 - 0.4) - 0.2, ey + 0.3, ez + 0.2, cx - s * (es / 2 - 0.4) + 0.2, ey + 0.7, ez + 0.32, WHITE);
     }
+    b.tag = 'decal';
     if (!opts.noBlush) {
       const bx = s * (ex + 0.4);
       bm(b, bx - 0.85, ey - 1.05, ez - 0.2, bx + 0.85, ey - 0.4, ez + 0.18, BLUSH);
     }
+    b.tag = prevTag;
   }
 }
 
 function addCrown(b, cx, y, cz, half) {
+  const prevTag = b.tag;
+  b.tag = 'gloss';
   bm(b, cx - half, y - 0.1, cz - half, cx + half, y + 1.1, cz + half, GOLD);
   const pts = [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 1], [0, -1]];
   for (const [px, pz] of pts) {
@@ -66,6 +47,7 @@ function addCrown(b, cx, y, cz, half) {
   bm(b, cx - 0.5, y + 0.2, cz + half, cx + 0.5, y + 0.9, cz + half + 0.2, GEM);
   bm(b, cx - half - 0.15, y + 0.3, cz - 0.4, cx - half, y + 0.8, cz + 0.4, 0x4aa8ff);
   bm(b, cx + half, y + 0.3, cz - 0.4, cx + half + 0.15, y + 0.8, cz + 0.4, 0x4aa8ff);
+  b.tag = prevTag;
 }
 
 // ---------------------------------------------------------------------------
@@ -78,7 +60,7 @@ function buildQuad(p, c, opt) {
   const main = c.main, belly = c.belly, dark = c.dark;
 
   // Beine (Drehpunkt oben)
-  const lb = new VoxBuilder();
+  const lb = new VoxBuilder('animal');
   if (p.pattern === 'socks' || p.pattern === 'band') {
     bm(lb, -lw / 2, -lh, -lw / 2, lw / 2, -lh * 0.45, lw / 2, dark);
     bm(lb, -lw / 2, -lh * 0.45, -lw / 2, lw / 2, 0.8, lw / 2, main);
@@ -89,7 +71,7 @@ function buildQuad(p, c, opt) {
   const legGeo = lb.geometry();
 
   // Körper (Drehpunkt auf Hüfthöhe)
-  const bb = new VoxBuilder();
+  const bb = new VoxBuilder('animal');
   bm(bb, -W / 2, -0.6, -L / 2, W / 2, H - 0.9, L / 2, main);
   bm(bb, -W / 2 + 0.6, H - 0.9, -L / 2 + 0.6, W / 2 - 0.6, H - 0.4, L / 2 - 0.6, main);
   bm(bb, -W / 2 + 1, -0.85, -L / 2 + 1.4, W / 2 - 1, 0.6, L / 2 - 1.2, belly);
@@ -119,7 +101,7 @@ function buildQuad(p, c, opt) {
   }
 
   // Kopf (Drehpunkt am Hals)
-  const hb = new VoxBuilder();
+  const hb = new VoxBuilder('animal');
   const hy0 = -hh * 0.32, hy1 = hy0 + hh, hz0 = -hl * 0.3, hz1 = hz0 + hl;
   let headMain = main;
   if (p.headPattern === 'badger') headMain = c.inner;
@@ -135,10 +117,14 @@ function buildQuad(p, c, opt) {
   const sy0 = hy0 + 0.1;
   bm(hb, -sw / 2, sy0, hz1 - 0.4, sw / 2, sy0 + sh, hz1 + sl, snoutCol);
   if (p.snout === 'pig') {
+    hb.tag = 'nose';
     bm(hb, -sw / 2 + 0.3, sy0 + 0.3, hz1 + sl - 0.1, sw / 2 - 0.3, sy0 + sh - 0.3, hz1 + sl + 0.6, c.nose);
+    hb.tag = null;
     for (const s of [-1, 1]) bm(hb, s * 0.5, sy0 + 0.9, hz1 + sl + 0.55, s * 1.2, sy0 + 1.8, hz1 + sl + 0.7, darken(c.nose, 0.5));
   } else {
+    hb.tag = 'nose';
     bm(hb, -0.95, sy0 + sh - 1.1, hz1 + sl - 0.2, 0.95, sy0 + sh + 0.15, hz1 + sl + 0.45, c.nose);
+    hb.tag = null;
   }
   if (p.tusks) {
     for (const s of [-1, 1]) bm(hb, s * (sw / 2 - 0.2), sy0 + 0.6, hz1 + sl - 1.4, s * (sw / 2 + 0.6), sy0 + sh + 1.0, hz1 + sl - 0.6, WHITE);
@@ -220,7 +206,7 @@ function buildQuad(p, c, opt) {
   if (opt.crown) addCrown(hb, 0, hy1, hz0 + hl * 0.45, p.antlers ? 1.2 : 2.3);
 
   // Schwanz (Drehpunkt hinten am Körper)
-  const tb = new VoxBuilder();
+  const tb = new VoxBuilder('animal');
   const tl = p.tailL || 0;
   let tailRest = 0;
   switch (p.tail) {
@@ -289,17 +275,17 @@ function buildQuad(p, c, opt) {
 function buildBird(p, c, opt) {
   const W = p.bodyW, H = p.bodyH, L = p.bodyL, lh = p.legH;
   const hw = p.headW, hh = p.headH, hl = p.headL;
-  const lb = new VoxBuilder();
+  const lb = new VoxBuilder('animal');
   bm(lb, -0.4, -lh, -0.4, 0.4, 0.6, 0.4, c.leg);
   bm(lb, -0.8, -lh, -0.5, 0.8, -lh + 0.4, 1.3, c.leg);
   const legGeo = lb.geometry();
 
-  const bb = new VoxBuilder();
+  const bb = new VoxBuilder('animal');
   bm(bb, -W / 2, -0.4, -L / 2, W / 2, H - 1, L / 2, c.main);
   bm(bb, -W / 2 + 0.6, H - 1, -L / 2 + 0.6, W / 2 - 0.6, H - 0.4, L / 2 - 0.6, c.main);
   bm(bb, -W / 2 + 0.6, -0.6, -L / 2 + 1.2, W / 2 - 0.6, H * 0.55, L / 2 + 0.15, c.belly);
 
-  const hb = new VoxBuilder();
+  const hb = new VoxBuilder('animal');
   let ny = 0;
   if (p.neck) {
     bm(hb, -1.1, -0.5, -0.6, 1.1, p.neck + 0.5, 1.2, c.head);
@@ -315,12 +301,12 @@ function buildBird(p, c, opt) {
   if (p.comb) for (const s of [-1, 1]) bm(hb, s * 0.6, ny + 3.6, fz - 0.6, s * 2.0, ny + 4.0, fz + 0.2, 0xff4a4a);
   if (opt.crown) addCrown(hb, 0, ny + hh, 0.6, 1.4);
 
-  const tb = new VoxBuilder();
+  const tb = new VoxBuilder('animal');
   bm(tb, -W / 2 + 1, -0.5, -3, W / 2 - 1, 0.6, 0.3, c.dark);
 
   const wings = [];
   for (const s of [-1, 1]) {
-    const wb = new VoxBuilder();
+    const wb = new VoxBuilder('animal');
     bm(wb, 0, -H * 0.62, -L * 0.42, s * 0.8, 0.3, L * 0.3, c.wing);
     wings.push({ geo: wb.geometry(), pos: [s * W / 2, H * 0.78, 0.3], side: s });
   }
@@ -344,7 +330,7 @@ function buildBird(p, c, opt) {
 // ---------------------------------------------------------------------------
 function buildFrog(p, c, opt) {
   const lh = 1.2;
-  const bb = new VoxBuilder();
+  const bb = new VoxBuilder('animal');
   bm(bb, -3.5, 0, -3.5, 3.5, 3.2, 3, c.main);
   bm(bb, -3, 3.2, -3, 3, 3.8, 2.5, c.main);
   bm(bb, -2.8, -0.2, -2.6, 2.8, 1.6, 3.15, c.belly);
@@ -352,7 +338,7 @@ function buildFrog(p, c, opt) {
   for (const [x, z] of spots) bm(bb, x - 0.55, 3.75, z - 0.55, x + 0.55, 3.95, z + 0.55, p.toad ? c.wart : c.dark);
   if (p.toad) for (const [x, z] of [[-2.2, 0.4], [2.4, 1.2], [0.6, -2.2]]) bm(bb, x - 0.45, 3.2, z - 0.45, x + 0.45, 4.2, z + 0.45, c.wart);
 
-  const hb = new VoxBuilder();
+  const hb = new VoxBuilder('animal');
   bm(hb, -3.8, 0, -0.5, 3.8, 2.6, 3.5, c.main);
   bm(hb, -3.0, 0.5, 3.45, 3.0, 0.8, 3.6, c.dark);
   bm(hb, -3.2, 0, 1.0, 3.2, 0.5, 3.55, c.belly);
@@ -363,10 +349,10 @@ function buildFrog(p, c, opt) {
   for (const s of [-1, 1]) bm(hb, s * 2.0, 1.0, 3.45, s * 3.5, 1.6, 3.65, BLUSH);
   if (opt.crown) addCrown(hb, 0, 2.6, 1.0, 1.0);
 
-  const lfb = new VoxBuilder();
+  const lfb = new VoxBuilder('animal');
   bm(lfb, -0.7, -lh, -0.7, 0.7, 0.6, 0.7, c.main);
   bm(lfb, -1, -lh, -0.2, 1, -lh + 0.4, 1.2, c.main);
-  const lbb = new VoxBuilder();
+  const lbb = new VoxBuilder('animal');
   bm(lbb, -1.2, -lh, -2.4, 1.2, 1.6, 1.2, c.main);
   bm(lbb, -1.4, -lh, 0.6, 1.4, -lh + 0.4, 2.4, c.main);
   const fg = lfb.geometry(), bg = lbb.geometry();
@@ -391,13 +377,13 @@ function buildFrog(p, c, opt) {
 function buildLizard(p, c, opt) {
   const lh = 1.6;
   const k = p.monitor ? 1.15 : 1;
-  const bb = new VoxBuilder();
+  const bb = new VoxBuilder('animal');
   bm(bb, -2.2, -0.4, -4.5 * k, 2.2, 2.4, 4.5 * k, c.main);
   bm(bb, -1.8, -0.6, -4 * k, 1.8, 0.6, 4 * k, c.belly);
   for (const [x, z] of [[-1, -2.5], [1, -0.5], [-0.8, 1.6], [0.9, 3.2], [0, -3.8]]) bm(bb, x - 0.5, 2.38, z * k - 0.5, x + 0.5, 2.5, z * k + 0.5, c.spot);
   if (p.monitor) for (let z = -4; z < 4.5; z += 1.6) bm(bb, -0.4, 2.4, z - 0.4, 0.4, 3.2, z + 0.4, c.dark);
 
-  const hb = new VoxBuilder();
+  const hb = new VoxBuilder('animal');
   bm(hb, -1.9, -0.6, -0.4, 1.9, 1.9, 3.6, c.main);
   bm(hb, -1.4, -0.6, 3.6, 1.4, 1.1, 5.0, c.main);
   bm(hb, -1.5, -0.7, 0.5, 1.5, -0.3, 4.9, c.belly);
@@ -407,13 +393,13 @@ function buildLizard(p, c, opt) {
   bm(hb, -0.5, 0.5, 5.0, 0.5, 0.8, 5.1, darken(c.main, 0.5));
   if (opt.crown) addCrown(hb, 0, 1.9, 1.0, 1.2);
 
-  const tb = new VoxBuilder();
+  const tb = new VoxBuilder('animal');
   bm(tb, -1.6, -0.6, -3, 1.6, 1.6, 0.3, c.main);
   bm(tb, -1.1, -0.5, -6, 1.1, 1.0, -2.8, c.main);
   bm(tb, -0.6, -0.4, -8.6, 0.6, 0.6, -5.8, c.dark);
   if (p.monitor) bm(tb, -0.3, 1.0, -5.5, 0.3, 1.8, -1, c.dark);
 
-  const lb = new VoxBuilder();
+  const lb = new VoxBuilder('animal');
   bm(lb, -0.7, -lh, -0.7, 0.7, 0.4, 0.7, c.main);
   bm(lb, -0.9, -lh, -0.3, 0.9, -lh + 0.4, 1.3, c.dark);
   const lg = lb.geometry();
@@ -438,21 +424,21 @@ function buildLizard(p, c, opt) {
 // ---------------------------------------------------------------------------
 function buildTurtle(p, c, opt) {
   const lh = 1.2;
-  const bb = new VoxBuilder();
+  const bb = new VoxBuilder('animal');
   bm(bb, -4.8, -0.6, -5.3, 4.8, 0.4, 5.3, c.belly);
   bm(bb, -4.5, 0.4, -5, 4.5, 2, 5, c.main);
   bm(bb, -3.8, 2, -4.2, 3.8, 3.4, 4.2, c.main);
   bm(bb, -2.4, 3.4, -2.8, 2.4, 4.2, 2.8, darken(c.main, 1.15));
   for (const [x, z] of [[-2.4, -2.6], [2.4, -2.6], [-2.4, 2.4], [2.4, 2.4], [0, 0]]) bm(bb, x - 0.9, 3.38, z - 0.9, x + 0.9, 3.5, z + 0.9, c.dark);
-  const hb = new VoxBuilder();
+  const hb = new VoxBuilder('animal');
   bm(hb, -1.6, -0.6, -0.6, 1.6, 2.0, 3.0, c.skin);
   addEyes(hb, 0.95, 0.7, 3.0, 1.2, { noBlush: true });
   bm(hb, -0.6, -0.4, 2.9, 0.6, 0.3, 3.4, darken(c.skin, 0.6));
   if (opt.crown) addCrown(hb, 0, 2.0, 1.0, 1.0);
-  const lb = new VoxBuilder();
+  const lb = new VoxBuilder('animal');
   bm(lb, -1, -lh, -1, 1, 0.6, 1, c.skin);
   const lg = lb.geometry();
-  const tb = new VoxBuilder();
+  const tb = new VoxBuilder('animal');
   bm(tb, -0.5, -0.4, -1.4, 0.5, 0.4, 0.2, c.skin);
   return {
     legH: lh,

@@ -1,12 +1,18 @@
 // Baut aus vielen kleinen Quadern eine einzige Geometrie mit Vertex-Farben.
 import * as THREE from '../vendor/three.module.js';
+import { GFX } from './gfx.js';
+import { smoothGeometry } from './smooth.js';
 
 // Feste Seitenschattierung für den typischen Voxel-Look
 const SHADE = { px: 0.84, nx: 0.84, py: 1.0, ny: 0.6, pz: 0.93, nz: 0.76 };
 const tmpColor = new THREE.Color();
 
 export class VoxBuilder {
-  constructor() {
+  // profile: 'animal' | 'decor' | 'cloud' | 'voxel' (immer eckig)
+  constructor(profile = 'decor') {
+    this.profile = profile;
+    this.tag = null; // aktuelles Etikett für neue Quader (leaf, gloss, sway, decal, eye, nose)
+    this.boxes = [];
     this.pos = [];
     this.nor = [];
     this.col = [];
@@ -26,7 +32,8 @@ export class VoxBuilder {
   }
 
   // Quader über Minimal- und Maximalecke
-  boxMin(x0, y0, z0, x1, y1, z1, color, skip = null) {
+  boxMin(x0, y0, z0, x1, y1, z1, color, skip = null, tag = null) {
+    this.boxes.push([x0, y0, z0, x1, y1, z1, color, tag || this.tag]);
     tmpColor.set(color);
     const { r, g, b } = tmpColor;
     const s = (k) => SHADE[k];
@@ -52,6 +59,13 @@ export class VoxBuilder {
   }
 
   geometry(scale = 1, offset = null) {
+    // Weiche Grafikstufen: organische Form statt Klötzchen
+    if (GFX.smooth && this.profile !== 'voxel' && this.boxes.length) {
+      let step = this.profile === 'animal' ? GFX.animalStep : this.profile === 'cloud' ? 1.5 : GFX.decorStep;
+      if (this.fine) step = Math.min(step, 0.4);
+      if (this.coarse) step *= 1.6;
+      return smoothGeometry(this.boxes, this.profile, step, scale, offset);
+    }
     const g = new THREE.BufferGeometry();
     let pos = this.pos;
     if (scale !== 1 || offset) {

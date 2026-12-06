@@ -69,6 +69,7 @@
       <div class="menu">
         <button id="btn-continue" class="big hidden">▶ Weiterspielen</button>
         <button id="btn-new" class="big">✨ Neues Abenteuer</button>
+        <button id="btn-gfx-title">🎨 Grafik</button>
         <button id="btn-help-title">❓ Steuerung</button>
         <button id="btn-sound-title">🔊 Ton: An</button>
       </div>
@@ -105,7 +106,7 @@
       <button id="btn-map">🗺️ Karte</button>
       <button id="btn-help">❓ Steuerung</button>
       <button id="btn-sound">Ton</button>
-      <button id="btn-pixel">Pixel-Look</button>
+      <button id="btn-gfx">🎨 Grafik</button>
       <button id="btn-shadows">Schatten</button>
       <button id="btn-quit">💾 Speichern & Hauptmenü</button>
     </div>
@@ -170,6 +171,16 @@
       <p>Du hast alle fünf Könige besiegt. Die Tiere aller Gebiete feiern dich und dein Rudel!</p>
       <p>Du kannst weiter spielen, dein Rudel vergrößern und alle Glückspilze suchen. Mit einem neuen Abenteuer kannst du freigeschaltete Tiere und Fellfarben ausprobieren.</p>
       <button id="btn-victory" class="big">Weiter spielen 🐾</button>
+    </div>
+  </div>
+
+  <div id="gfx-modal" class="hidden">
+    <div class="panel menu-box gfx-box">
+      <h2>🎨 Grafik</h2>
+      <div class="gfx-scale"><span>Pixelig</span><div class="gfx-bar"></div><span>Realistisch</span></div>
+      <div id="gfx-options"></div>
+      <p class="gfx-hint">Nach dem Wechsel lädt das Spiel kurz neu – dein Fortschritt bleibt erhalten.</p>
+      <button id="gfx-close">Schließen</button>
     </div>
   </div>
 

@@ -5,25 +5,30 @@ import { UI } from './ui.js';
 import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { storage } from './storage.js';
+import { GFX } from './gfx.js';
 
 const canvas = document.getElementById('game');
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: GFX.aa, powerPreference: 'high-performance' });
 } catch (e) {
   document.getElementById('loading-text').textContent = 'Dein Browser unterstützt leider kein WebGL. 😿';
   throw e;
 }
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.type = GFX.shadow === 'basic' ? THREE.BasicShadowMap : THREE.PCFShadowMap;
+if (GFX.tone) {
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = 1.05;
+}
 
 function applyDisplay() {
-  const mode = storage.get('top_pixel') || 'medium';
-  const target = { strong: 300, medium: 460 }[mode];
-  const ratio = mode === 'off' ? Math.min(window.devicePixelRatio || 1, 2) : Math.min(1, Math.max(0.2, target / window.innerHeight));
+  // Pixel-Stufen rendern mit wenigen Bildzeilen und vergrößern ohne Glätten
+  const pixel = GFX.pixelLines > 0;
+  const ratio = pixel ? Math.min(1, Math.max(0.2, GFX.pixelLines / window.innerHeight)) : Math.min(window.devicePixelRatio || 1, GFX.dprMax || 1);
   renderer.setPixelRatio(ratio);
   renderer.setSize(window.innerWidth, window.innerHeight);
-  canvas.style.imageRendering = mode === 'off' ? 'auto' : 'pixelated';
+  canvas.style.imageRendering = pixel ? 'pixelated' : 'auto';
   const shadows = storage.get('top_shadows') !== 'off';
   if (renderer.shadowMap.enabled !== shadows) {
     renderer.shadowMap.enabled = shadows;
@@ -72,6 +77,14 @@ function start() {
     }
   }
   requestAnimationFrame(frame);
+  // Nach einem Grafikwechsel direkt weiterspielen
+  if (storage.get('top_resume') === '1') {
+    storage.remove('top_resume');
+    if (game.hasSave()) {
+      ui.showScreen(null);
+      if (!game.continueGame()) ui.showScreen('title');
+    }
+  }
   document.getElementById('loading').classList.add('hidden');
 }
 
