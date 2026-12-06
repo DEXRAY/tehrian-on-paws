@@ -4,6 +4,7 @@ import { Game } from './game.js';
 import { UI } from './ui.js';
 import { Input } from './input.js';
 import { Audio } from './audio.js';
+import { storage } from './storage.js';
 
 const canvas = document.getElementById('game');
 let renderer;
@@ -17,13 +18,13 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 
 function applyDisplay() {
-  const mode = localStorage.getItem('top_pixel') || 'medium';
+  const mode = storage.get('top_pixel') || 'medium';
   const target = { strong: 300, medium: 460 }[mode];
   const ratio = mode === 'off' ? Math.min(window.devicePixelRatio || 1, 2) : Math.min(1, Math.max(0.2, target / window.innerHeight));
   renderer.setPixelRatio(ratio);
   renderer.setSize(window.innerWidth, window.innerHeight);
   canvas.style.imageRendering = mode === 'off' ? 'auto' : 'pixelated';
-  const shadows = localStorage.getItem('top_shadows') !== 'off';
+  const shadows = storage.get('top_shadows') !== 'off';
   if (renderer.shadowMap.enabled !== shadows) {
     renderer.shadowMap.enabled = shadows;
     if (game) game.scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });

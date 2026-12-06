@@ -11,6 +11,7 @@ import {
 import { makeFoodGeometry } from './decor.js';
 import { sharedMaterial, focusUniform } from './models.js';
 import { weightedPick, angleDiff, clamp, smoothstep } from './util.js';
+import { storage } from './storage.js';
 
 const WORLD_SEED = 4242;
 const SAVE_KEY = 'tehrian_save_v1';
@@ -23,7 +24,7 @@ const SKY = { day: C(0x8fd4ff), night: C(0x1c2550), dusk: C(0xffa47a) };
 
 export function loadMeta() {
   try {
-    const m = JSON.parse(localStorage.getItem(META_KEY) || 'null');
+    const m = JSON.parse(storage.get(META_KEY) || 'null');
     if (m && Array.isArray(m.done)) return m;
   } catch (e) { /* ignorieren */ }
   return { done: [] };
@@ -97,7 +98,7 @@ export class Game {
   // Freischaltungen
   // -------------------------------------------------------------------------
   saveMeta() {
-    localStorage.setItem(META_KEY, JSON.stringify(this.meta));
+    storage.set(META_KEY, JSON.stringify(this.meta));
   }
   isUnlockedQuest(id) {
     return !id || this.meta.done.includes(id);
@@ -111,7 +112,7 @@ export class Game {
     return this.isUnlockedQuest(p.unlock);
   }
   hasSave() {
-    return !!localStorage.getItem(SAVE_KEY);
+    return !!storage.get(SAVE_KEY);
   }
 
   // -------------------------------------------------------------------------
@@ -141,7 +142,7 @@ export class Game {
 
   continueGame() {
     try {
-      const s = JSON.parse(localStorage.getItem(SAVE_KEY));
+      const s = JSON.parse(storage.get(SAVE_KEY));
       if (!s || s.v !== 1) throw new Error('alt');
       this.clearSession();
       this.s = s;
@@ -1152,10 +1153,10 @@ export class Game {
     if (!this.s || !this.player) return;
     const s = this.s;
     s.x = this.player.pos.x; s.z = this.player.pos.z; s.heading = this.player.heading; s.hp = this.player.hp;
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch (e) { /* voll */ }
+    try { storage.set(SAVE_KEY, JSON.stringify(s)); } catch (e) { /* voll */ }
   }
 
   deleteSave() {
-    localStorage.removeItem(SAVE_KEY);
+    storage.remove(SAVE_KEY);
   }
 }

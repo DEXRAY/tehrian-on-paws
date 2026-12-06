@@ -2,6 +2,7 @@
 import { PLAYABLE, PALETTES, QUESTS, BIOMES, BOSSES, SPECIES_UNLOCK, xpForLevel, kidSlotsForLevel, PARTNER_LEVEL } from './data.js';
 import { paletteOf } from './game.js';
 import { WORLD_R, forestRadius } from './world.js';
+import { storage } from './storage.js';
 
 const $ = (id) => document.getElementById(id);
 const ICON = { fox: '🦊', lynx: '🐱', wolf: '🐺' };
@@ -64,10 +65,13 @@ export class UI {
     };
     $('btn-start').onclick = () => {
       this.click();
-      if (g.hasSave() && !confirm('Ein neues Abenteuer überschreibt deinen alten Spielstand. Freigeschaltete Tiere und Farben bleiben erhalten. Fortfahren?')) return;
-      const name = $('inp-name').value.trim() || PLAYABLE[this.sel.species].name;
-      this.showScreen(null);
-      g.newGame({ species: this.sel.species, palette: this.sel.palette, name });
+      const go = () => {
+        const name = $('inp-name').value.trim() || PLAYABLE[this.sel.species].name;
+        this.showScreen(null);
+        g.newGame({ species: this.sel.species, palette: this.sel.palette, name });
+      };
+      if (g.hasSave()) this.ask('Ein neues Abenteuer ersetzt deinen alten Spielstand. Freigeschaltete Tiere und Fellfarben bleiben erhalten.', 'Neu starten', go);
+      else go();
     };
     $('btn-resume').onclick = () => { this.click(); this.showScreen(null); };
     $('btn-quests').onclick = () => { this.click(); this.openQuests(); };
@@ -83,16 +87,16 @@ export class UI {
     $('btn-sound-title').onclick = () => { this.audio.setMuted(!this.audio.muted); this.click(); this.refreshSettings(); };
     $('btn-pixel').onclick = () => {
       const order = ['strong', 'medium', 'off'];
-      const cur = localStorage.getItem('top_pixel') || 'medium';
+      const cur = storage.get('top_pixel') || 'medium';
       const next = order[(order.indexOf(cur) + 1) % order.length];
-      localStorage.setItem('top_pixel', next);
+      storage.set('top_pixel', next);
       this.onPixelChange();
       this.click();
       this.refreshSettings();
     };
     $('btn-shadows').onclick = () => {
-      const on = localStorage.getItem('top_shadows') !== 'off';
-      localStorage.setItem('top_shadows', on ? 'off' : 'on');
+      const on = storage.get('top_shadows') !== 'off';
+      storage.set('top_shadows', on ? 'off' : 'on');
       this.onPixelChange();
       this.click();
       this.refreshSettings();
@@ -105,10 +109,19 @@ export class UI {
     this.refreshSettings();
   }
 
+  // Eigener Bestätigungsdialog (confirm() ist nicht überall erlaubt)
+  ask(text, yesLabel, onYes) {
+    $('ask-text').textContent = text;
+    $('ask-yes').textContent = yesLabel;
+    $('ask').classList.remove('hidden');
+    $('ask-yes').onclick = () => { this.click(); $('ask').classList.add('hidden'); onYes(); };
+    $('ask-no').onclick = () => { this.click(); $('ask').classList.add('hidden'); };
+  }
+
   refreshSettings() {
-    const px = localStorage.getItem('top_pixel') || 'medium';
+    const px = storage.get('top_pixel') || 'medium';
     $('btn-pixel').textContent = 'Pixel-Look: ' + { strong: 'Stark', medium: 'Mittel', off: 'Aus' }[px];
-    $('btn-shadows').textContent = 'Schatten: ' + (localStorage.getItem('top_shadows') === 'off' ? 'Aus' : 'An');
+    $('btn-shadows').textContent = 'Schatten: ' + (storage.get('top_shadows') === 'off' ? 'Aus' : 'An');
     const snd = 'Ton: ' + (this.audio.muted ? 'Aus' : 'An');
     $('btn-sound').textContent = snd;
     $('btn-sound-title').textContent = '🔊 ' + snd;

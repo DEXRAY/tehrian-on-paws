@@ -1,8 +1,9 @@
 // Kleine synthetische Soundeffekte (keine Dateien nötig).
+import { storage } from './storage.js';
 export class Audio {
   constructor() {
     this.ctx = null;
-    this.muted = localStorage.getItem('top_muted') === '1';
+    this.muted = storage.get('top_muted') === '1';
     this.last = {};
   }
 
@@ -20,7 +21,7 @@ export class Audio {
 
   setMuted(m) {
     this.muted = m;
-    localStorage.setItem('top_muted', m ? '1' : '0');
+    storage.set('top_muted', m ? '1' : '0');
   }
 
   tone(freq, dur, type = 'square', vol = 0.3, slide = 0, delay = 0) {

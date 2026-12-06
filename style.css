@@ -37,6 +37,8 @@ button.big:hover { background: #ffad6a; }
 .screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 20; }
 #screen-pause, #screen-quests, #screen-map, #screen-help, #screen-victory { background: rgba(40, 30, 60, 0.45); }
 #screen-help { z-index: 25; }
+#ask { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: rgba(40, 30, 60, 0.5); }
+#ask p { max-width: 380px; font-weight: 700; margin: 0 auto; }
 
 .title-box { text-align: center; }
 .logo {
