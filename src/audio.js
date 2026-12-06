@@ -1,0 +1,87 @@
+// Kleine synthetische Soundeffekte (keine Dateien nötig).
+export class Audio {
+  constructor() {
+    this.ctx = null;
+    this.muted = localStorage.getItem('top_muted') === '1';
+    this.last = {};
+  }
+
+  unlock() {
+    if (this.ctx) return;
+    try {
+      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = 0.35;
+      this.master.connect(this.ctx.destination);
+    } catch (e) {
+      this.ctx = null;
+    }
+  }
+
+  setMuted(m) {
+    this.muted = m;
+    localStorage.setItem('top_muted', m ? '1' : '0');
+  }
+
+  tone(freq, dur, type = 'square', vol = 0.3, slide = 0, delay = 0) {
+    const c = this.ctx;
+    const t0 = c.currentTime + delay;
+    const o = c.createOscillator();
+    const g = c.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t0);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g);
+    g.connect(this.master);
+    o.start(t0);
+    o.stop(t0 + dur + 0.02);
+  }
+
+  noise(dur, vol = 0.2, freq = 800) {
+    const c = this.ctx;
+    const len = Math.floor(c.sampleRate * dur);
+    const buf = c.createBuffer(1, len, c.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    const f = c.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = freq;
+    const g = c.createGain();
+    g.gain.value = vol;
+    src.connect(f);
+    f.connect(g);
+    g.connect(this.master);
+    src.start();
+  }
+
+  play(name) {
+    if (this.muted || !this.ctx) return;
+    const now = performance.now();
+    if (this.last[name] && now - this.last[name] < 40) return;
+    this.last[name] = now;
+    switch (name) {
+      case 'bite': this.tone(420, 0.08, 'square', 0.15, -200); break;
+      case 'hit': this.tone(300, 0.1, 'triangle', 0.25, -120); break;
+      case 'hurt': this.tone(220, 0.18, 'sawtooth', 0.12, -100); break;
+      case 'jump': this.tone(300, 0.15, 'sine', 0.2, 300); break;
+      case 'poof': this.noise(0.25, 0.25, 2200); this.tone(880, 0.12, 'sine', 0.15, 600, 0.05); break;
+      case 'pickup': this.tone(660, 0.07, 'square', 0.12); this.tone(990, 0.1, 'square', 0.12, 0, 0.07); break;
+      case 'munch': this.tone(180, 0.06, 'square', 0.15); this.tone(160, 0.06, 'square', 0.15, 0, 0.1); this.tone(200, 0.06, 'square', 0.12, 0, 0.2); break;
+      case 'level': [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.18, 'square', 0.13, 0, i * 0.1)); break;
+      case 'quest': [784, 988, 1175].forEach((f, i) => this.tone(f, 0.16, 'triangle', 0.18, 0, i * 0.09)); break;
+      case 'shroom': [1047, 1319, 1568, 2093].forEach((f, i) => this.tone(f, 0.12, 'sine', 0.15, 0, i * 0.06)); break;
+      case 'thud': this.noise(0.35, 0.4, 300); this.tone(90, 0.3, 'sine', 0.3, -40); break;
+      case 'boss': [196, 233, 196, 147].forEach((f, i) => this.tone(f, 0.25, 'sawtooth', 0.1, 0, i * 0.18)); break;
+      case 'victory': [523, 659, 784, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.2, 'square', 0.12, 0, i * 0.12)); break;
+      case 'baby': [880, 1100, 1320].forEach((f, i) => this.tone(f, 0.1, 'sine', 0.15, 80, i * 0.08)); break;
+      case 'click': this.tone(700, 0.04, 'square', 0.08); break;
+      case 'heart': this.tone(988, 0.1, 'sine', 0.15); this.tone(1319, 0.14, 'sine', 0.15, 0, 0.1); break;
+      default: break;
+    }
+  }
+}

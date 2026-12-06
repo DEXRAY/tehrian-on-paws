@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Tehrian on Paws</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐾</text></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="overlay"></div>
+
+  <!-- HUD -->
+  <div id="hud" class="hidden">
+    <div id="hud-left" class="panel">
+      <div id="hud-portrait" class="portrait">🦊</div>
+      <div class="bars">
+        <div class="name-line"><span id="hud-name">Fuchs</span><span class="lvl">Lv <b id="hud-level">1</b></span></div>
+        <div class="bar hp" title="Lebenskraft"><div class="fill" id="bar-hp"></div><span id="txt-hp"></span></div>
+        <div class="bar hunger" title="Sättigung"><div class="fill" id="bar-hunger"></div><span>Sättigung</span></div>
+        <div class="bar energy" title="Puste"><div class="fill" id="bar-energy"></div></div>
+        <div class="bar xp" title="Erfahrung"><div class="fill" id="bar-xp"></div><span id="txt-xp"></span></div>
+      </div>
+    </div>
+    <div id="hud-food" class="panel" title="Futter in den Pfoten (R = fressen)">🍖 <b id="food-count">0</b>/<span id="food-cap">3</span></div>
+    <div id="hud-right">
+      <div id="minimap-wrap"><canvas id="minimap" width="170" height="170"></canvas><div id="clock"></div></div>
+      <div id="quest-tracker" class="panel"></div>
+    </div>
+    <div id="pack-panel" class="panel"></div>
+    <div id="prompt" class="hidden"></div>
+    <div id="bossbar" class="hidden"><div class="title"></div><div class="bar"><div class="fill"></div></div></div>
+    <div id="banner"></div>
+    <div id="toasts"></div>
+    <button id="btn-menu" title="Menü (Esc)">☰</button>
+
+    <div id="touch">
+      <div id="t-stick"><div id="t-knob"></div></div>
+      <div id="t-buttons">
+        <button id="t-bite">🦷</button>
+        <button id="t-jump">⤴️</button>
+        <button id="t-use">✋</button>
+        <button id="t-eat">🍖</button>
+        <button id="t-sneak">🐾</button>
+        <button id="t-sleep">💤</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="dialog" class="hidden"></div>
+  <div id="hurt"></div>
+  <div id="fade"><div id="fade-text"></div></div>
+
+  <!-- Titel -->
+  <div id="screen-title" class="screen hidden">
+    <div class="title-box">
+      <div class="logo">🐾 Tehrian <span>on</span> Paws 🐾</div>
+      <div class="subtitle">Ein kuscheliges Rudel-Abenteuer</div>
+      <div class="menu">
+        <button id="btn-continue" class="big hidden">▶ Weiterspielen</button>
+        <button id="btn-new" class="big">✨ Neues Abenteuer</button>
+        <button id="btn-help-title">❓ Steuerung</button>
+        <button id="btn-sound-title">🔊 Ton: An</button>
+      </div>
+      <div class="foot">Dein Fortschritt wird automatisch im Browser gespeichert.</div>
+    </div>
+  </div>
+
+  <!-- Charakter -->
+  <div id="screen-create" class="screen hidden">
+    <div class="create-box panel">
+      <h2>Wähle dein Tier</h2>
+      <div id="species-list"></div>
+      <div id="species-desc"></div>
+      <div id="species-stats"></div>
+      <h3>Fellfarbe <small id="palette-name"></small></h3>
+      <div id="palette-list"></div>
+      <h3>Name</h3>
+      <input id="inp-name" maxlength="14" placeholder="Fuchs" autocomplete="off">
+      <div class="row">
+        <button id="btn-create-back">← Zurück</button>
+        <button id="btn-start" class="big">Los geht's! 🐾</button>
+      </div>
+      <div class="hint">Ziehe mit der Maus, um dein Tier zu drehen.</div>
+    </div>
+  </div>
+
+  <!-- Pause -->
+  <div id="screen-pause" class="screen hidden">
+    <div class="panel menu-box">
+      <h2>⏸ Pause</h2>
+      <button id="btn-resume" class="big">▶ Weiter</button>
+      <button id="btn-quests">📜 Aufgaben</button>
+      <button id="btn-map">🗺️ Karte</button>
+      <button id="btn-help">❓ Steuerung</button>
+      <button id="btn-sound">Ton</button>
+      <button id="btn-pixel">Pixel-Look</button>
+      <button id="btn-shadows">Schatten</button>
+      <button id="btn-quit">💾 Speichern & Hauptmenü</button>
+    </div>
+  </div>
+
+  <!-- Aufgaben -->
+  <div id="screen-quests" class="screen hidden">
+    <div class="panel book">
+      <h2>📜 Aufgabenbuch</h2>
+      <div id="unlock-summary"></div>
+      <div id="quest-list"></div>
+      <button id="btn-quests-close">Schließen (Q)</button>
+    </div>
+  </div>
+
+  <!-- Karte -->
+  <div id="screen-map" class="screen hidden">
+    <div class="panel map-box">
+      <h2>🗺️ Karte</h2>
+      <canvas id="bigmap" width="500" height="500"></canvas>
+      <div class="legend">🏠 Zuhause · 🕳️ Höhle · 👑 König · 💕 Einsames Tier · 🔒 Dornenhecke</div>
+      <button id="btn-map-close">Schließen (M)</button>
+    </div>
+  </div>
+
+  <!-- Hilfe -->
+  <div id="screen-help" class="screen hidden">
+    <div class="panel menu-box help">
+      <h2>❓ Steuerung</h2>
+      <table>
+        <tr><td><kbd>W A S D</kbd> / Pfeile</td><td>Laufen</td></tr>
+        <tr><td><kbd>Shift</kbd></td><td>Rennen</td></tr>
+        <tr><td><kbd>C</kbd></td><td>Schleichen (Beute merkt dich später)</td></tr>
+        <tr><td><kbd>Leertaste</kbd></td><td>Springen – im Lauf: Sprungangriff!</td></tr>
+        <tr><td><kbd>F</kbd> / Klick</td><td>Zuschnappen</td></tr>
+        <tr><td><kbd>E</kbd></td><td>Höhle beziehen, Junge füttern, Beeren naschen, Freunde finden</td></tr>
+        <tr><td><kbd>Z</kbd></td><td>In der eigenen Höhle schlafen</td></tr>
+        <tr><td><kbd>R</kbd></td><td>Futter fressen</td></tr>
+        <tr><td><kbd>Q</kbd> · <kbd>M</kbd></td><td>Aufgaben · Karte</td></tr>
+        <tr><td>Maus ziehen · Mausrad</td><td>Kamera drehen · zoomen</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td>Pause</td></tr>
+      </table>
+      <p class="tip">💡 Gefangene Tiere lassen Futter fallen. Mit Level 2 triffst du einen Partner, in eurer Höhle kommen Junge zur Welt. Füttere sie 3x – dann jagen sie mit dir! Jedes Gebiet hat einen König mit Krone. Besiege ihn, dann verschwindet die Dornenhecke zum nächsten Gebiet.</p>
+      <button id="btn-help-close">Zurück</button>
+    </div>
+  </div>
+
+  <!-- Sieg -->
+  <div id="screen-victory" class="screen hidden">
+    <div class="panel menu-box">
+      <h2>🏆 Hüter der Lande! 🏆</h2>
+      <p>Du hast alle fünf Könige besiegt. Die Tiere aller Gebiete feiern dich und dein Rudel!</p>
+      <p>Du kannst weiter spielen, dein Rudel vergrößern und alle Glückspilze suchen. Mit einem neuen Abenteuer kannst du freigeschaltete Tiere und Fellfarben ausprobieren.</p>
+      <button id="btn-victory" class="big">Weiter spielen 🐾</button>
+    </div>
+  </div>
+
+  <div id="loading">
+    <div class="paws">🐾 🐾 🐾</div>
+    <div id="loading-text">Der Wald wächst …</div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

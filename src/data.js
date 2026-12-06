@@ -1,0 +1,311 @@
+// Alle Spieldaten: Tierarten, Fellfarben, Biome, Bosse, Aufgaben.
+
+// ---------------------------------------------------------------------------
+// Spielbare Tiere
+// ---------------------------------------------------------------------------
+export const PLAYABLE = {
+  fox: {
+    name: 'Fuchs',
+    desc: 'Flink und schlau. Sein Sprungangriff ist besonders stark.',
+    model: 'quad',
+    params: { bodyW: 6, bodyH: 5, bodyL: 9, legH: 4, legW: 2, headW: 8, headH: 7, headL: 7, snoutL: 2.8, snoutW: 3.4, snoutH: 2.6, ears: 'pointy', earH: 4.5, tail: 'bushy', tailL: 7, pattern: 'socks', cheeks: true },
+    size: 1,
+    stats: { hp: 60, dmg: 10, walk: 6.5, run: 10.5, pounce: 2.6, stealth: 0.55, packBonus: 1 },
+    perk: 'Sprungangriff x2,6',
+  },
+  lynx: {
+    name: 'Luchs',
+    desc: 'Leise Pfoten. Beute bemerkt ihn erst spät, und er schnappt kräftig zu.',
+    model: 'quad',
+    params: { bodyW: 6.5, bodyH: 5.5, bodyL: 9, legH: 4.6, legW: 2.2, headW: 8.5, headH: 7, headL: 6.5, snoutL: 2, snoutW: 4.4, snoutH: 2.8, ears: 'tuft', earH: 4, tail: 'short', tailL: 3, pattern: 'spots', ruff: true },
+    size: 1.05,
+    stats: { hp: 72, dmg: 14, walk: 6.5, run: 10.8, pounce: 2.0, stealth: 0.32, packBonus: 1 },
+    perk: 'Fast unsichtbar beim Schleichen',
+  },
+  wolf: {
+    name: 'Wolf',
+    desc: 'Stark und ausdauernd. Sein Rudel jagt gemeinsam besonders gut.',
+    model: 'quad',
+    params: { bodyW: 7, bodyH: 6, bodyL: 11, legH: 5, legW: 2.4, headW: 8.5, headH: 7, headL: 7.5, snoutL: 4, snoutW: 4, snoutH: 3, ears: 'pointy', earH: 4, tail: 'bushy', tailL: 7, pattern: 'socks', cheeks: true },
+    size: 1.12,
+    stats: { hp: 100, dmg: 13, walk: 6.8, run: 10.5, pounce: 1.8, stealth: 0.6, packBonus: 1.35 },
+    perk: 'Rudel teilt +35 % mehr aus',
+  },
+};
+
+// Fellfarben. unlock = Aufgaben-ID, die die Farbe freischaltet (null = sofort verfügbar)
+export const PALETTES = {
+  fox: [
+    { id: 'red', name: 'Rotfuchs', unlock: null, c: { main: 0xf07a2a, belly: 0xfff4e4, dark: 0x3d2a26, nose: 0x2a1c1c, inner: 0xffe6d2, tip: 0xffffff } },
+    { id: 'sand', name: 'Sandfuchs', unlock: null, c: { main: 0xe8b66e, belly: 0xfff7e8, dark: 0x6a4a34, nose: 0x2a1c1c, inner: 0xfff0e0, tip: 0xfff7e8 } },
+    { id: 'silver', name: 'Silberfuchs', unlock: 'mice', c: { main: 0x6f7380, belly: 0xe9e9f0, dark: 0x25252e, nose: 0x18181e, inner: 0xd8d8e4, tip: 0xffffff } },
+    { id: 'cross', name: 'Kreuzfuchs', unlock: 'pounce', c: { main: 0xc0612c, belly: 0xf4e2cc, dark: 0x2a1d1a, nose: 0x1b1414, inner: 0xf4e2cc, tip: 0xffffff, spot: 0x4a2e22 } },
+    { id: 'arctic', name: 'Polarfuchs', unlock: 'family', c: { main: 0xf6f8fc, belly: 0xffffff, dark: 0x9fb2cc, nose: 0x3a3a4a, inner: 0xc7d2e4, tip: 0xdfe8f5 } },
+    { id: 'star', name: 'Sternenfuchs', unlock: 'shrooms', c: { main: 0x8c6cf0, belly: 0xf4ecff, dark: 0x3a2a7c, nose: 0x241a50, inner: 0xffd36e, tip: 0xffe58a } },
+    { id: 'moon', name: 'Mondfuchs', unlock: 'fullpack', c: { main: 0x9fd6ff, belly: 0xf2fbff, dark: 0x2f5a8a, nose: 0x1d3150, inner: 0xd8f0ff, tip: 0xffffff } },
+    { id: 'gold', name: 'Goldfuchs', unlock: 'boss4', c: { main: 0xf6c63e, belly: 0xfff6d4, dark: 0xa0661e, nose: 0x5a3a10, inner: 0xffefb0, tip: 0xffffff } },
+  ],
+  lynx: [
+    { id: 'north', name: 'Nordluchs', unlock: null, c: { main: 0xcfa477, belly: 0xfbf1e2, dark: 0x3a2c24, nose: 0xd98a8a, inner: 0xf2dcc4, tip: 0x241c18, spot: 0x8a6040 } },
+    { id: 'bob', name: 'Rotluchs', unlock: null, c: { main: 0xbc7c4c, belly: 0xf6e8d6, dark: 0x3a2418, nose: 0xc77272, inner: 0xe8c8a8, tip: 0x241812, spot: 0x6e4228 } },
+    { id: 'snow', name: 'Schneeluchs', unlock: 'nest3', c: { main: 0xe8e8ee, belly: 0xffffff, dark: 0x6a6a7a, nose: 0xd09aa6, inner: 0xf4f4f8, tip: 0x3a3a46, spot: 0xa0a0b4 } },
+    { id: 'star', name: 'Sternenluchs', unlock: 'shrooms', c: { main: 0x7d6ae6, belly: 0xefe8ff, dark: 0x2c2266, nose: 0xffb0d0, inner: 0xe6dcff, tip: 0xffe07a, spot: 0xffe07a } },
+    { id: 'moon', name: 'Mondluchs', unlock: 'fullpack', c: { main: 0x8fd0f6, belly: 0xf0faff, dark: 0x264f7a, nose: 0xf4a0c0, inner: 0xe0f4ff, tip: 0x1d3a5a, spot: 0x4d8fc4 } },
+    { id: 'gold', name: 'Goldluchs', unlock: 'boss4', c: { main: 0xf2c24a, belly: 0xfff4d2, dark: 0x7a4c12, nose: 0xe08a6a, inner: 0xfff0c0, tip: 0x5a3a10, spot: 0xb87a1c } },
+  ],
+  wolf: [
+    { id: 'grey', name: 'Grauwolf', unlock: null, c: { main: 0x8d929c, belly: 0xeceef2, dark: 0x3c3f48, nose: 0x1c1c22, inner: 0xd8dae0, tip: 0x3c3f48 } },
+    { id: 'timber', name: 'Timberwolf', unlock: null, c: { main: 0xa0805e, belly: 0xf1e6d6, dark: 0x4a3626, nose: 0x1f1712, inner: 0xe8dccc, tip: 0x3a2a1c } },
+    { id: 'black', name: 'Schwarzwolf', unlock: 'boss3', c: { main: 0x3a3a46, belly: 0x5e5e6c, dark: 0x1e1e26, nose: 0x101014, inner: 0x5a5a6a, tip: 0x1e1e26 } },
+    { id: 'polar', name: 'Polarwolf', unlock: 'nest3', c: { main: 0xf2f4f8, belly: 0xffffff, dark: 0xb4bccb, nose: 0x2c2c36, inner: 0xd4dae6, tip: 0xe0e6f0 } },
+    { id: 'star', name: 'Sternenwolf', unlock: 'shrooms', c: { main: 0x7a68d8, belly: 0xece6ff, dark: 0x2a2060, nose: 0x1d1640, inner: 0xffd970, tip: 0xffd970 } },
+    { id: 'moon', name: 'Mondwolf', unlock: 'fullpack', c: { main: 0x92cff2, belly: 0xf0f9ff, dark: 0x2a537e, nose: 0x15283e, inner: 0xd8efff, tip: 0xffffff } },
+    { id: 'gold', name: 'Goldwolf', unlock: 'boss4', c: { main: 0xefc048, belly: 0xfff3d0, dark: 0x8a5a16, nose: 0x4a300c, inner: 0xffeab0, tip: 0xfff3d0 } },
+  ],
+};
+
+// Freischaltbedingungen der Tierarten (Aufgaben-IDs)
+export const SPECIES_UNLOCK = {
+  fox: null,
+  lynx: { quest: 'boss1', text: 'Besiege den König der Sonnenwiese' },
+  wolf: { quest: 'wolfcall', text: 'Besiege den Sumpfkönig und ziehe 3 Junge groß' },
+};
+
+// ---------------------------------------------------------------------------
+// Wilde Tiere
+// behavior: prey (flieht), brave (wehrt sich, wenn angegriffen), grumpy (greift an), boss
+// ---------------------------------------------------------------------------
+export const WILD = {
+  // --- Flüsterwald ---
+  mouse: {
+    name: 'Maus', model: 'quad', size: 0.42,
+    params: { bodyW: 5, bodyH: 4, bodyL: 6, legH: 2, legW: 1.6, headW: 7, headH: 6, headL: 6, snoutL: 2.5, snoutW: 3, snoutH: 2.4, ears: 'round', earH: 4, tail: 'thin', tailL: 9 },
+    c: { main: 0xa8988c, belly: 0xf2e8e0, dark: 0x6e6058, nose: 0xff8fa8, inner: 0xffb6c6, tip: 0xffb6c6 },
+    hp: 8, walk: 2.2, run: 7.2, xp: 5, food: 1, detect: 7, behavior: 'prey', zigzag: true,
+  },
+  rabbit: {
+    name: 'Kaninchen', model: 'quad', size: 0.62,
+    params: { bodyW: 6, bodyH: 5, bodyL: 7, legH: 2.4, legW: 2, headW: 7, headH: 6.5, headL: 6, snoutL: 1.5, snoutW: 3.6, snoutH: 2.6, ears: 'long', earH: 6, tail: 'puff', tailL: 2 },
+    c: { main: 0xb08a68, belly: 0xf6ece0, dark: 0x6e5440, nose: 0xff8fa8, inner: 0xffc2cc, tip: 0xffffff },
+    hp: 14, walk: 2.5, run: 8.6, xp: 9, food: 1, detect: 9, behavior: 'prey', hop: true,
+  },
+  squirrel: {
+    name: 'Eichhörnchen', model: 'quad', size: 0.5,
+    params: { bodyW: 5, bodyH: 5, bodyL: 6, legH: 2.2, legW: 1.6, headW: 7, headH: 6, headL: 6, snoutL: 1.6, snoutW: 3.2, snoutH: 2.4, ears: 'tuft', earH: 3, tail: 'squirrel', tailL: 8 },
+    c: { main: 0xd2622a, belly: 0xfff0dc, dark: 0x8a3a18, nose: 0x2a1a14, inner: 0xe88a4a, tip: 0xb84e1e },
+    hp: 10, walk: 2.4, run: 8.0, xp: 7, food: 1, detect: 8, behavior: 'prey', hop: true,
+  },
+  badger: {
+    name: 'Dachs', model: 'quad', size: 0.85,
+    params: { bodyW: 8, bodyH: 5, bodyL: 10, legH: 2.6, legW: 2.4, headW: 7, headH: 6, headL: 7, snoutL: 3, snoutW: 3.4, snoutH: 2.6, ears: 'small', earH: 2, tail: 'short', tailL: 2, headPattern: 'badger' },
+    c: { main: 0x9a9aa2, belly: 0x55555e, dark: 0x2a2a30, nose: 0x18181c, inner: 0xf4f4f4, tip: 0x6a6a72 },
+    hp: 46, walk: 2.0, run: 6.2, xp: 18, food: 2, detect: 7, behavior: 'grumpy', dmg: 5, aggro: 5.5,
+  },
+  // --- Sonnenwiese ---
+  hamster: {
+    name: 'Feldhamster', model: 'quad', size: 0.5,
+    params: { bodyW: 7, bodyH: 5.5, bodyL: 7, legH: 1.8, legW: 1.8, headW: 7.5, headH: 6.5, headL: 6, snoutL: 1.4, snoutW: 3.8, snoutH: 2.4, ears: 'round', earH: 2.6, tail: 'none', tailL: 0, cheeks: true },
+    c: { main: 0xd4904a, belly: 0xffffff, dark: 0x2e2622, nose: 0xff9ab0, inner: 0xffc8cc, tip: 0xffffff },
+    hp: 18, walk: 2.0, run: 7.4, xp: 11, food: 1, detect: 8, behavior: 'prey', zigzag: true,
+  },
+  partridge: {
+    name: 'Rebhuhn', model: 'bird', size: 0.6,
+    params: { bodyW: 6, bodyH: 5, bodyL: 7, legH: 2, headW: 4.5, headH: 4.5, headL: 4.5, beak: 'short' },
+    c: { main: 0x9c8e7a, belly: 0xc8c2b8, dark: 0x7a5236, head: 0xe08a4a, beak: 0x8a8070, leg: 0x9a8a70, wing: 0x8a6a4a },
+    hp: 16, walk: 2.0, run: 8.8, xp: 11, food: 1, detect: 9, behavior: 'prey',
+  },
+  deer: {
+    name: 'Reh', model: 'quad', size: 0.95,
+    params: { bodyW: 6, bodyH: 6, bodyL: 10, legH: 7, legW: 1.8, headW: 6.5, headH: 6.5, headL: 6.5, snoutL: 2.6, snoutW: 3.4, snoutH: 2.6, ears: 'side', earH: 3.5, tail: 'puff', tailL: 2, pattern: 'fawn' },
+    c: { main: 0xc0844e, belly: 0xf8eee0, dark: 0x6e4a2c, nose: 0x241a14, inner: 0xf0c8a8, tip: 0xffffff, spot: 0xf6e6d0 },
+    hp: 34, walk: 2.4, run: 10.4, xp: 20, food: 2, detect: 13, behavior: 'prey', tire: 3.2,
+  },
+  goose: {
+    name: 'Wiesengans', model: 'bird', size: 0.85,
+    params: { bodyW: 6, bodyH: 5.5, bodyL: 8, legH: 2.4, headW: 4, headH: 4, headL: 4.5, beak: 'long', neck: 4 },
+    c: { main: 0xf8f8f8, belly: 0xffffff, dark: 0xd0d0d8, head: 0xffffff, beak: 0xffa030, leg: 0xff9a30, wing: 0xe4e4ec },
+    hp: 60, walk: 2.0, run: 6.8, xp: 28, food: 2, detect: 7, behavior: 'grumpy', dmg: 8, aggro: 6,
+  },
+  // --- Nebelsumpf ---
+  frog: {
+    name: 'Frosch', model: 'frog', size: 0.48,
+    params: {},
+    c: { main: 0x6cc24a, belly: 0xe8f4b8, dark: 0x3e7a2a, eye: 0x1a1420 },
+    hp: 20, walk: 1.6, run: 7.0, xp: 13, food: 1, detect: 7, behavior: 'prey', hop: true, swim: true,
+  },
+  duck: {
+    name: 'Ente', model: 'bird', size: 0.62,
+    params: { bodyW: 6.5, bodyH: 5, bodyL: 8, legH: 1.6, headW: 4.5, headH: 4.5, headL: 4.5, beak: 'duck' },
+    c: { main: 0xb8a890, belly: 0xe0d6c6, dark: 0x6a5a48, head: 0x2e8a54, beak: 0xffc83a, leg: 0xff9a30, wing: 0x8a7a68 },
+    hp: 22, walk: 1.8, run: 7.6, xp: 14, food: 1, detect: 9, behavior: 'prey', swim: true,
+  },
+  muskrat: {
+    name: 'Bisamratte', model: 'quad', size: 0.62,
+    params: { bodyW: 6, bodyH: 4.5, bodyL: 8, legH: 1.8, legW: 1.8, headW: 6.5, headH: 5.5, headL: 6, snoutL: 2, snoutW: 3.4, snoutH: 2.4, ears: 'small', earH: 2, tail: 'thin', tailL: 8 },
+    c: { main: 0x6e5238, belly: 0xb89a7a, dark: 0x3e2c1e, nose: 0x1e1612, inner: 0x8a6a4a, tip: 0x3e2c1e },
+    hp: 26, walk: 2.0, run: 7.4, xp: 15, food: 1, detect: 8, behavior: 'prey', swim: true,
+  },
+  turtle: {
+    name: 'Schnappschildkröte', model: 'turtle', size: 0.75,
+    params: {},
+    c: { main: 0x6e7a3a, belly: 0xd8c890, dark: 0x4a5226, skin: 0x8a9a5a, eye: 0x1a1420 },
+    hp: 90, walk: 1.2, run: 3.4, xp: 34, food: 2, detect: 5, behavior: 'grumpy', dmg: 12, aggro: 4.5, swim: true,
+  },
+  // --- Glutschlucht ---
+  jerboa: {
+    name: 'Wüstenspringmaus', model: 'quad', size: 0.42,
+    params: { bodyW: 5, bodyH: 4.5, bodyL: 5.5, legH: 2.4, legW: 1.4, headW: 7, headH: 6, headL: 6, snoutL: 1.6, snoutW: 3, snoutH: 2.2, ears: 'long', earH: 5, tail: 'tuft', tailL: 10 },
+    c: { main: 0xe6c28a, belly: 0xfff8ea, dark: 0x9a7a4a, nose: 0xff9ab0, inner: 0xffc8cc, tip: 0xffffff },
+    hp: 22, walk: 2.2, run: 9.2, xp: 16, food: 1, detect: 9, behavior: 'prey', hop: true, zigzag: true,
+  },
+  lizard: {
+    name: 'Eidechse', model: 'lizard', size: 0.55,
+    params: {},
+    c: { main: 0x5cb8a0, belly: 0xf0e6b0, dark: 0x2e7a6a, spot: 0xfff07a, eye: 0x1a1420 },
+    hp: 26, walk: 2.0, run: 8.8, xp: 17, food: 1, detect: 8, behavior: 'prey', zigzag: true,
+  },
+  meerkat: {
+    name: 'Erdmännchen', model: 'quad', size: 0.58,
+    params: { bodyW: 5, bodyH: 5, bodyL: 7, legH: 2.6, legW: 1.6, headW: 6, headH: 5.5, headL: 6, snoutL: 2.4, snoutW: 2.8, snoutH: 2.2, ears: 'small', earH: 1.6, tail: 'thin', tailL: 7, headPattern: 'eyepatch' },
+    c: { main: 0xd8b07a, belly: 0xf4e2c0, dark: 0x5a3e24, nose: 0x2a1c14, inner: 0x5a3e24, tip: 0x3a2a1a },
+    hp: 30, walk: 2.2, run: 8.4, xp: 18, food: 1, detect: 11, behavior: 'prey',
+  },
+  coyote: {
+    name: 'Kojote', model: 'quad', size: 0.9,
+    params: { bodyW: 6, bodyH: 5.5, bodyL: 10, legH: 4.6, legW: 2, headW: 7.5, headH: 6.5, headL: 7, snoutL: 3.6, snoutW: 3.6, snoutH: 2.8, ears: 'pointy', earH: 4.6, tail: 'bushy', tailL: 6, pattern: 'socks', cheeks: true },
+    c: { main: 0xc8a070, belly: 0xf6ead6, dark: 0x6a5038, nose: 0x1e1612, inner: 0x7a5a3a, tip: 0x3a2a1c },
+    hp: 110, walk: 2.6, run: 8.8, xp: 42, food: 2, detect: 9, behavior: 'grumpy', dmg: 14, aggro: 7,
+  },
+  // --- Frostgipfel ---
+  snowhare: {
+    name: 'Schneehase', model: 'quad', size: 0.66,
+    params: { bodyW: 6, bodyH: 5, bodyL: 7, legH: 2.6, legW: 2, headW: 7, headH: 6.5, headL: 6, snoutL: 1.5, snoutW: 3.6, snoutH: 2.6, ears: 'long', earH: 6, tail: 'puff', tailL: 2 },
+    c: { main: 0xf6f8fc, belly: 0xffffff, dark: 0xb8c4d6, nose: 0xff9ab0, inner: 0xffc8d4, tip: 0xffffff },
+    hp: 34, walk: 2.5, run: 9.6, xp: 20, food: 1, detect: 10, behavior: 'prey', hop: true,
+  },
+  lemming: {
+    name: 'Lemming', model: 'quad', size: 0.46,
+    params: { bodyW: 6.5, bodyH: 5, bodyL: 6.5, legH: 1.6, legW: 1.6, headW: 7, headH: 6, headL: 5.5, snoutL: 1.3, snoutW: 3.6, snoutH: 2.2, ears: 'none', earH: 0, tail: 'none', tailL: 0, headPattern: 'cap' },
+    c: { main: 0xe0a05a, belly: 0xfff4e4, dark: 0x3a2c24, nose: 0xff9ab0, inner: 0x3a2c24, tip: 0xffffff },
+    hp: 28, walk: 2.0, run: 7.6, xp: 18, food: 1, detect: 8, behavior: 'prey', zigzag: true,
+  },
+  ptarmigan: {
+    name: 'Schneehuhn', model: 'bird', size: 0.62,
+    params: { bodyW: 6, bodyH: 5, bodyL: 7, legH: 2, headW: 4.5, headH: 4.5, headL: 4.5, beak: 'short', comb: true },
+    c: { main: 0xf6f8fc, belly: 0xffffff, dark: 0x2a2a34, head: 0xf6f8fc, beak: 0x2a2a34, leg: 0xf0f0f4, wing: 0xe6eaf2 },
+    hp: 30, walk: 2.0, run: 9.0, xp: 20, food: 1, detect: 10, behavior: 'prey',
+  },
+  reindeer: {
+    name: 'Rentier', model: 'quad', size: 1.0,
+    params: { bodyW: 6.5, bodyH: 6.5, bodyL: 11, legH: 6.5, legW: 2, headW: 6.5, headH: 6.5, headL: 7, snoutL: 2.8, snoutW: 3.6, snoutH: 2.8, ears: 'side', earH: 3, tail: 'puff', tailL: 2, antlers: 'small', ruff: true },
+    c: { main: 0x9a7a62, belly: 0xf0ece6, dark: 0x5a4434, nose: 0xe04040, inner: 0xd8c0a8, tip: 0xffffff, antler: 0xe8dcc0 },
+    hp: 70, walk: 2.4, run: 10.0, xp: 30, food: 2, detect: 12, behavior: 'brave', dmg: 12, tire: 3.6,
+  },
+  wolverine: {
+    name: 'Vielfraß', model: 'quad', size: 0.9,
+    params: { bodyW: 7.5, bodyH: 5.5, bodyL: 10, legH: 3, legW: 2.4, headW: 7.5, headH: 6.5, headL: 6.5, snoutL: 2.6, snoutW: 3.8, snoutH: 2.6, ears: 'round', earH: 2.4, tail: 'bushy', tailL: 4, pattern: 'band' },
+    c: { main: 0x4a3426, belly: 0x3a281c, dark: 0x2a1c14, nose: 0x14100c, inner: 0x6a5040, tip: 0x2a1c14, spot: 0xc89a5a },
+    hp: 150, walk: 2.2, run: 7.8, xp: 55, food: 2, detect: 8, behavior: 'grumpy', dmg: 18, aggro: 6.5,
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Bosse (tragen eine kleine Krone)
+// ---------------------------------------------------------------------------
+export const BOSSES = [
+  {
+    key: 'boar', title: 'Borstenbart', subtitle: 'König des Flüsterwaldes', model: 'quad', size: 1.9,
+    params: { bodyW: 9, bodyH: 7, bodyL: 12, legH: 3.4, legW: 2.6, headW: 8, headH: 7, headL: 7, snoutL: 3, snoutW: 4.6, snoutH: 3.4, snout: 'pig', ears: 'small', earH: 3, tail: 'curl', tailL: 2, tusks: true, pattern: 'mane' },
+    c: { main: 0x7a5a44, belly: 0x9a7a62, dark: 0x4a3426, nose: 0xe8a0a0, inner: 0xc88a7a, tip: 0x4a3426 },
+    hp: 300, dmg: 11, walk: 2.4, run: 11, xp: 160, food: 4, level: 3, attacks: ['charge', 'charge', 'swipe'],
+  },
+  {
+    key: 'stag', title: 'Kronengeweih', subtitle: 'König der Sonnenwiese', model: 'quad', size: 1.75,
+    params: { bodyW: 7, bodyH: 7, bodyL: 12, legH: 7.5, legW: 2, headW: 7, headH: 7, headL: 7, snoutL: 3, snoutW: 3.6, snoutH: 2.8, ears: 'side', earH: 3.5, tail: 'puff', tailL: 2, antlers: 'big', ruff: true },
+    c: { main: 0xa86a3e, belly: 0xf4e8d6, dark: 0x5a3820, nose: 0x241a14, inner: 0xe8c0a0, tip: 0xffffff, antler: 0xf2e4c4 },
+    hp: 520, dmg: 15, walk: 2.6, run: 12, xp: 280, food: 5, level: 5, attacks: ['charge', 'swipe', 'stomp'],
+  },
+  {
+    key: 'toad', title: 'Quaksus', subtitle: 'König des Nebelsumpfes', model: 'frog', size: 2.3,
+    params: { toad: true },
+    c: { main: 0x8a9a4a, belly: 0xe8e0a8, dark: 0x5a6a2a, eye: 0x1a1420, wart: 0x6a7a34 },
+    hp: 760, dmg: 19, walk: 2.0, run: 9, xp: 420, food: 6, level: 7, attacks: ['slam', 'slam', 'swipe'], swim: true,
+  },
+  {
+    key: 'monitor', title: 'Glutschuppe', subtitle: 'Königin der Glutschlucht', model: 'lizard', size: 2.2,
+    params: { monitor: true },
+    c: { main: 0xd2683a, belly: 0xffd890, dark: 0x8a3a1e, spot: 0xffe066, eye: 0x1a1420 },
+    hp: 980, dmg: 23, walk: 2.6, run: 12.5, xp: 600, food: 6, level: 9, attacks: ['charge', 'swipe', 'charge'],
+  },
+  {
+    key: 'polarbear', title: 'Frostpranke', subtitle: 'König der Frostgipfel', model: 'quad', size: 2.1,
+    params: { bodyW: 10, bodyH: 8, bodyL: 13, legH: 4.5, legW: 3.2, headW: 8.5, headH: 7.5, headL: 7.5, snoutL: 3, snoutW: 4.4, snoutH: 3.2, ears: 'round', earH: 2.4, tail: 'short', tailL: 2 },
+    c: { main: 0xf6f8fc, belly: 0xffffff, dark: 0xc8d2e0, nose: 0x1a1a22, inner: 0xd8dfe8, tip: 0xe6ecf4 },
+    hp: 1350, dmg: 28, walk: 2.2, run: 10, xp: 900, food: 8, level: 11, attacks: ['slam', 'charge', 'swipe'],
+  },
+];
+
+// ---------------------------------------------------------------------------
+// Biome (Reihenfolge = Fortschritt)
+// ---------------------------------------------------------------------------
+export const BIOMES = [
+  {
+    id: 'forest', name: 'Flüsterwald', icon: '🌲',
+    ground: [0x5fae4a, 0x58a544, 0x66b650, 0x52a040, 0x6aba54], side: 0x7a5236,
+    fog: 0xbfe3c8, spawns: [['mouse', 5], ['rabbit', 4], ['squirrel', 3], ['badger', 1.4]], pop: 34,
+  },
+  {
+    id: 'meadow', name: 'Sonnenwiese', icon: '🌼',
+    ground: [0x9cd65a, 0xa6dc62, 0x92cf54, 0xaee26c, 0x98d45c], side: 0x8a6238,
+    fog: 0xe8f4c8, spawns: [['rabbit', 3], ['hamster', 4], ['partridge', 3], ['deer', 2], ['goose', 1.3]], pop: 28,
+  },
+  {
+    id: 'swamp', name: 'Nebelsumpf', icon: '🍄',
+    ground: [0x5f8a48, 0x587e42, 0x668e4c, 0x6a7a40, 0x52763e], side: 0x5a4630,
+    fog: 0xb8c8b8, spawns: [['frog', 5], ['duck', 4], ['muskrat', 3], ['turtle', 1.3]], pop: 28,
+  },
+  {
+    id: 'desert', name: 'Glutschlucht', icon: '🌵',
+    ground: [0xf0d08e, 0xeccb86, 0xf4d698, 0xe8c47e, 0xf2d392], side: 0xc98e56,
+    fog: 0xf6e2be, spawns: [['jerboa', 5], ['lizard', 4], ['meerkat', 3], ['coyote', 1.3]], pop: 28,
+  },
+  {
+    id: 'snow', name: 'Frostgipfel', icon: '❄️',
+    ground: [0xf4f8fc, 0xeef3fa, 0xf8fbff, 0xe6eef8, 0xf0f5fb], side: 0x9aa8bc,
+    fog: 0xe0ecf8, spawns: [['snowhare', 5], ['lemming', 4], ['ptarmigan', 3], ['reindeer', 2], ['wolverine', 1.2]], pop: 28,
+  },
+];
+
+// ---------------------------------------------------------------------------
+// Aufgaben
+// type: catch (bestimmte Art), catchAny, den, partner, raise, boss, shroom, berries, pounce, pack, wolfcall
+// ---------------------------------------------------------------------------
+export const QUESTS = [
+  { id: 'mice', title: 'Kleiner Jäger', desc: 'Fange 5 Mäuse im Flüsterwald.', type: 'catch', target: 'mouse', n: 5, xp: 30, reward: 'Fellfarbe: Silberfuchs' },
+  { id: 'den', title: 'Ein Zuhause', desc: 'Finde eine Höhle und beziehe sie (E).', type: 'den', n: 1, xp: 30 },
+  { id: 'berries', title: 'Naschkatze', desc: 'Nasche an 5 Beerensträuchern (E).', type: 'berries', n: 5, xp: 20 },
+  { id: 'rabbits', title: 'Hasenjagd', desc: 'Fange 6 Kaninchen.', type: 'catch', target: 'rabbit', n: 6, xp: 45 },
+  { id: 'partner', title: 'Seelenverwandt', desc: 'Ab Level 2 streift ein einsames Tier durch den Wald. Schenke ihm Futter.', type: 'partner', n: 1, xp: 45 },
+  { id: 'pounce', title: 'Sprungmeister', desc: 'Fange 8 Tiere mit einem Sprungangriff (Leertaste im Lauf).', type: 'pounce', n: 8, xp: 50, reward: 'Fellfarbe: Kreuzfuchs' },
+  { id: 'family', title: 'Familienglück', desc: 'Ziehe ein Junges groß (3x füttern).', type: 'raise', n: 1, xp: 60, reward: 'Fellfarbe: Polarfuchs' },
+  { id: 'boss0', title: 'Herz des Waldes', desc: 'Besiege Borstenbart, den König des Flüsterwaldes.', type: 'boss', target: 0, n: 1, xp: 0, reward: 'Weg zur Sonnenwiese' },
+  { id: 'shrooms', title: 'Glückspilze', desc: 'Sammle 5 leuchtende Glückspilze.', type: 'shroom', n: 5, xp: 70, reward: 'Sternenfell für alle Tiere' },
+  { id: 'boss1', title: 'Wiesenkrone', desc: 'Besiege Kronengeweih auf der Sonnenwiese.', type: 'boss', target: 1, n: 1, xp: 0, reward: 'Neues Tier: Luchs!' },
+  { id: 'nest3', title: 'Volles Nest', desc: 'Ziehe 3 Junge groß.', type: 'raise', n: 3, xp: 120, reward: 'Schneeluchs & Polarwolf' },
+  { id: 'boss2', title: 'Sumpfstille', desc: 'Besiege Quaksus im Nebelsumpf.', type: 'boss', target: 2, n: 1, xp: 0, reward: 'Weg zur Glutschlucht' },
+  { id: 'wolfcall', title: 'Ruf der Wölfe', desc: 'Besiege Quaksus und ziehe 3 Junge groß.', type: 'wolfcall', n: 1, xp: 150, reward: 'Neues Tier: Wolf!' },
+  { id: 'boss3', title: 'Glut und Sand', desc: 'Besiege Glutschuppe in der Glutschlucht.', type: 'boss', target: 3, n: 1, xp: 0, reward: 'Schwarzwolf, Weg zu den Frostgipfeln' },
+  { id: 'fullpack', title: 'Volles Rudel', desc: 'Habe ein Rudel aus 8 Tieren (du, Partner und 6 Junge).', type: 'pack', n: 8, xp: 200, reward: 'Mondfell für alle Tiere' },
+  { id: 'boss4', title: 'Hüter der Lande', desc: 'Besiege Frostpranke auf den Frostgipfeln.', type: 'boss', target: 4, n: 1, xp: 0, reward: 'Goldfell für alle Tiere' },
+];
+
+export const KID_NAMES = ['Flocke', 'Tapsi', 'Krümel', 'Pünktchen', 'Wuschel', 'Funke', 'Moos', 'Beere', 'Nebel', 'Kiesel', 'Sternchen', 'Zimt', 'Hummel', 'Knopf', 'Wolke', 'Eichel', 'Pfötchen', 'Socke'];
+export const PARTNER_NAMES = ['Luna', 'Rubin', 'Ronja', 'Bodo', 'Mira', 'Fenja', 'Silas', 'Nala', 'Jasper', 'Kira', 'Milo', 'Ylvi'];
+
+export function xpForLevel(level) {
+  return Math.round(55 + 32 * Math.pow(level, 1.45));
+}
+export function kidSlotsForLevel(level) {
+  return Math.max(0, Math.min(6, level - 2));
+}
+export const PARTNER_LEVEL = 2;

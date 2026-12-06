@@ -1,0 +1,80 @@
+// Einstiegspunkt: Renderer, Hauptschleife.
+import * as THREE from '../vendor/three.module.js';
+import { Game } from './game.js';
+import { UI } from './ui.js';
+import { Input } from './input.js';
+import { Audio } from './audio.js';
+
+const canvas = document.getElementById('game');
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+} catch (e) {
+  document.getElementById('loading-text').textContent = 'Dein Browser unterstützt leider kein WebGL. 😿';
+  throw e;
+}
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+
+function applyDisplay() {
+  const mode = localStorage.getItem('top_pixel') || 'medium';
+  const target = { strong: 300, medium: 460 }[mode];
+  const ratio = mode === 'off' ? Math.min(window.devicePixelRatio || 1, 2) : Math.min(1, Math.max(0.2, target / window.innerHeight));
+  renderer.setPixelRatio(ratio);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  canvas.style.imageRendering = mode === 'off' ? 'auto' : 'pixelated';
+  const shadows = localStorage.getItem('top_shadows') !== 'off';
+  if (renderer.shadowMap.enabled !== shadows) {
+    renderer.shadowMap.enabled = shadows;
+    if (game) game.scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
+  }
+  if (game) {
+    game.camera.aspect = window.innerWidth / window.innerHeight;
+    game.camera.updateProjectionMatrix();
+  }
+}
+
+let game = null;
+const audio = new Audio();
+const input = new Input(canvas);
+window.addEventListener('pointerdown', () => audio.unlock(), { once: true });
+window.addEventListener('keydown', () => audio.unlock(), { once: true });
+
+function start() {
+  game = new Game(renderer, audio, input);
+  const ui = new UI(game, input, audio, applyDisplay);
+  game.ui = ui;
+  applyDisplay();
+  window.addEventListener('resize', applyDisplay);
+  window.addEventListener('beforeunload', () => game.save());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) game.save(); });
+  window.__game = game;
+
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    requestAnimationFrame(frame);
+    try {
+      ui.handleInput();
+      if (ui.isBlocking()) input.endFrame();
+      else game.update(dt);
+      renderer.render(game.scene, game.camera);
+    } catch (e) {
+      console.error(e);
+      input.endFrame();
+    }
+  }
+  requestAnimationFrame(frame);
+  document.getElementById('loading').classList.add('hidden');
+}
+
+// Kurz warten, damit der Ladebildschirm sichtbar wird
+setTimeout(() => {
+  try {
+    start();
+  } catch (e) {
+    console.error(e);
+    document.getElementById('loading-text').textContent = 'Fehler beim Laden: ' + e.message;
+  }
+}, 30);

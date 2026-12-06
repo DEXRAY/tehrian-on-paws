@@ -1,0 +1,1161 @@
+// Spiellogik: Zustand, Rudel, Höhle, Aufgaben, Level, Tag/Nacht, Speichern.
+import * as THREE from '../vendor/three.module.js';
+import { World, biomeAt, WATER_Y } from './world.js';
+import { Creature, Boss } from './entities.js';
+import { Player } from './player.js';
+import { Particles, Overlay, Telegraphs } from './fx.js';
+import {
+  PLAYABLE, PALETTES, WILD, BOSSES, BIOMES, QUESTS, SPECIES_UNLOCK, KID_NAMES, PARTNER_NAMES,
+  xpForLevel, kidSlotsForLevel, PARTNER_LEVEL,
+} from './data.js';
+import { makeFoodGeometry } from './decor.js';
+import { sharedMaterial, focusUniform } from './models.js';
+import { weightedPick, angleDiff, clamp, smoothstep } from './util.js';
+
+const WORLD_SEED = 4242;
+const SAVE_KEY = 'tehrian_save_v1';
+const META_KEY = 'tehrian_meta_v1';
+const DAY_LEN = 480; // Sekunden pro Tag
+const SLOTS = [[-1.8, -0.4], [1.8, -0.4], [-1.4, -2.3], [1.4, -2.3], [-3.0, -1.3], [3.0, -1.3], [0, -3.4]];
+
+const C = (hex) => new THREE.Color(hex);
+const SKY = { day: C(0x8fd4ff), night: C(0x1c2550), dusk: C(0xffa47a) };
+
+export function loadMeta() {
+  try {
+    const m = JSON.parse(localStorage.getItem(META_KEY) || 'null');
+    if (m && Array.isArray(m.done)) return m;
+  } catch (e) { /* ignorieren */ }
+  return { done: [] };
+}
+
+export function paletteOf(species, id) {
+  const list = PALETTES[species];
+  return (list.find((p) => p.id === id) || list[0]);
+}
+
+export class Game {
+  constructor(renderer, audio, input) {
+    this.renderer = renderer;
+    this.audio = audio;
+    this.input = input;
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 140);
+    this.scene.background = SKY.day.clone();
+    this.scene.fog = new THREE.Fog(0xbfe3c8, 40, 125);
+
+    this.hemi = new THREE.HemisphereLight(0xd8f0ff, 0x6a8050, 1.6);
+    this.scene.add(this.hemi);
+    this.sun = new THREE.DirectionalLight(0xfff2d6, 2.6);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    const sc = this.sun.shadow.camera;
+    sc.left = -34; sc.right = 34; sc.top = 34; sc.bottom = -34; sc.near = 1; sc.far = 180;
+    this.sun.shadow.bias = -0.0006;
+    this.sun.shadow.normalBias = 0.03;
+    this.scene.add(this.sun);
+    this.scene.add(this.sun.target);
+
+    this.world = new World(this.scene, WORLD_SEED);
+    this.fx = new Particles(this.scene);
+    this.overlay = new Overlay(document.getElementById('overlay'), this.camera);
+    this.telegraphs = new Telegraphs(this.scene);
+    this.foodGeo = makeFoodGeometry();
+
+    this.meta = loadMeta();
+    this.mode = 'title';
+    this.time = 0;
+    this.wild = [];
+    this.bosses = [];
+    this.pack = [];
+    this.babies = [];
+    this.foods = [];
+    this.threats = [];
+    this.timers = [];
+    this.player = null;
+    this.stranger = null;
+    this.packTarget = null;
+    this.s = null;
+    this.camYaw = 0.7;
+    this.camPitch = 0.42;
+    this.camDist = 8.5;
+    this.camTarget = new THREE.Vector3(0, 1.5, 0);
+    this.shakeT = 0;
+    this.respawnT = 0;
+    this.saveT = 0;
+    this.hudT = 0;
+    this.titleTime = 0.3;
+    this.currentBiome = -1;
+    this.engagedBoss = null;
+    this.ui = null;
+
+    for (let b = 0; b < BIOMES.length; b++) for (let i = 0; i < BIOMES[b].pop; i++) this.spawnWild(b);
+    this.updateDayNight(0, 0.33);
+  }
+
+  // -------------------------------------------------------------------------
+  // Freischaltungen
+  // -------------------------------------------------------------------------
+  saveMeta() {
+    localStorage.setItem(META_KEY, JSON.stringify(this.meta));
+  }
+  isUnlockedQuest(id) {
+    return !id || this.meta.done.includes(id);
+  }
+  isSpeciesUnlocked(sp) {
+    const u = SPECIES_UNLOCK[sp];
+    return !u || this.meta.done.includes(u.quest);
+  }
+  isPaletteUnlocked(sp, id) {
+    const p = paletteOf(sp, id);
+    return this.isUnlockedQuest(p.unlock);
+  }
+  hasSave() {
+    return !!localStorage.getItem(SAVE_KEY);
+  }
+
+  // -------------------------------------------------------------------------
+  // Spielstart
+  // -------------------------------------------------------------------------
+  newGame(cfg) {
+    this.clearSession();
+    this.s = {
+      v: 1, species: cfg.species, palette: cfg.palette, name: cfg.name || PLAYABLE[cfg.species].name,
+      level: 1, xp: 0, hp: 0, hunger: 100, food: 0,
+      x: 0, z: 3, heading: Math.PI,
+      time: 0.3, day: 1,
+      den: null, partner: null, kids: [],
+      bosses: [false, false, false, false, false],
+      done: [], caves: [], shrooms: [],
+      stats: { caught: {}, berries: 0, pounce: 0, raised: 0 },
+      seenTips: {},
+    };
+    this.startSession();
+    this.s.hp = this.player.maxHp;
+    this.player.hp = this.player.maxHp;
+    this.ui.toast(`Willkommen im Flüsterwald, ${this.s.name}!`, 'big');
+    this.timers.push({ t: 3, fn: () => this.ui.toast('Suche dir eine Höhle als Zuhause. Folge den Pfaden!', 'tip') });
+    this.timers.push({ t: 8, fn: () => this.ui.toast('Schleiche dich an (C) und schnapp zu (F oder Klick)!', 'tip') });
+    this.save();
+  }
+
+  continueGame() {
+    try {
+      const s = JSON.parse(localStorage.getItem(SAVE_KEY));
+      if (!s || s.v !== 1) throw new Error('alt');
+      this.clearSession();
+      this.s = s;
+      this.startSession();
+      this.player.hp = clamp(s.hp, 1, this.player.maxHp);
+      this.ui.toast(`Willkommen zurück, ${s.name}!`, 'big');
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  clearSession() {
+    if (this.player) this.player.remove();
+    for (const m of this.pack) m.remove();
+    for (const b of this.babies) b.remove();
+    for (const b of this.bosses) b.remove();
+    if (this.stranger) this.stranger.remove();
+    for (const f of this.foods) this.scene.remove(f.mesh);
+    if (this.preview) { this.preview.remove(); this.preview = null; }
+    this.pack = []; this.babies = []; this.bosses = []; this.foods = []; this.timers = [];
+    this.stranger = null; this.player = null; this.packTarget = null; this.engagedBoss = null;
+    this.telegraphs.clear();
+    if (this.ui) this.ui.bossBar(null);
+  }
+
+  startSession() {
+    const s = this.s;
+    this.player = new Player(this, { species: s.species, colors: paletteOf(s.species, s.palette).c, x: s.x, z: s.z, heading: s.heading });
+    this.player.applyLevel(s.level);
+    this.camYaw = s.heading + Math.PI;
+    this.camTarget.set(s.x, this.world.heightAt(s.x, s.z) + 1, s.z);
+    // Bosse
+    BOSSES.forEach((def, i) => {
+      if (s.bosses[i]) return;
+      const a = this.world.arenas[i];
+      a.h = this.world.heightAt(a.x, a.z);
+      this.bosses.push(new Boss(this, { index: i, arena: a, key: def.key, def, colors: def.c, x: a.x, z: a.z, hp: def.hp, home: i, dmg: def.dmg, heading: Math.random() * 6 }));
+    });
+    // Höhle und Rudel
+    this.world.showNest(s.den != null ? this.world.caves[s.den] : null);
+    if (s.partner) this.addPartnerCreature();
+    for (const k of s.kids) this.addKidCreature(k);
+    // Glückspilze
+    for (const sh of this.world.shrooms) {
+      sh.taken = s.shrooms.includes(sh.id);
+      sh.mesh.visible = !sh.taken;
+    }
+    // Kein grummeliges Tier direkt am Start
+    for (const c of this.wild) {
+      if (c.def.behavior === 'grumpy' && Math.hypot(c.pos.x - s.x, c.pos.z - s.z) < 22) {
+        const p = this.world.randomPointInBiome(c.home, Math.random, { awayX: s.x, awayZ: s.z, awayR: 30 });
+        if (p) { c.pos.set(p.x, this.world.heightAt(p.x, p.z), p.z); c.homeX = p.x; c.homeZ = p.z; }
+      }
+    }
+    this.currentBiome = -1;
+    this.mode = 'play';
+    this.ui.showHUD(true);
+    this.ui.refreshAll();
+  }
+
+  // -------------------------------------------------------------------------
+  // Vorschau im Charakter-Menü
+  // -------------------------------------------------------------------------
+  setPreview(species, paletteId) {
+    if (this.preview) this.preview.remove();
+    const def = PLAYABLE[species];
+    this.preview = new Creature(this, { kind: 'preview', key: species, def, colors: paletteOf(species, paletteId).c, x: 0, z: 2.5, heading: 0.5 });
+    this.preview.happy = 1.2;
+  }
+
+  // -------------------------------------------------------------------------
+  // Tiere erzeugen
+  // -------------------------------------------------------------------------
+  spawnWild(b) {
+    const bi = BIOMES[b];
+    const key = weightedPick(bi.spawns);
+    const def = WILD[key];
+    const opts = { water: !!def.swim };
+    if (this.player) { opts.awayX = this.player.pos.x; opts.awayZ = this.player.pos.z; opts.awayR = 32; }
+    const p = this.world.randomPointInBiome(b, Math.random, opts);
+    if (!p) return;
+    const c = new Creature(this, { kind: 'wild', key, def, colors: def.c, x: p.x, z: p.z, hp: def.hp, home: b, dmg: def.dmg });
+    this.wild.push(c);
+  }
+
+  packStats(kind) {
+    const p = this.player;
+    const bonus = p.stats.packBonus;
+    if (kind === 'partner') return { hp: Math.round(p.maxHp * 0.8), dmg: Math.round(p.dmg * 0.7 * bonus * 10) / 10 };
+    return { hp: Math.round(p.maxHp * 0.5), dmg: Math.round(p.dmg * 0.42 * bonus * 10) / 10 };
+  }
+
+  addPartnerCreature(at) {
+    const s = this.s;
+    const def = PLAYABLE[s.species];
+    const st = this.packStats('partner');
+    const pos = at || this.behindPlayer(2);
+    const m = new Creature(this, { kind: 'partner', key: s.species, def, colors: paletteOf(s.species, s.partner.palette).c, x: pos.x, z: pos.z, hp: st.hp, dmg: st.dmg, size: def.size * 0.94, name: s.partner.name, chaseSpeed: this.player.runSpeed * 1.05 });
+    m.data = s.partner;
+    m.slot = 0;
+    this.pack.push(m);
+    return m;
+  }
+
+  addKidCreature(k, at) {
+    const s = this.s;
+    const def = PLAYABLE[s.species];
+    if (k.stage === 'baby') {
+      const nest = this.nestPos();
+      if (!nest) return null;
+      const b = new Creature(this, { kind: 'baby', key: s.species, def, colors: paletteOf(s.species, k.palette).c, x: nest.x + (Math.random() - 0.5), z: nest.z + (Math.random() - 0.5), size: def.size * 0.45, name: k.name, home: biomeAt(nest.x, nest.z) });
+      b.data = k;
+      b.marker = this.overlay.marker('🍖', 'hungry');
+      b.marker.target = b;
+      this.babies.push(b);
+      return b;
+    }
+    const st = this.packStats('kid');
+    const pos = at || this.behindPlayer(3);
+    const m = new Creature(this, { kind: 'kid', key: s.species, def, colors: paletteOf(s.species, k.palette).c, x: pos.x, z: pos.z, hp: st.hp, dmg: st.dmg, size: def.size * 0.66, name: k.name, chaseSpeed: this.player.runSpeed * 1.02 });
+    m.data = k;
+    this.pack.push(m);
+    this.reassignSlots();
+    return m;
+  }
+
+  reassignSlots() {
+    let i = 1;
+    for (const m of this.pack) {
+      if (m.kind === 'partner') m.slot = 0;
+      else m.slot = i++;
+    }
+  }
+
+  updatePackStats() {
+    for (const m of this.pack) {
+      const st = this.packStats(m.kind);
+      const frac = m.hp / m.maxHp;
+      m.maxHp = st.hp;
+      m.hp = Math.max(1, Math.round(st.hp * frac));
+      m.dmg = st.dmg;
+      m.chaseSpeed = this.player.runSpeed * 1.04;
+    }
+  }
+
+  behindPlayer(dist) {
+    const p = this.player;
+    for (let i = 0; i < 12; i++) {
+      const a = p.heading + Math.PI + (Math.random() - 0.5) * 2.4;
+      const x = p.pos.x + Math.sin(a) * dist, z = p.pos.z + Math.cos(a) * dist;
+      if (this.isBiomeOpen(biomeAt(x, z)) && this.world.heightAt(x, z) - p.pos.y < 1) return { x, z };
+    }
+    return { x: p.pos.x, z: p.pos.z };
+  }
+
+  teleportNearPlayer(m) {
+    const pos = this.behindPlayer(2.5);
+    m.pos.set(pos.x, this.world.heightAt(pos.x, pos.z), pos.z);
+    m.vel.set(0, 0, 0);
+    this.fx.poof(pos.x, m.pos.y + 0.5, pos.z, 0.6);
+  }
+
+  slotPosition(m) {
+    const p = this.player;
+    const [ox, oz] = SLOTS[Math.min(m.slot || 0, SLOTS.length - 1)];
+    const h = p.heading;
+    const rx = -Math.cos(h), rz = Math.sin(h);
+    const fx = Math.sin(h), fz = Math.cos(h);
+    return { x: p.pos.x + rx * ox + fx * oz, z: p.pos.z + rz * ox + fz * oz };
+  }
+
+  nestPos() {
+    if (!this.s || this.s.den == null) return null;
+    const c = this.world.caves[this.s.den];
+    return { x: c.nestX ?? c.denX, z: c.nestZ ?? c.denZ };
+  }
+
+  packSize() {
+    if (!this.s) return 1;
+    return 1 + (this.s.partner ? 1 : 0) + this.s.kids.length;
+  }
+
+  isBiomeOpen(b) {
+    if (b === 0) return true;
+    return !!(this.s && this.s.bosses[b - 1]);
+  }
+
+  // -------------------------------------------------------------------------
+  // Kampf
+  // -------------------------------------------------------------------------
+  playerBite() {
+    const p = this.player;
+    this.audio.play('bite');
+    let best = null, bd = Infinity;
+    const consider = (c) => {
+      if (!c.alive || c.down || (c.kind === 'boss' && c.state === 'defeated')) return;
+      const d = p.dist(c);
+      const reach = p.radius + c.radius + 0.95;
+      if (d > reach) return;
+      const ang = Math.abs(angleDiff(p.heading, Math.atan2(c.pos.x - p.pos.x, c.pos.z - p.pos.z)));
+      if (ang > 1.15 && d > p.radius + c.radius + 0.2) return;
+      const score = d + ang * 0.8;
+      if (score < bd) { bd = score; best = c; }
+    };
+    for (const c of this.wild) consider(c);
+    for (const c of this.bosses) consider(c);
+    if (best) {
+      const dmg = p.dmg * (0.9 + Math.random() * 0.2) * (p.pouncing ? 1.4 : 1);
+      best.takeHit(Math.max(1, Math.round(dmg)), p);
+    }
+  }
+
+  findPounceTarget(p, range) {
+    let best = null, bd = Infinity;
+    for (const c of [...this.wild, ...this.bosses]) {
+      if (!c.alive || c.down || (c.kind === 'boss' && c.state === 'defeated')) continue;
+      const d = p.dist(c);
+      if (d > range) continue;
+      const ang = Math.abs(angleDiff(p.heading, Math.atan2(c.pos.x - p.pos.x, c.pos.z - p.pos.z)));
+      if (ang > 0.75) continue;
+      const score = d + ang * 4;
+      if (score < bd) { bd = score; best = c; }
+    }
+    return best;
+  }
+
+  playerPounceLand(direct) {
+    const p = this.player;
+    let hit = false;
+    const fx = Math.sin(p.heading), fz = Math.cos(p.heading);
+    const cx = p.pos.x + fx * 0.6, cz = p.pos.z + fz * 0.6;
+    const targets = [...this.wild, ...this.bosses];
+    for (const c of targets) {
+      if (!c.alive || c.down || (c.kind === 'boss' && c.state === 'defeated')) continue;
+      if (c === direct || Math.hypot(c.pos.x - cx, c.pos.z - cz) < c.radius + 1.0) {
+        this.pounceHit = true;
+        c.takeHit(Math.round(p.dmg * p.stats.pounce), p);
+        this.pounceHit = false;
+        hit = true;
+      }
+    }
+    if (hit) {
+      this.fx.burst(cx, p.pos.y + 0.2, cz, 10, { colors: [0xffffff, 0xfff3a0], spread: 4, up: 3, size: 0.16 });
+      this.overlay.float('Sprung!', p.pos.x, p.pos.y + 1.6, p.pos.z, 'combo');
+    }
+  }
+
+  onHit(target, amount, from) {
+    const isFriend = (c) => c && (c.kind === 'player' || c.kind === 'partner' || c.kind === 'kid');
+    const y = target.pos.y + target.rig.height;
+    if (target === this.player) {
+      this.overlay.float('-' + Math.round(amount), target.pos.x, y, target.pos.z, 'hurt');
+      this.audio.play('hurt');
+      this.ui.hurtFlash();
+      this.shake(0.15);
+    } else if (isFriend(target)) {
+      this.overlay.float('-' + Math.round(amount), target.pos.x, y, target.pos.z, 'hurt small');
+    } else {
+      this.overlay.float(String(Math.round(amount)), target.pos.x, y, target.pos.z, from === this.player ? 'dmg' : 'dmg small');
+      this.audio.play('hit');
+    }
+    this.fx.burst(target.pos.x, target.pos.y + target.rig.height * 0.5, target.pos.z, 5, { colors: [0xffffff, 0xfff6c0], spread: 3, up: 2, size: 0.1, life: 0.4 });
+    if ((target.kind === 'wild' || target.kind === 'boss') && isFriend(from)) {
+      target.onHurt(from);
+      if (from === this.player || !this.packTarget) this.packTarget = target;
+    }
+    if (isFriend(target) && from && (from.kind === 'wild' || from.kind === 'boss')) {
+      if (!this.packTarget || !this.packTarget.alive) this.packTarget = from;
+    }
+  }
+
+  onDefeated(c, from) {
+    if (c.kind === 'wild') this.caught(c, from);
+    else if (c.kind === 'boss') this.bossDefeated(c);
+    else if (c.kind === 'player') this.playerFaint();
+    else if (c.kind === 'partner' || c.kind === 'kid') this.packDown(c);
+  }
+
+  caught(c, from) {
+    const s = this.s;
+    const def = c.def;
+    const y = c.pos.y + c.rig.height * 0.5;
+    this.fx.poof(c.pos.x, y, c.pos.z, Math.max(0.7, c.size));
+    this.audio.play('poof');
+    this.overlay.float('Gefangen!', c.pos.x, y + 0.6, c.pos.z, 'caught');
+    for (let i = 0; i < (def.food || 1); i++) this.spawnFood(c.pos.x, c.pos.z);
+    this.addXp(def.xp, c.pos);
+    s.stats.caught[c.key] = (s.stats.caught[c.key] || 0) + 1;
+    if (from === this.player && (this.pounceHit || this.player.pouncing)) s.stats.pounce++;
+    if (this.packTarget === c) this.packTarget = null;
+    c.remove();
+    this.wild.splice(this.wild.indexOf(c), 1);
+    this.checkQuests();
+  }
+
+  bossDefeated(b) {
+    const s = this.s;
+    const def = b.def;
+    b.state = 'defeated';
+    b.hp = 0;
+    b.crouch = true;
+    b.vel.set(0, 0, 0);
+    b.alive = true;
+    s.bosses[b.index] = true;
+    if (this.packTarget === b) this.packTarget = null;
+    this.engagedBoss = null;
+    this.ui.bossBar(null);
+    this.telegraphs.clear();
+    this.audio.play('victory');
+    const mk = this.overlay.marker('💫', 'dizzy');
+    mk.target = b;
+    const next = BIOMES[b.index + 1];
+    const line = next ? `„Du bist wirklich stark! Der Weg zum Gebiet ${next.name} ist jetzt frei.“` : '„Du bist der wahre Hüter der Lande! Alle Tiere verneigen sich vor dir.“';
+    this.ui.dialog(`👑 ${def.title}`, line);
+    for (let i = 0; i < def.food; i++) this.spawnFood(b.pos.x + (Math.random() - 0.5) * 3, b.pos.z + (Math.random() - 0.5) * 3);
+    this.addXp(def.xp, b.pos);
+    this.timers.push({ t: 4, fn: () => {
+      this.fx.poof(b.pos.x, b.pos.y + 1, b.pos.z, 2.5);
+      this.audio.play('poof');
+      this.overlay.removeMarker(mk);
+      b.remove();
+      this.bosses.splice(this.bosses.indexOf(b), 1);
+    } });
+    this.checkQuests();
+    if (b.index === 4) this.timers.push({ t: 5, fn: () => this.ui.victory() });
+    this.save();
+  }
+
+  playerFaint() {
+    const p = this.player;
+    p.down = true;
+    p.vel.set(0, 0, 0);
+    this.packTarget = null;
+    this.ui.toast('Du bist erschöpft …', 'warn');
+    this.ui.fade(true);
+    this.timers.push({ t: 1.8, fn: () => {
+      const s = this.s;
+      let x = 0, z = 3;
+      if (s.den != null) { const c = this.world.caves[s.den]; x = c.denX; z = c.denZ; }
+      p.pos.set(x, this.world.heightAt(x, z), z);
+      p.down = false;
+      p.hp = Math.round(p.maxHp * 0.6);
+      p.invuln = 2;
+      s.food = Math.floor(s.food / 2);
+      s.hunger = Math.max(s.hunger, 40);
+      for (const m of this.pack) if (!m.resting) this.teleportNearPlayer(m);
+      for (const b of this.bosses) { b.engaged = false; b.state = 'idle'; }
+      this.engagedBoss = null;
+      this.ui.bossBar(null);
+      this.camTarget.copy(p.pos);
+      this.ui.fade(false);
+      this.ui.toast(s.den != null ? 'Du bist in deiner Höhle wieder aufgewacht.' : 'Du bist auf der Lichtung wieder aufgewacht.', 'tip');
+    } });
+  }
+
+  packDown(m) {
+    m.down = true;
+    m.vel.set(0, 0, 0);
+    this.ui.toast(`${m.name} ist erschöpft und ruht sich aus.`, 'warn');
+    this.timers.push({ t: 2, fn: () => {
+      this.fx.poof(m.pos.x, m.pos.y + 0.5, m.pos.z, 0.6);
+      m.resting = 35;
+      m.root.visible = false;
+    } });
+  }
+
+  // -------------------------------------------------------------------------
+  // Futter, Beeren, Pilze
+  // -------------------------------------------------------------------------
+  spawnFood(x, z) {
+    const mesh = new THREE.Mesh(this.foodGeo, sharedMaterial);
+    mesh.castShadow = true;
+    const a = Math.random() * Math.PI * 2;
+    const f = { mesh, x, z, vx: Math.cos(a) * 2, vz: Math.sin(a) * 2, y: this.world.heightAt(x, z) + 0.6, vy: 4, t: 0 };
+    mesh.position.set(x, f.y, z);
+    this.scene.add(mesh);
+    this.foods.push(f);
+  }
+
+  foodCap() {
+    return 3 + Math.floor(this.s.level / 2);
+  }
+
+  updateFoods(dt) {
+    const p = this.player;
+    for (let i = this.foods.length - 1; i >= 0; i--) {
+      const f = this.foods[i];
+      f.t += dt;
+      if (f.vy !== 0 || f.y > this.world.heightAt(f.x, f.z) + 0.01) {
+        f.vy -= 18 * dt;
+        f.x += f.vx * dt; f.z += f.vz * dt;
+        f.vx *= 1 - dt * 2; f.vz *= 1 - dt * 2;
+        f.y += f.vy * dt;
+        const g = Math.max(this.world.heightAt(f.x, f.z), WATER_Y - 0.1);
+        if (f.y < g) { f.y = g; f.vy = 0; f.vx = 0; f.vz = 0; }
+      }
+      f.mesh.position.set(f.x, f.y + Math.sin(this.time * 3 + i) * 0.06 + 0.05, f.z);
+      f.mesh.rotation.y += dt * 1.5;
+      const d = Math.hypot(p.pos.x - f.x, p.pos.z - f.z);
+      if (d < 1.3 && f.t > 0.4 && !p.down) {
+        if (this.s.food < this.foodCap()) {
+          this.s.food++;
+          this.audio.play('pickup');
+          this.overlay.float('+1 🍖', f.x, f.y + 0.8, f.z, 'pickup');
+          this.scene.remove(f.mesh);
+          this.foods.splice(i, 1);
+          if (!this.s.seenTips.eat) { this.s.seenTips.eat = 1; this.ui.toast('Futter eingesammelt! R = fressen. Bring Futter auch deinen Jungen in die Höhle.', 'tip'); }
+          continue;
+        } else if (!this.fullWarnT || this.time - this.fullWarnT > 4) {
+          this.fullWarnT = this.time;
+          this.overlay.float('Pfoten voll!', p.pos.x, p.pos.y + 1.8, p.pos.z, 'warn');
+        }
+      }
+      if (f.t > 120) { this.scene.remove(f.mesh); this.foods.splice(i, 1); }
+    }
+  }
+
+  eat() {
+    const s = this.s, p = this.player;
+    if (s.food <= 0) { this.ui.toast('Du hast kein Futter dabei. Geh jagen!', 'warn'); return; }
+    if (s.hunger >= 99 && p.hp >= p.maxHp) { this.overlay.float('Satt!', p.pos.x, p.pos.y + 1.8, p.pos.z, 'pickup'); return; }
+    s.food--;
+    s.hunger = Math.min(100, s.hunger + 38);
+    p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * 0.25));
+    p.happy = 1;
+    this.audio.play('munch');
+    this.fx.burst(p.pos.x, p.pos.y + 1, p.pos.z, 6, { colors: [0xff8fb8, 0xffc0d8], spread: 2, up: 3, size: 0.14 });
+    this.overlay.float('Mampf!', p.pos.x, p.pos.y + 1.6, p.pos.z, 'pickup');
+  }
+
+  // -------------------------------------------------------------------------
+  // Interaktion (E)
+  // -------------------------------------------------------------------------
+  findInteraction() {
+    const p = this.player, s = this.s;
+    if (this.stranger && p.dist(this.stranger) < 2.8) return { type: 'befriend' };
+    for (const c of this.world.caves) {
+      if (!this.isBiomeOpen(c.biome)) continue;
+      const d = Math.hypot(p.pos.x - c.denX, p.pos.z - c.denZ);
+      if (d < 3.4) return { type: s.den === c.id ? 'den' : 'claim', cave: c };
+    }
+    for (const b of this.world.berryBushes) {
+      if (!b.has) continue;
+      if (Math.hypot(p.pos.x - b.x, p.pos.z - b.z) < 1.9) return { type: 'berry', bush: b };
+    }
+    return null;
+  }
+
+  interactionPrompt(it) {
+    const s = this.s;
+    if (!it) {
+      // Dornenhecke voraus?
+      const p = this.player;
+      const ax = p.pos.x + Math.sin(p.heading) * 2.5, az = p.pos.z + Math.cos(p.heading) * 2.5;
+      const b = biomeAt(ax, az);
+      if (!this.isBiomeOpen(b)) {
+        const need = BOSSES[b - 1];
+        return `🌿 Eine Dornenhecke versperrt den Weg ins Gebiet ${BIOMES[b].name}. Besiege zuerst ${need.title} (${BIOMES[b - 1].name}).`;
+      }
+      return null;
+    }
+    switch (it.type) {
+      case 'befriend':
+        if (!this.stranger) return null;
+        return s.food >= 2 ? `<b>E</b> ${this.stranger.name} 2 🍖 schenken und Freundschaft schließen` : `💕 ${this.stranger.name} möchte gern 2 🍖 Futter. Geh jagen und komm zurück!`;
+      case 'claim':
+        return s.den == null ? '<b>E</b> Höhle beziehen (euer Zuhause & Schlafplatz)' : '<b>E</b> In diese Höhle umziehen';
+      case 'den': {
+        const hungry = this.babies.find((b) => b.data.fed < 3);
+        const parts = [];
+        if (hungry) parts.push(s.food > 0 ? `<b>E</b> ${hungry.name} füttern (${hungry.data.fed}/3)` : `${hungry.name} hat Hunger – bring Futter!`);
+        parts.push(`<b>${hungry && s.food > 0 ? 'Z' : 'E'}</b> Schlafen bis zum Morgen`);
+        return '🏠 ' + parts.join(' · ');
+      }
+      case 'berry':
+        return '<b>E</b> Beeren naschen';
+      default: return null;
+    }
+  }
+
+  doInteract(it, sleepKey) {
+    const s = this.s, p = this.player;
+    if (!it) return;
+    switch (it.type) {
+      case 'befriend': {
+        if (s.food < 2) { this.ui.toast(`${this.stranger.name} möchte 2 Futter.`, 'tip'); return; }
+        s.food -= 2;
+        const st = this.stranger;
+        s.partner = { name: st.name, palette: st.paletteId };
+        this.overlay.removeMarker(st.marker);
+        this.fx.burst(st.pos.x, st.pos.y + 1, st.pos.z, 20, { colors: [0xff7eb6, 0xffc0d8, 0xffffff], spread: 4, up: 4, size: 0.18 });
+        this.audio.play('heart');
+        const at = { x: st.pos.x, z: st.pos.z };
+        st.remove();
+        this.stranger = null;
+        this.addPartnerCreature(at);
+        this.ui.toast(`💕 ${s.partner.name} gehört jetzt zu deinem Rudel!`, 'big');
+        if (s.den == null) this.timers.push({ t: 3, fn: () => this.ui.toast('Mit einer Höhle könnt ihr Junge bekommen. Schlaft dort gemeinsam!', 'tip') });
+        else this.timers.push({ t: 3, fn: () => this.ui.toast('Schlaft gemeinsam in eurer Höhle, dann kommt vielleicht ein Junges zur Welt!', 'tip') });
+        this.checkQuests();
+        break;
+      }
+      case 'claim': {
+        s.den = it.cave.id;
+        this.world.showNest(it.cave);
+        for (const b of this.babies) { const n = this.nestPos(); b.pos.set(n.x, this.world.heightAt(n.x, n.z), n.z); b.home = biomeAt(n.x, n.z); }
+        this.audio.play('quest');
+        this.fx.burst(it.cave.denX, this.world.heightAt(it.cave.denX, it.cave.denZ) + 0.5, it.cave.denZ, 16, { colors: [0xffe14a, 0xffffff], spread: 4, up: 4, size: 0.16 });
+        this.ui.toast('🏠 Das ist jetzt euer Zuhause! Hier könnt ihr schlafen.', 'big');
+        this.checkQuests();
+        this.save();
+        break;
+      }
+      case 'den': {
+        const hungry = this.babies.find((b) => b.data.fed < 3);
+        if (!sleepKey && hungry && s.food > 0) this.feedBaby(hungry);
+        else this.sleep();
+        break;
+      }
+      case 'berry': {
+        this.world.setBerries(it.bush, false);
+        it.bush.regrow = 150;
+        s.hunger = Math.min(100, s.hunger + 12);
+        p.hp = Math.min(p.maxHp, p.hp + 4);
+        s.stats.berries++;
+        p.happy = 0.8;
+        this.audio.play('munch');
+        this.overlay.float('Lecker!', p.pos.x, p.pos.y + 1.6, p.pos.z, 'pickup');
+        this.checkQuests();
+        break;
+      }
+      default: break;
+    }
+  }
+
+  feedBaby(b) {
+    const s = this.s;
+    s.food--;
+    b.data.fed++;
+    b.happy = 1.5;
+    this.audio.play('baby');
+    this.fx.burst(b.pos.x, b.pos.y + 0.6, b.pos.z, 10, { colors: [0xff7eb6, 0xffc0d8], spread: 2, up: 3, size: 0.12 });
+    this.overlay.float('❤', b.pos.x, b.pos.y + 0.9, b.pos.z, 'heart');
+    if (b.data.fed >= 3) {
+      b.data.stage = 'young';
+      s.stats.raised++;
+      this.overlay.removeMarker(b.marker);
+      const at = { x: b.pos.x, z: b.pos.z };
+      this.fx.poof(at.x, b.pos.y + 0.5, at.z, 1);
+      b.remove();
+      this.babies.splice(this.babies.indexOf(b), 1);
+      this.addKidCreature(b.data, at);
+      this.ui.toast(`🐾 ${b.data.name} ist groß genug und jagt jetzt mit dem Rudel!`, 'big');
+      this.checkQuests();
+    } else {
+      this.ui.toast(`${b.data.name} ist noch hungrig (${b.data.fed}/3)`, 'tip');
+    }
+  }
+
+  sleep() {
+    const s = this.s, p = this.player;
+    if (this.engagedBoss) { this.ui.toast('Jetzt nicht schlafen – ein König ist in der Nähe!', 'warn'); return; }
+    this.mode = 'sleeping';
+    p.down = true;
+    p.vel.set(0, 0, 0);
+    this.ui.fade(true, '💤 Zzz …');
+    this.timers.push({ t: 1.6, fn: () => {
+      s.time = Math.floor(s.time) + 1 + 0.27;
+      s.day++;
+      p.hp = p.maxHp;
+      s.hunger = Math.max(15, s.hunger - 15);
+      for (const m of this.pack) { m.hp = m.maxHp; if (m.resting) this.recoverMember(m); }
+      let born = null;
+      const slots = kidSlotsForLevel(s.level);
+      if (s.partner && s.kids.length < slots) {
+        const used = new Set([...s.kids.map((k) => k.name), s.name, s.partner.name]);
+        const free = KID_NAMES.filter((n) => !used.has(n));
+        const name = free[Math.floor(Math.random() * free.length)] || 'Tapsi';
+        const palette = Math.random() < 0.5 ? s.palette : s.partner.palette;
+        born = { name, palette, stage: 'baby', fed: 0 };
+        s.kids.push(born);
+        this.addKidCreature(born);
+      }
+      this.updateDayNight(0, s.time);
+      this.save();
+      this.timers.push({ t: 0.8, fn: () => {
+        p.down = false;
+        this.mode = 'play';
+        this.ui.fade(false);
+        this.ui.toast(`☀️ Tag ${s.day} – ihr seid ausgeschlafen!`, 'big');
+        if (born) {
+          this.audio.play('baby');
+          this.timers.push({ t: 1.5, fn: () => this.ui.toast(`🍼 Ein Junges ist geboren: ${born.name}! Füttere es 3x mit Futter (E in der Höhle).`, 'big') });
+        } else if (s.partner && s.kids.length >= slots && s.kids.length < 6) {
+          this.timers.push({ t: 1.5, fn: () => this.ui.toast(`Für mehr Junge braucht ihr Level ${s.level + 1}.`, 'tip') });
+        }
+        this.checkQuests();
+      } });
+    } });
+  }
+
+  recoverMember(m) {
+    m.resting = 0;
+    m.down = false;
+    m.hp = m.maxHp;
+    m.root.visible = true;
+    this.teleportNearPlayer(m);
+  }
+
+  // -------------------------------------------------------------------------
+  // Erfahrung & Aufgaben
+  // -------------------------------------------------------------------------
+  addXp(n, pos) {
+    const s = this.s;
+    if (!n) return;
+    s.xp += n;
+    if (pos) this.overlay.float(`+${n} EP`, pos.x, pos.y + 1.2, pos.z, 'xp');
+    let leveled = false;
+    while (s.xp >= xpForLevel(s.level)) {
+      s.xp -= xpForLevel(s.level);
+      s.level++;
+      leveled = true;
+    }
+    if (leveled) this.onLevelUp();
+  }
+
+  onLevelUp() {
+    const s = this.s, p = this.player;
+    p.applyLevel(s.level);
+    p.hp = p.maxHp;
+    this.updatePackStats();
+    this.audio.play('level');
+    this.fx.burst(p.pos.x, p.pos.y + 1, p.pos.z, 30, { colors: [0xffe14a, 0xffffff, 0x8affc8], spread: 5, up: 6, size: 0.18 });
+    this.ui.levelUp(s.level);
+    const msgs = [];
+    if (s.level === PARTNER_LEVEL) msgs.push(`💕 Ein einsamer ${PLAYABLE[s.species].name} streift durch den Flüsterwald!`);
+    const slots = kidSlotsForLevel(s.level), prev = kidSlotsForLevel(s.level - 1);
+    if (slots > prev) msgs.push(`🐾 Rudel erweitert: Platz für ${slots} Junge${s.partner ? '' : ' (du brauchst zuerst einen Partner)'}.`);
+    msgs.forEach((m, i) => this.timers.push({ t: 1.5 + i * 2.5, fn: () => this.ui.toast(m, 'big') }));
+    this.checkQuests();
+  }
+
+  questProgress(q) {
+    const s = this.s, st = s.stats;
+    switch (q.type) {
+      case 'catch': return st.caught[q.target] || 0;
+      case 'den': return s.den != null ? 1 : 0;
+      case 'berries': return st.berries;
+      case 'partner': return s.partner ? 1 : 0;
+      case 'pounce': return st.pounce;
+      case 'raise': return st.raised;
+      case 'boss': return s.bosses[q.target] ? 1 : 0;
+      case 'shroom': return s.shrooms.length;
+      case 'pack': return this.packSize();
+      case 'wolfcall': return s.bosses[2] && st.raised >= 3 ? 1 : 0;
+      default: return 0;
+    }
+  }
+
+  checkQuests() {
+    const s = this.s;
+    if (!s) return;
+    for (const q of QUESTS) {
+      if (s.done.includes(q.id)) continue;
+      if (this.questProgress(q) >= q.n) {
+        s.done.push(q.id);
+        const newUnlock = !this.meta.done.includes(q.id);
+        if (newUnlock) { this.meta.done.push(q.id); this.saveMeta(); }
+        this.audio.play('quest');
+        this.ui.questDone(q, newUnlock);
+        if (q.xp) this.timers.push({ t: 0.6, fn: () => this.addXp(q.xp, this.player.pos) });
+      }
+    }
+    this.ui.refreshQuests();
+  }
+
+  // -------------------------------------------------------------------------
+  // Bosse
+  // -------------------------------------------------------------------------
+  onBossEngage(b) {
+    this.engagedBoss = b;
+    this.ui.bossBar(b);
+    this.audio.play('boss');
+    this.ui.banner(`👑 ${b.def.title}`, b.def.subtitle + (this.s.level < b.def.level ? ` · Empfohlen: Level ${b.def.level}` : ''));
+  }
+  onBossDisengage(b) {
+    if (this.engagedBoss === b) {
+      this.engagedBoss = null;
+      this.ui.bossBar(null);
+      this.telegraphs.clear();
+    }
+  }
+
+  shake(a) {
+    this.shakeT = Math.max(this.shakeT, a);
+  }
+
+  // -------------------------------------------------------------------------
+  // Hauptschleife
+  // -------------------------------------------------------------------------
+  update(dt) {
+    this.time += dt;
+    const input = this.input;
+    for (let i = this.timers.length - 1; i >= 0; i--) {
+      const t = this.timers[i];
+      t.t -= dt;
+      if (t.t <= 0) { this.timers.splice(i, 1); t.fn(); }
+    }
+    if (this.mode === 'play' || this.mode === 'sleeping') this.updatePlay(dt);
+    else this.updateMenuScene(dt);
+    this.fx.update(dt);
+    this.overlay.update(dt);
+    this.telegraphs.update(dt, this.time);
+    this.world.update(dt, this.time);
+    this.updateCamera(dt);
+    input.endFrame();
+  }
+
+  updateMenuScene(dt) {
+    this.threats = [];
+    this.titleTime += dt / DAY_LEN * 0.3;
+    this.updateDayNight(dt, 0.33);
+    const cx = this.camTarget.x, cz = this.camTarget.z;
+    for (const c of this.wild) {
+      const d = Math.hypot(c.pos.x - cx, c.pos.z - cz);
+      c.root.visible = d < 70;
+      if (d < 70) { c.think(dt, this.time); c.physics(dt); c.updateVisual(dt, this.time); }
+    }
+    if (this.preview) {
+      this.preview.steer(0, 0, 0, dt);
+      this.preview.happy = 1;
+      this.preview.updateVisual(dt, this.time);
+    }
+  }
+
+  updatePlay(dt) {
+    const s = this.s, p = this.player, input = this.input;
+    if (this.mode === 'play') {
+      p.control(dt, input, this.camYaw);
+      if (input.take('eat')) {
+        const it = this.findInteraction();
+        if (it && it.type === 'den' && this.babies.some((b) => b.data.fed < 3) && s.food > 0) this.doInteract(it);
+        else this.eat();
+      }
+      const it = this.findInteraction();
+      if (input.take('interact')) this.doInteract(it, false);
+      if (input.take('sleep') && it && it.type === 'den') this.doInteract(it, true);
+      this.ui.prompt(this.mode === 'play' ? this.interactionPrompt(this.findInteraction()) : null);
+    } else {
+      this.ui.prompt(null);
+    }
+    p.physics(dt);
+    p.updateVisual(dt, this.time);
+
+    // Bedrohungen = Spieler + Rudel
+    this.threats = [p];
+    for (const m of this.pack) if (!m.resting && !m.down) this.threats.push(m);
+
+    // Rudel
+    for (const m of this.pack) {
+      if (m.resting) {
+        m.resting -= dt;
+        if (m.resting <= 0) { this.recoverMember(m); this.ui.toast(`${m.name} ist wieder fit!`, 'tip'); }
+        continue;
+      }
+      if (!m.down) m.think(dt, this.time);
+      else m.steer(0, 0, 0, dt);
+      m.physics(dt);
+      m.updateVisual(dt, this.time);
+    }
+    for (const b of this.babies) {
+      b.think(dt, this.time);
+      b.physics(dt);
+      b.updateVisual(dt, this.time);
+      b.marker.visible = b.data.fed < 3 && b.dist(p) < 30;
+    }
+    if (this.packTarget && (!this.packTarget.alive || this.packTarget.dist(p) > 30 || (this.packTarget.kind === 'boss' && this.packTarget.state === 'defeated'))) this.packTarget = null;
+
+    // Wilde Tiere
+    for (const c of this.wild) {
+      const d = Math.hypot(c.pos.x - p.pos.x, c.pos.z - p.pos.z);
+      if (d < 85) {
+        c.think(dt, this.time);
+        c.physics(dt);
+        c.root.visible = d < 78;
+        if (c.root.visible) c.updateVisual(dt, this.time);
+      } else c.root.visible = false;
+    }
+    for (const b of this.bosses) {
+      const d = Math.hypot(b.pos.x - p.pos.x, b.pos.z - p.pos.z);
+      b.root.visible = d < 90;
+      if (d < 100) {
+        b.think(dt, this.time);
+        b.physics(dt);
+        b.updateVisual(dt, this.time);
+      }
+    }
+    if (this.engagedBoss) this.ui.bossBar(this.engagedBoss);
+
+    // Fremdes Tier (möglicher Partner)
+    if (!s.partner && s.level >= PARTNER_LEVEL && !this.stranger) this.spawnStranger();
+    if (this.stranger) {
+      this.stranger.think(dt, this.time);
+      this.stranger.physics(dt);
+      this.stranger.updateVisual(dt, this.time);
+    }
+
+    // Nachwachsen, Respawn
+    this.respawnT -= dt;
+    if (this.respawnT <= 0) {
+      this.respawnT = 2.5;
+      for (let b = 0; b < BIOMES.length; b++) {
+        const n = this.wild.reduce((a, c) => a + (c.home === b ? 1 : 0), 0);
+        if (n < BIOMES[b].pop) this.spawnWild(b);
+      }
+    }
+    for (const bb of this.world.berryBushes) {
+      if (!bb.has) { bb.regrow -= dt; if (bb.regrow <= 0) this.world.setBerries(bb, true); }
+    }
+    this.updateFoods(dt);
+
+    // Glückspilze
+    for (const sh of this.world.shrooms) {
+      if (sh.taken) continue;
+      if (Math.hypot(p.pos.x - sh.x, p.pos.z - sh.z) < 1.4) {
+        sh.taken = true;
+        sh.mesh.visible = false;
+        s.shrooms.push(sh.id);
+        this.fx.burst(sh.x, sh.mesh.position.y + 0.6, sh.z, 24, { colors: [0xffe14a, 0xffffff, 0xfff3a0], spread: 4, up: 5, size: 0.16 });
+        this.audio.play('shroom');
+        this.ui.toast(`✨ Glückspilz gefunden! (${s.shrooms.length}/15)`, 'big');
+        this.addXp(20, p.pos);
+        this.checkQuests();
+      } else if (Math.random() < dt * 3 && Math.hypot(p.pos.x - sh.x, p.pos.z - sh.z) < 40) {
+        this.fx.spawn(sh.x + (Math.random() - 0.5), sh.mesh.position.y + 0.8, sh.z + (Math.random() - 0.5), { color: 0xfff3a0, spread: 0.5, up: 1, gravity: -0.5, size: 0.1, life: 1.2 });
+      }
+    }
+
+    // Höhlen entdecken
+    for (const c of this.world.caves) {
+      if (!s.caves.includes(c.id) && Math.hypot(p.pos.x - c.x, p.pos.z - c.z) < 22) {
+        s.caves.push(c.id);
+        if (s.den == null) this.ui.toast('🕳️ Eine Höhle! Geh zum Eingang und drücke E.', 'tip');
+      }
+    }
+
+    // Hunger
+    if (this.mode === 'play' && !p.down) {
+      s.hunger = Math.max(0, s.hunger - dt * 0.3);
+      if (s.hunger <= 0) {
+        p.hp -= dt * 1.2;
+        if (p.hp <= 0) { p.hp = 0; this.playerFaint(); }
+      } else if (s.hunger > 50 && p.hp < p.maxHp) {
+        p.hp = Math.min(p.maxHp, p.hp + dt * p.maxHp * 0.006);
+      }
+      if (s.hunger < 25 && !this.hungerWarned) { this.hungerWarned = true; this.ui.toast('Dein Magen knurrt! Drücke R, um Futter zu fressen.', 'warn'); }
+      if (s.hunger > 40) this.hungerWarned = false;
+    }
+
+    // Biomwechsel
+    const b = biomeAt(p.pos.x, p.pos.z);
+    if (b !== this.currentBiome) {
+      this.ui.banner(`${BIOMES[b].icon} ${BIOMES[b].name}`, b === 0 ? 'Hier beginnt dein Abenteuer' : `König: ${BOSSES[b].title}`);
+      this.currentBiome = b;
+    }
+
+    // Dornenhecken
+    this.world.updateGates((bi) => this.isBiomeOpen(bi), dt, (g) => {
+      this.audio.play('poof');
+      for (let i = 0; i < g.pts.length; i += 3) {
+        const [x, z] = g.pts[i];
+        if (Math.hypot(x - p.pos.x, z - p.pos.z) < 60) this.fx.burst(x, this.world.heightAt(x, z) + 1, z, 3, { colors: [0xc06aff, 0xffffff, 0x8affc8], spread: 3, up: 4, size: 0.2, life: 1.2 });
+      }
+    });
+
+    this.updateDayNight(dt);
+    this.saveT += dt;
+    if (this.saveT > 45) { this.saveT = 0; this.save(); }
+    s.x = p.pos.x; s.z = p.pos.z; s.heading = p.heading; s.hp = p.hp;
+    this.hudT -= dt;
+    if (this.hudT <= 0) { this.hudT = 0.1; this.ui.updateHUD(); }
+  }
+
+  spawnStranger() {
+    const s = this.s, p = this.player;
+    let pos = null;
+    for (let i = 0; i < 40 && !pos; i++) {
+      const a = Math.random() * Math.PI * 2, r = 14 + Math.random() * 16;
+      const x = p.pos.x + Math.cos(a) * r, z = p.pos.z + Math.sin(a) * r;
+      if (biomeAt(x, z) === 0 && this.world.heightAt(x, z) > WATER_Y) pos = { x, z };
+    }
+    if (!pos) pos = this.world.randomPointInBiome(0, Math.random) || { x: 10, z: 10 };
+    const options = PALETTES[s.species].filter((pl) => this.isPaletteUnlocked(s.species, pl.id));
+    const pal = options[Math.floor(Math.random() * options.length)];
+    const def = PLAYABLE[s.species];
+    const used = [s.name];
+    const names = PARTNER_NAMES.filter((n) => !used.includes(n));
+    const st = new Creature(this, { kind: 'stranger', key: s.species, def, colors: pal.c, x: pos.x, z: pos.z, size: def.size * 0.94, name: names[Math.floor(Math.random() * names.length)], home: 0 });
+    st.paletteId = pal.id;
+    st.marker = this.overlay.marker('💕', 'love');
+    st.marker.target = st;
+    this.stranger = st;
+  }
+
+  // -------------------------------------------------------------------------
+  // Tag & Nacht
+  // -------------------------------------------------------------------------
+  updateDayNight(dt, fixed) {
+    let t;
+    if (fixed !== undefined) t = fixed;
+    else {
+      this.s.time += dt / DAY_LEN;
+      if (Math.floor(this.s.time) + 1 > this.s.day) this.s.day = Math.floor(this.s.time) + 1;
+      t = this.s.time % 1;
+    }
+    this.dayT = t;
+    const ang = (t - 0.25) * Math.PI * 2;
+    const elev = Math.sin(ang);
+    const dayF = smoothstep(-0.18, 0.22, elev);
+    const dusk = Math.max(0, 1 - Math.abs(elev - 0.05) / 0.3);
+    this.dayF = dayF;
+    const sky = SKY.night.clone().lerp(SKY.day, dayF).lerp(SKY.dusk, dusk * 0.45);
+    this.scene.background.copy(sky);
+    const b = this.player ? biomeAt(this.player.pos.x, this.player.pos.z) : 0;
+    const fogTarget = new THREE.Color(BIOMES[b].fog).lerp(SKY.night, 1 - dayF).lerp(SKY.dusk, dusk * 0.3);
+    const fogCol = sky.clone().lerp(fogTarget, 0.55);
+    this.scene.fog.color.lerp(fogCol, fixed !== undefined ? 1 : Math.min(1, dt * 2));
+    this.scene.background.lerp(this.scene.fog.color, 0.25);
+    this.sun.intensity = 0.55 + 2.2 * dayF;
+    this.sun.color.setHex(0x9ab0ff).lerp(C(0xfff0d0), dayF).lerp(C(0xffb070), dusk * 0.5);
+    this.hemi.intensity = 0.75 + 0.95 * dayF;
+    this.hemi.color.setHex(0x7a8ad8).lerp(C(0xd8f0ff), dayF);
+    this.hemi.groundColor.setHex(0x2a3040).lerp(C(0x6a8050), dayF);
+    // Licht kommt tagsüber von der Sonne, nachts vom Mond
+    const sx = Math.cos(ang), sy = elev;
+    const dir = dayF > 0.5 ? new THREE.Vector3(sx, Math.max(0.35, sy), 0.45) : new THREE.Vector3(-sx * 0.6, Math.max(0.45, -sy), -0.4);
+    dir.normalize();
+    const tgt = this.player ? this.player.pos : this.camTarget;
+    this.sun.target.position.set(Math.round(tgt.x), 0, Math.round(tgt.z));
+    this.sun.position.copy(this.sun.target.position).addScaledVector(dir, 90);
+    this.world.cloudMaterial.emissiveIntensity = 0.1 + 0.3 * dayF;
+    this.world.shroomMaterial.emissiveIntensity = 0.5 + (1 - dayF) * 1.2;
+    // Glühwürmchen in der Nacht
+    if (this.player && dayF < 0.4 && Math.random() < dt * 8 && (b === 0 || b === 2 || b === 1)) {
+      const p = this.player.pos;
+      this.fx.spawn(p.x + (Math.random() - 0.5) * 24, p.y + 0.5 + Math.random() * 2, p.z + (Math.random() - 0.5) * 24, { color: 0xeaff7a, spread: 0.6, up: 0.4, gravity: -0.05, size: 0.09, life: 3 });
+    }
+  }
+
+  clockText() {
+    const t = (this.dayT ?? 0.3) * 24;
+    const h = Math.floor(t), m = Math.floor((t - h) * 60 / 15) * 15;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  }
+
+  // -------------------------------------------------------------------------
+  // Kamera
+  // -------------------------------------------------------------------------
+  updateCamera(dt) {
+    const input = this.input, cam = this.camera;
+    let target, yaw, pitch, dist;
+    if (this.mode === 'title') {
+      this.camYaw += dt * 0.05;
+      target = new THREE.Vector3(0, 2.5, 0);
+      yaw = this.camYaw; pitch = 0.62; dist = 30;
+    } else if (this.mode === 'create') {
+      target = new THREE.Vector3(0, this.world.heightAt(0, 2.5) + 0.75, 2.5);
+      this.camYaw += input.dragX * -0.008;
+      yaw = this.camYaw; pitch = 0.18; dist = 4.2;
+    } else {
+      this.camYaw -= input.dragX * 0.006;
+      this.camPitch = clamp(this.camPitch + input.dragY * 0.004, 0.1, 1.25);
+      this.camDist = clamp(this.camDist + input.wheel * 0.9, 3.5, 18);
+      const p = this.player;
+      // sanft hinter das Tier drehen, wenn es geradeaus läuft
+      const ax = input.axes();
+      if (performance.now() - input.lastDrag > 1500 && ax.y > 0.5 && Math.abs(ax.x) < 0.3 && p.speedNow > 1) {
+        this.camYaw += angleDiff(this.camYaw, p.heading + Math.PI) * Math.min(1, dt * 0.9);
+      }
+      target = new THREE.Vector3(p.pos.x, p.pos.y + 1.0, p.pos.z);
+      yaw = this.camYaw; pitch = this.camPitch; dist = this.camDist;
+    }
+    const k = this.mode === 'play' || this.mode === 'sleeping' ? 1 - Math.exp(-dt * 10) : 1 - Math.exp(-dt * 3);
+    this.camTarget.lerp(target, k);
+    const off = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist);
+    cam.position.copy(this.camTarget).add(off);
+    const gh = this.world.heightAt(cam.position.x, cam.position.z) + 0.7;
+    if (cam.position.y < gh) cam.position.y = gh;
+    if (this.shakeT > 0) {
+      this.shakeT -= dt;
+      const a = this.shakeT * 0.6;
+      cam.position.x += (Math.random() - 0.5) * a;
+      cam.position.y += (Math.random() - 0.5) * a;
+    }
+    cam.lookAt(this.camTarget);
+    cam.updateMatrixWorld();
+    const f = focusUniform.value;
+    if (this.mode === 'title') f.set(0, 0, 1);
+    else if (this.mode === 'create' && this.preview) f.copy(this.preview.pos).setY(this.preview.pos.y + 0.6).applyMatrix4(cam.matrixWorldInverse);
+    else if (this.player) f.copy(this.player.pos).setY(this.player.pos.y + 0.7).applyMatrix4(cam.matrixWorldInverse);
+  }
+
+  // -------------------------------------------------------------------------
+  // Speichern
+  // -------------------------------------------------------------------------
+  save() {
+    if (!this.s || !this.player) return;
+    const s = this.s;
+    s.x = this.player.pos.x; s.z = this.player.pos.z; s.heading = this.player.heading; s.hp = this.player.hp;
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch (e) { /* voll */ }
+  }
+
+  deleteSave() {
+    localStorage.removeItem(SAVE_KEY);
+  }
+}

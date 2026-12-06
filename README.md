@@ -1,0 +1,78 @@
+# 🐾 Tehrian on Paws
+
+Ein kuscheliges Rudel-Abenteuer im Browser, in niedlicher Pixel-Voxel-3D-Grafik.
+Du startest als kleiner Fuchs im **Flüsterwald**, jagst, findest eine Höhle, gründest eine Familie
+und besiegst die Könige der fünf Gebiete.
+
+Geeignet für Kinder ab etwa 10 Jahren. Es gibt kein Blut. Gefangene Tiere verschwinden in einer
+Sternchenwolke und lassen ein Futterbündel zurück. Besiegte Könige geben einfach auf, und wer
+erschöpft ist, wacht in der Höhle wieder auf.
+
+## Spielen
+
+Das Spiel ist eine reine statische Webseite ohne Build-Schritt. Wegen der JavaScript-Module muss es
+über einen kleinen Webserver geöffnet werden, ein Doppelklick auf `index.html` reicht nicht:
+
+```bash
+python3 -m http.server 8000
+```
+
+Danach im Browser `http://localhost:8000` öffnen.
+
+Alternativ kann das Repository direkt über **GitHub Pages** veröffentlicht werden
+(Settings → Pages → Branch `main`, Ordner `/`).
+
+## Was es gibt
+
+- **3 spielbare Tiere**: Fuchs (zu Beginn), Luchs und Wolf (werden durch Aufgaben freigeschaltet),
+  jeweils mit eigenen Stärken.
+- **21 Fellfarben**: Pro Tier gibt es zwei Startfarben, die übrigen werden durch Aufgaben freigeschaltet
+  (z. B. Silberfuchs, Polarfuchs, Sternenfell, Mondfell, Goldfell).
+- **5 Gebiete**: Flüsterwald in der Mitte, umgeben von Sonnenwiese, Nebelsumpf, Glutschlucht und
+  Frostgipfeln. Überall gibt es Pflanzen, Pilze, Blumen und eigene Tiere.
+- **Könige (Bosse)**: Jedes Gebiet hat einen König mit Krone. Wird er besiegt, verschwindet die
+  Dornenhecke zum nächsten Gebiet.
+- **Levelsystem mit Erfahrungspunkten**: Jedes Level macht dich stärker und erweitert das Rudel.
+- **Rudel aus bis zu 8 Tieren**: du, 1 Partner und 6 Junge. Ab Level 2 triffst du einen Partner,
+  ab Level 3 bis 8 kommt jeweils ein Platz für ein Junges dazu.
+- **Höhle als Zuhause**: Hier schlaft ihr bis zum Morgen, und hier liegt das Nest. Junge werden beim
+  Schlafen geboren und müssen 3x gefüttert werden, dann jagen sie mit.
+- **Aufgaben**, Glückspilze zum Sammeln, Beerensträucher, ein Tag-Nacht-Wechsel mit Glühwürmchen
+  und ein Mäusesprung (Sprungangriff).
+- Der Spielstand wird automatisch im Browser gespeichert. Freigeschaltete Tiere und Farben bleiben
+  auch bei einem neuen Abenteuer erhalten.
+
+## Steuerung
+
+| Taste | Aktion |
+| --- | --- |
+| W A S D / Pfeiltasten | Laufen |
+| Shift | Rennen |
+| C | Schleichen |
+| Leertaste | Springen, im Lauf: Sprungangriff |
+| F / Mausklick | Zuschnappen |
+| E | Höhle beziehen, Junge füttern, Beeren naschen, Freunde finden |
+| Z | In der eigenen Höhle schlafen |
+| R | Futter fressen |
+| Q / M | Aufgaben / Karte |
+| Maus ziehen, Mausrad | Kamera drehen, zoomen |
+| Esc | Pause und Einstellungen (Pixel-Look, Schatten, Ton) |
+
+Auf Tablets und Handys erscheinen automatisch ein Joystick und Touch-Knöpfe.
+
+## Technik
+
+- [three.js](https://threejs.org) r187, liegt in `vendor/` (MIT-Lizenz, siehe `vendor/three-LICENSE.txt`)
+- Alle Modelle (Tiere, Bäume, Pilze …) werden im Code aus Voxeln erzeugt, es gibt keine Bilddateien.
+- Soundeffekte werden mit der Web Audio API synthetisiert.
+
+| Datei | Inhalt |
+| --- | --- |
+| `src/data.js` | Tierarten, Fellfarben, Biome, Bosse, Aufgaben |
+| `src/models.js` | Voxel-Tiermodelle und Animation |
+| `src/decor.js` | Bäume, Pflanzen, Pilze, Höhlen |
+| `src/world.js` | Gelände, Biome, Dornenhecken, Minikarte |
+| `src/entities.js` | Tier-KI (Flucht, Angriff, Rudel, Bosse) |
+| `src/player.js` | Spielfigur |
+| `src/game.js` | Spiellogik, Rudel, Höhle, Level, Aufgaben, Tag/Nacht, Speichern |
+| `src/ui.js` | Menüs, HUD, Karte |

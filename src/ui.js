@@ -1,0 +1,534 @@
+// Menüs, HUD, Minikarte, Aufgabenbuch.
+import { PLAYABLE, PALETTES, QUESTS, BIOMES, BOSSES, SPECIES_UNLOCK, xpForLevel, kidSlotsForLevel, PARTNER_LEVEL } from './data.js';
+import { paletteOf } from './game.js';
+import { WORLD_R, forestRadius } from './world.js';
+
+const $ = (id) => document.getElementById(id);
+const ICON = { fox: '🦊', lynx: '🐱', wolf: '🐺' };
+const hex = (n) => '#' + n.toString(16).padStart(6, '0');
+
+export class UI {
+  constructor(game, input, audio, onPixelChange) {
+    this.game = game;
+    this.input = input;
+    this.audio = audio;
+    this.onPixelChange = onPixelChange;
+    this.open = null; // aktuell geöffnetes Overlay-Fenster
+    this.sel = { species: 'fox', palette: 'red', name: '' };
+    this.mapT = 0;
+    this.bindButtons();
+    this.setupTouch();
+    this.showScreen('title');
+  }
+
+  // -------------------------------------------------------------------------
+  // Bildschirme
+  // -------------------------------------------------------------------------
+  showScreen(name) {
+    for (const el of document.querySelectorAll('.screen')) el.classList.add('hidden');
+    if (name) $('screen-' + name).classList.remove('hidden');
+    this.open = name;
+    if (name === 'title') {
+      this.game.mode = 'title';
+      $('btn-continue').classList.toggle('hidden', !this.game.hasSave());
+      this.showHUD(false);
+    }
+  }
+
+  isBlocking() {
+    return ['pause', 'quests', 'map', 'help', 'victory'].includes(this.open) && this.game.mode !== 'title' && this.game.mode !== 'create';
+  }
+
+  click() {
+    this.audio.unlock();
+    this.audio.play('click');
+  }
+
+  bindButtons() {
+    const g = this.game;
+    $('btn-continue').onclick = () => {
+      this.click();
+      this.showScreen(null);
+      if (!g.continueGame()) { this.toast('Spielstand konnte nicht geladen werden.', 'warn'); this.showScreen('title'); }
+    };
+    $('btn-new').onclick = () => {
+      this.click();
+      this.openCreate();
+    };
+    $('btn-help-title').onclick = () => { this.click(); this.helpReturn = 'title'; this.showScreen('help'); };
+    $('btn-help-close').onclick = () => { this.click(); this.showScreen(this.helpReturn || 'pause'); };
+    $('btn-create-back').onclick = () => {
+      this.click();
+      if (g.preview) { g.preview.remove(); g.preview = null; }
+      this.showScreen('title');
+    };
+    $('btn-start').onclick = () => {
+      this.click();
+      if (g.hasSave() && !confirm('Ein neues Abenteuer überschreibt deinen alten Spielstand. Freigeschaltete Tiere und Farben bleiben erhalten. Fortfahren?')) return;
+      const name = $('inp-name').value.trim() || PLAYABLE[this.sel.species].name;
+      this.showScreen(null);
+      g.newGame({ species: this.sel.species, palette: this.sel.palette, name });
+    };
+    $('btn-resume').onclick = () => { this.click(); this.showScreen(null); };
+    $('btn-quests').onclick = () => { this.click(); this.openQuests(); };
+    $('btn-map').onclick = () => { this.click(); this.openMap(); };
+    $('btn-help').onclick = () => { this.click(); this.helpReturn = 'pause'; this.showScreen('help'); };
+    $('btn-quit').onclick = () => {
+      this.click();
+      g.save();
+      g.clearSession();
+      this.showScreen('title');
+    };
+    $('btn-sound').onclick = () => { this.audio.setMuted(!this.audio.muted); this.click(); this.refreshSettings(); };
+    $('btn-sound-title').onclick = () => { this.audio.setMuted(!this.audio.muted); this.click(); this.refreshSettings(); };
+    $('btn-pixel').onclick = () => {
+      const order = ['strong', 'medium', 'off'];
+      const cur = localStorage.getItem('top_pixel') || 'medium';
+      const next = order[(order.indexOf(cur) + 1) % order.length];
+      localStorage.setItem('top_pixel', next);
+      this.onPixelChange();
+      this.click();
+      this.refreshSettings();
+    };
+    $('btn-shadows').onclick = () => {
+      const on = localStorage.getItem('top_shadows') !== 'off';
+      localStorage.setItem('top_shadows', on ? 'off' : 'on');
+      this.onPixelChange();
+      this.click();
+      this.refreshSettings();
+    };
+    $('btn-quests-close').onclick = () => { this.click(); this.showScreen(null); };
+    $('btn-map-close').onclick = () => { this.click(); this.showScreen(null); };
+    $('btn-menu').onclick = () => { this.click(); this.togglePause(); };
+    $('btn-victory').onclick = () => { this.click(); this.showScreen(null); };
+    $('dialog').onclick = () => $('dialog').classList.add('hidden');
+    this.refreshSettings();
+  }
+
+  refreshSettings() {
+    const px = localStorage.getItem('top_pixel') || 'medium';
+    $('btn-pixel').textContent = 'Pixel-Look: ' + { strong: 'Stark', medium: 'Mittel', off: 'Aus' }[px];
+    $('btn-shadows').textContent = 'Schatten: ' + (localStorage.getItem('top_shadows') === 'off' ? 'Aus' : 'An');
+    const snd = 'Ton: ' + (this.audio.muted ? 'Aus' : 'An');
+    $('btn-sound').textContent = snd;
+    $('btn-sound-title').textContent = '🔊 ' + snd;
+  }
+
+  handleInput() {
+    const inp = this.input, g = this.game;
+    if (g.mode !== 'play' && g.mode !== 'sleeping') return;
+    if (inp.take('pause')) {
+      if (this.open) this.showScreen(null);
+      else this.togglePause();
+    }
+    if (inp.take('quests')) {
+      if (this.open === 'quests') this.showScreen(null);
+      else if (!this.open) this.openQuests();
+    }
+    if (inp.take('map')) {
+      if (this.open === 'map') this.showScreen(null);
+      else if (!this.open) this.openMap();
+    }
+  }
+
+  togglePause() {
+    if (this.open === 'pause') this.showScreen(null);
+    else { this.game.save(); this.showScreen('pause'); }
+  }
+
+  // -------------------------------------------------------------------------
+  // Charakter erstellen
+  // -------------------------------------------------------------------------
+  openCreate() {
+    const g = this.game;
+    this.showScreen('create');
+    g.mode = 'create';
+    g.camYaw = 0.5;
+    if (!g.isSpeciesUnlocked(this.sel.species)) this.sel.species = 'fox';
+    this.renderCreate();
+  }
+
+  renderCreate() {
+    const g = this.game;
+    const sp = this.sel.species;
+    const box = $('species-list');
+    box.innerHTML = '';
+    for (const key of Object.keys(PLAYABLE)) {
+      const def = PLAYABLE[key];
+      const unlocked = g.isSpeciesUnlocked(key);
+      const el = document.createElement('button');
+      el.className = 'species-card' + (key === sp ? ' selected' : '') + (unlocked ? '' : ' locked');
+      el.innerHTML = `<div class="sc-icon">${unlocked ? ICON[key] : '🔒'}</div><div class="sc-name">${def.name}</div>` +
+        (unlocked ? `<div class="sc-perk">${def.perk}</div>` : `<div class="sc-perk">${SPECIES_UNLOCK[key].text}</div>`);
+      el.onclick = () => {
+        if (!unlocked) { this.audio.unlock(); this.audio.play('hurt'); return; }
+        this.click();
+        this.sel.species = key;
+        const firstPal = PALETTES[key][0].id;
+        this.sel.palette = firstPal;
+        $('inp-name').value = '';
+        $('inp-name').placeholder = def.name;
+        this.renderCreate();
+      };
+      box.appendChild(el);
+    }
+    const pbox = $('palette-list');
+    pbox.innerHTML = '';
+    let selPal = paletteOf(sp, this.sel.palette);
+    if (!g.isPaletteUnlocked(sp, selPal.id)) { this.sel.palette = PALETTES[sp][0].id; selPal = PALETTES[sp][0]; }
+    for (const p of PALETTES[sp]) {
+      const unlocked = g.isPaletteUnlocked(sp, p.id);
+      const el = document.createElement('button');
+      el.className = 'swatch' + (p.id === this.sel.palette ? ' selected' : '') + (unlocked ? '' : ' locked');
+      el.style.background = `linear-gradient(135deg, ${hex(p.c.main)} 0 55%, ${hex(p.c.belly)} 55% 75%, ${hex(p.c.dark)} 75%)`;
+      const q = QUESTS.find((qq) => qq.id === p.unlock);
+      el.title = unlocked ? p.name : `${p.name} – freischalten durch Aufgabe „${q ? q.title : p.unlock}“`;
+      if (!unlocked) el.innerHTML = '<span>🔒</span>';
+      el.onclick = () => {
+        if (!unlocked) {
+          this.audio.unlock();
+          this.audio.play('hurt');
+          $('palette-name').textContent = `🔒 ${p.name}: Aufgabe „${q ? q.title : '?'}“ erfüllen`;
+          return;
+        }
+        this.click();
+        this.sel.palette = p.id;
+        this.renderCreate();
+      };
+      pbox.appendChild(el);
+    }
+    $('palette-name').textContent = selPal.name;
+    const def = PLAYABLE[sp];
+    $('species-desc').textContent = def.desc;
+    $('species-stats').innerHTML = `❤️ ${def.stats.hp} &nbsp; 🦷 ${def.stats.dmg} &nbsp; 🏃 ${def.stats.run}`;
+    $('inp-name').placeholder = def.name;
+    g.setPreview(sp, this.sel.palette);
+  }
+
+  // -------------------------------------------------------------------------
+  // HUD
+  // -------------------------------------------------------------------------
+  showHUD(on) {
+    $('hud').classList.toggle('hidden', !on);
+    if (!on) { this.prompt(null); $('toasts').innerHTML = ''; }
+  }
+
+  refreshAll() {
+    const s = this.game.s;
+    $('hud-portrait').textContent = ICON[s.species];
+    $('hud-portrait').style.background = hex(paletteOf(s.species, s.palette).c.main);
+    $('hud-name').textContent = s.name;
+    this.refreshQuests();
+    this.updateHUD();
+  }
+
+  updateHUD() {
+    const g = this.game, s = g.s, p = g.player;
+    if (!s || !p) return;
+    $('hud-level').textContent = s.level;
+    $('bar-hp').style.width = (100 * p.hp / p.maxHp) + '%';
+    $('txt-hp').textContent = `${Math.ceil(p.hp)}/${p.maxHp}`;
+    $('bar-hunger').style.width = s.hunger + '%';
+    $('bar-hunger').parentElement.classList.toggle('low', s.hunger < 25);
+    $('bar-energy').style.width = p.energy + '%';
+    const need = xpForLevel(s.level);
+    $('bar-xp').style.width = (100 * s.xp / need) + '%';
+    $('txt-xp').textContent = `${s.xp}/${need} EP`;
+    $('food-count').textContent = s.food;
+    $('food-cap').textContent = g.foodCap();
+    $('clock').textContent = (g.dayF > 0.5 ? '☀️ ' : '🌙 ') + g.clockText() + ' · Tag ' + s.day;
+    this.renderPack();
+    this.mapT -= 0.1;
+    if (this.mapT <= 0) {
+      this.mapT = 0.2;
+      const cv = $('minimap');
+      this.drawMap(cv.getContext('2d'), cv.width, p.pos.x, p.pos.z, 55, false);
+    }
+  }
+
+  renderPack() {
+    const g = this.game, s = g.s;
+    const slots = kidSlotsForLevel(s.level);
+    const html = [];
+    const dot = (pal, cls, inner, label, sub) => `<div class="pk ${cls}"><div class="pk-dot" style="background:${hex(paletteOf(s.species, pal).c.main)}">${inner}</div><div class="pk-name">${label}</div>${sub ? `<div class="pk-sub">${sub}</div>` : ''}</div>`;
+    html.push(dot(s.palette, 'me', ICON[s.species], 'Du', ''));
+    if (s.partner) {
+      const m = g.pack.find((x) => x.kind === 'partner');
+      const st = m && m.resting ? '💤' : m ? hpBar(m) : '';
+      html.push(dot(s.partner.palette, '', '💕', s.partner.name, st));
+    } else {
+      html.push(`<div class="pk empty"><div class="pk-dot">${s.level >= PARTNER_LEVEL ? '💕' : '🔒'}</div><div class="pk-name">${s.level >= PARTNER_LEVEL ? 'Partner' : 'Lv ' + PARTNER_LEVEL}</div></div>`);
+    }
+    for (let i = 0; i < 6; i++) {
+      const k = s.kids[i];
+      if (k) {
+        if (k.stage === 'baby') html.push(dot(k.palette, 'baby', '🍼', k.name, `🍖 ${k.fed}/3`));
+        else {
+          const m = g.pack.find((x) => x.data === k);
+          html.push(dot(k.palette, '', '🐾', k.name, m && m.resting ? '💤' : m ? hpBar(m) : ''));
+        }
+      } else if (i < slots) {
+        html.push(`<div class="pk empty"><div class="pk-dot">＋</div><div class="pk-name">frei</div></div>`);
+      } else {
+        html.push(`<div class="pk empty"><div class="pk-dot">🔒</div><div class="pk-name">Lv ${i + 3}</div></div>`);
+      }
+    }
+    const out = html.join('');
+    if (out !== this.lastPackHTML) {
+      $('pack-panel').innerHTML = `<div class="pk-title">Rudel ${g.packSize()}/8</div><div class="pk-row">${out}</div>`;
+      this.lastPackHTML = out;
+    }
+    function hpBar(m) {
+      return `<div class="mini-hp"><div style="width:${Math.round(100 * m.hp / m.maxHp)}%"></div></div>`;
+    }
+  }
+
+  refreshQuests() {
+    const g = this.game, s = g.s;
+    if (!s) return;
+    const open = QUESTS.filter((q) => !s.done.includes(q.id)).slice(0, 3);
+    $('quest-tracker').innerHTML = '<div class="qt-title">📜 Aufgaben <span>(Q)</span></div>' + open.map((q) => {
+      const p = Math.min(q.n, g.questProgress(q));
+      return `<div class="qt"><div class="qt-name">${q.title}</div><div class="qt-desc">${q.desc}</div>${q.n > 1 ? `<div class="qt-prog"><div style="width:${100 * p / q.n}%"></div><span>${p}/${q.n}</span></div>` : ''}</div>`;
+    }).join('');
+  }
+
+  openQuests() {
+    const g = this.game, s = g.s;
+    this.showScreen('quests');
+    const list = $('quest-list');
+    list.innerHTML = QUESTS.map((q) => {
+      const done = s.done.includes(q.id);
+      const p = Math.min(q.n, g.questProgress(q));
+      return `<div class="ql ${done ? 'done' : ''}"><div class="ql-check">${done ? '✅' : '⬜'}</div><div class="ql-body"><div class="ql-title">${q.title}</div><div class="ql-desc">${q.desc}</div>` +
+        `${!done && q.n > 1 ? `<div class="qt-prog"><div style="width:${100 * p / q.n}%"></div><span>${p}/${q.n}</span></div>` : ''}` +
+        `<div class="ql-reward">${q.xp ? `+${q.xp} EP` : ''}${q.reward ? ` · 🎁 ${q.reward}` : ''}</div></div></div>`;
+    }).join('');
+    // Freischaltungen
+    const sp = Object.keys(PLAYABLE).map((k) => `<span class="unl ${g.isSpeciesUnlocked(k) ? '' : 'no'}">${g.isSpeciesUnlocked(k) ? ICON[k] : '🔒'} ${PLAYABLE[k].name}</span>`).join('');
+    const total = Object.values(PALETTES).reduce((a, l) => a + l.length, 0);
+    const have = Object.entries(PALETTES).reduce((a, [k, l]) => a + l.filter((p) => g.isPaletteUnlocked(k, p.id)).length, 0);
+    $('unlock-summary').innerHTML = `<b>Freigeschaltet:</b> ${sp} <span class="unl">🎨 ${have}/${total} Fellfarben</span> <span class="unl">✨ ${s.shrooms.length}/15 Glückspilze</span>`;
+  }
+
+  openMap() {
+    this.showScreen('map');
+    const cv = $('bigmap');
+    const size = Math.min(window.innerWidth * 0.8, window.innerHeight * 0.72, 640);
+    cv.width = Math.round(size);
+    cv.height = Math.round(size);
+    this.drawMap(cv.getContext('2d'), cv.width, 0, 0, WORLD_R + 4, true);
+  }
+
+  drawMap(ctx, size, cx, cz, R, full) {
+    const g = this.game, w = g.world, s = g.s;
+    const EXT = w.mapExtent;
+    const img = w.minimap;
+    const ppu = img.width / (2 * EXT);
+    const scale = size / (2 * R);
+    const toC = (x, z) => [(x - cx) * scale + size / 2, (z - cz) * scale + size / 2];
+    ctx.clearRect(0, 0, size, size);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(size / 2, size / 2, size / 2 - 1, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = '#2a3a4a';
+    ctx.fillRect(0, 0, size, size);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, (cx - R + EXT) * ppu, (cz - R + EXT) * ppu, 2 * R * ppu, 2 * R * ppu, 0, 0, size, size);
+    // Gesperrte Gebiete abdunkeln
+    const centers = { 1: 0, 4: Math.PI / 2, 3: Math.PI, 2: -Math.PI / 2 };
+    for (let b = 1; b <= 4; b++) {
+      if (g.isBiomeOpen(b)) continue;
+      ctx.beginPath();
+      const c = centers[b];
+      for (let i = 0; i <= 24; i++) {
+        const th = c - Math.PI / 4 + (i / 24) * Math.PI / 2;
+        const [x, y] = toC(Math.cos(th) * (WORLD_R + 5), -Math.sin(th) * (WORLD_R + 5));
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      }
+      for (let i = 24; i >= 0; i--) {
+        const th = c - Math.PI / 4 + (i / 24) * Math.PI / 2;
+        const r = forestRadius(th);
+        const [x, y] = toC(Math.cos(th) * r, -Math.sin(th) * r);
+        ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(40,24,60,0.5)';
+      ctx.fill();
+      if (full) {
+        const [lx, ly] = toC(Math.cos(c) * 100, -Math.sin(c) * 100);
+        this.mapIcon(ctx, '🔒', lx, ly, 22);
+      }
+    }
+    if (full) {
+      BIOMES.forEach((bi, i) => {
+        const c = i === 0 ? null : centers[i];
+        const [lx, ly] = c === null ? toC(0, -22) : toC(Math.cos(c) * 80, -Math.sin(c) * 80);
+        ctx.font = 'bold 14px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+        ctx.strokeText(bi.name, lx, ly);
+        ctx.fillStyle = '#fff';
+        ctx.fillText(bi.name, lx, ly);
+      });
+    }
+    const ic = full ? 18 : 13;
+    for (const c of w.caves) {
+      if (!s.caves.includes(c.id)) continue;
+      const [x, y] = toC(c.x, c.z);
+      this.mapIcon(ctx, s.den === c.id ? '🏠' : '🕳️', x, y, s.den === c.id ? ic + 4 : ic - 2);
+    }
+    for (const b of g.bosses) {
+      if (!g.isBiomeOpen(b.index)) continue;
+      const [x, y] = toC(b.arena.x, b.arena.z);
+      this.mapIcon(ctx, '👑', x, y, ic + 2);
+    }
+    if (g.stranger) {
+      const [x, y] = toC(g.stranger.pos.x, g.stranger.pos.z);
+      this.mapIcon(ctx, '💕', x, y, ic);
+    }
+    for (const m of g.pack) {
+      if (m.resting) continue;
+      const [x, y] = toC(m.pos.x, m.pos.z);
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(x, y, full ? 3 : 2.5, 0, Math.PI * 2); ctx.fill();
+    }
+    // Spieler-Pfeil
+    const p = g.player;
+    const [px, py] = toC(p.pos.x, p.pos.z);
+    const h = p.heading;
+    const fx = Math.sin(h), fy = Math.cos(h);
+    const L = full ? 11 : 8;
+    ctx.beginPath();
+    ctx.moveTo(px + fx * L, py + fy * L);
+    ctx.lineTo(px - fx * L * 0.6 + fy * L * 0.6, py - fy * L * 0.6 - fx * L * 0.6);
+    ctx.lineTo(px - fx * L * 0.3, py - fy * L * 0.3);
+    ctx.lineTo(px - fx * L * 0.6 - fy * L * 0.6, py - fy * L * 0.6 + fx * L * 0.6);
+    ctx.closePath();
+    ctx.fillStyle = '#ff6a3a';
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2;
+    ctx.fill();
+    ctx.stroke();
+    if (!full) {
+      // Kamera-Blickrichtung
+      const yaw = g.camYaw;
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(px - Math.sin(yaw) * 24, py - Math.cos(yaw) * 24);
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(size / 2, size / 2, size / 2 - 1.5, 0, Math.PI * 2);
+    ctx.stroke();
+    if (!full) {
+      ctx.font = 'bold 12px system-ui, sans-serif';
+      ctx.fillStyle = '#fff';
+      ctx.textAlign = 'center';
+      ctx.fillText('N', size / 2, 13);
+    }
+  }
+
+  mapIcon(ctx, ch, x, y, s) {
+    ctx.font = `${s}px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(ch, x, y);
+    ctx.textBaseline = 'alphabetic';
+  }
+
+  // -------------------------------------------------------------------------
+  // Meldungen
+  // -------------------------------------------------------------------------
+  prompt(html) {
+    const el = $('prompt');
+    if (html === this.lastPrompt) return;
+    this.lastPrompt = html;
+    if (!html) { el.classList.add('hidden'); return; }
+    el.innerHTML = html;
+    el.classList.remove('hidden');
+  }
+
+  toast(text, type = '') {
+    const box = $('toasts');
+    const el = document.createElement('div');
+    el.className = 'toast ' + type;
+    el.textContent = text;
+    box.appendChild(el);
+    while (box.children.length > 4) box.firstChild.remove();
+    setTimeout(() => el.classList.add('out'), type === 'big' ? 4800 : 4000);
+    setTimeout(() => el.remove(), type === 'big' ? 5400 : 4600);
+  }
+
+  banner(title, sub) {
+    const el = $('banner');
+    el.innerHTML = `<div class="b-title">${title}</div><div class="b-sub">${sub || ''}</div>`;
+    el.classList.remove('show');
+    void el.offsetWidth;
+    el.classList.add('show');
+  }
+
+  levelUp(level) {
+    this.banner(`⭐ Level ${level}! ⭐`, 'Du bist stärker geworden');
+  }
+
+  questDone(q, newUnlock) {
+    this.toast(`✅ Aufgabe erfüllt: ${q.title}`, 'big');
+    if (q.reward) setTimeout(() => this.toast(`🎁 ${newUnlock ? 'Freigeschaltet' : 'Belohnung'}: ${q.reward}`, 'big'), 900);
+  }
+
+  bossBar(b) {
+    const el = $('bossbar');
+    if (!b) { el.classList.add('hidden'); return; }
+    el.classList.remove('hidden');
+    el.querySelector('.title').textContent = `👑 ${b.def.title}`;
+    el.querySelector('.fill').style.width = (100 * Math.max(0, b.hp) / b.maxHp) + '%';
+  }
+
+  dialog(title, text) {
+    const el = $('dialog');
+    el.innerHTML = `<div class="d-title">${title}</div><div class="d-text">${text}</div><div class="d-hint">(Klicken zum Schließen)</div>`;
+    el.classList.remove('hidden');
+    clearTimeout(this.dialogT);
+    this.dialogT = setTimeout(() => el.classList.add('hidden'), 7000);
+  }
+
+  victory() {
+    this.showScreen('victory');
+  }
+
+  fade(on, text = '') {
+    $('fade').classList.toggle('on', on);
+    $('fade-text').textContent = text;
+  }
+
+  hurtFlash() {
+    const el = $('hurt');
+    el.classList.remove('on');
+    void el.offsetWidth;
+    el.classList.add('on');
+  }
+
+  // -------------------------------------------------------------------------
+  // Touch
+  // -------------------------------------------------------------------------
+  setupTouch() {
+    const isTouch = 'ontouchstart' in window || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    if (!isTouch) return;
+    document.body.classList.add('touch');
+    this.input.bindTouchControls($('t-stick'), $('t-knob'), [
+      [$('t-bite'), 'bite', false],
+      [$('t-jump'), 'jump', false],
+      [$('t-use'), 'interact', false],
+      [$('t-eat'), 'eat', false],
+      [$('t-sneak'), 'sneak', true],
+      [$('t-sleep'), 'sleep', false],
+    ]);
+  }
+}

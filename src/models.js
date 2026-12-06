@@ -1,0 +1,619 @@
+// Niedliche Voxel-Tiere: Baupläne, Rig (bewegliche Teile) und Animation.
+import * as THREE from '../vendor/three.module.js';
+import { VoxBuilder, darken } from './voxel.js';
+
+const EYE = 0x1a1420, WHITE = 0xffffff, BLUSH = 0xff9eb5, GOLD = 0xffcf3a, GEM = 0xe8405a;
+export const VOX = 0.1;
+
+export const sharedMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
+
+// Durchsicht: Was zwischen Kamera und Spieler steht, wird im Pixelraster ausgeblendet.
+export const focusUniform = { value: new THREE.Vector3(0, 0, 1) };
+function seeThroughHook(shader) {
+  shader.uniforms.uFocus = focusUniform;
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vViewP;')
+    .replace('#include <project_vertex>', '#include <project_vertex>\nvViewP = mvPosition.xyz;');
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vViewP;\nuniform vec3 uFocus;')
+    .replace('void main() {', `void main() {
+  float vd = -vViewP.z;
+  float fd = -uFocus.z;
+  if (vd < 1.0) discard;
+  if (fd > 0.0 && vd < fd - 0.7) {
+    vec2 onRay = uFocus.xy * (vd / fd);
+    float rr = length(vViewP.xy - onRay);
+    if (rr < 1.0) discard;
+    if (rr < 1.9 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 1.0) discard;
+  }`);
+}
+export function addSeeThrough(mat) {
+  mat.onBeforeCompile = seeThroughHook;
+  mat.customProgramCacheKey = () => 'seethrough';
+  return mat;
+}
+export const decorMaterial = addSeeThrough(new THREE.MeshLambertMaterial({ vertexColors: true }));
+
+// Hilfsfunktion: Quader aus zwei beliebigen Ecken
+function bm(b, xa, ya, za, xb, yb, zb, col) {
+  b.boxMin(Math.min(xa, xb), Math.min(ya, yb), Math.min(za, zb), Math.max(xa, xb), Math.max(ya, yb), Math.max(za, zb), col);
+}
+
+function addEyes(b, ex, ey, ez, es, opts = {}) {
+  for (const s of [-1, 1]) {
+    const cx = s * ex;
+    if (opts.patch) bm(b, cx - es / 2 - 0.45, ey - 0.45, ez - 0.15, cx + es / 2 + 0.45, ey + es + 0.35, ez + 0.12, opts.patch);
+    bm(b, cx - es / 2, ey, ez - 0.2, cx + es / 2, ey + es, ez + 0.25, opts.closed ? darken(opts.closed, 0.8) : EYE);
+    if (!opts.closed) {
+      const hx = cx + s * (es / 2 - 0.55);
+      bm(b, hx - 0.42, ey + es - 0.95, ez + 0.2, hx + 0.42, ey + es - 0.15, ez + 0.36, WHITE);
+      bm(b, cx - s * (es / 2 - 0.4) - 0.2, ey + 0.3, ez + 0.2, cx - s * (es / 2 - 0.4) + 0.2, ey + 0.7, ez + 0.32, WHITE);
+    }
+    if (!opts.noBlush) {
+      const bx = s * (ex + 0.4);
+      bm(b, bx - 0.85, ey - 1.05, ez - 0.2, bx + 0.85, ey - 0.4, ez + 0.18, BLUSH);
+    }
+  }
+}
+
+function addCrown(b, cx, y, cz, half) {
+  bm(b, cx - half, y - 0.1, cz - half, cx + half, y + 1.1, cz + half, GOLD);
+  const pts = [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 1], [0, -1]];
+  for (const [px, pz] of pts) {
+    const x = cx + px * (half - 0.45), z = cz + pz * (half - 0.45);
+    bm(b, x - 0.45, y + 1.1, z - 0.45, x + 0.45, y + 2.2, z + 0.45, GOLD);
+  }
+  bm(b, cx - 0.5, y + 0.2, cz + half, cx + 0.5, y + 0.9, cz + half + 0.2, GEM);
+  bm(b, cx - half - 0.15, y + 0.3, cz - 0.4, cx - half, y + 0.8, cz + 0.4, 0x4aa8ff);
+  bm(b, cx + half, y + 0.3, cz - 0.4, cx + half + 0.15, y + 0.8, cz + 0.4, 0x4aa8ff);
+}
+
+// ---------------------------------------------------------------------------
+// Vierbeiner (Fuchs, Luchs, Wolf, Maus, Hase, Reh, Bär ...)
+// ---------------------------------------------------------------------------
+function buildQuad(p, c, opt) {
+  const W = p.bodyW, H = p.bodyH, L = p.bodyL, lh = p.legH, lw = p.legW;
+  const hw = p.headW, hh = p.headH, hl = p.headL;
+  const sl = p.snoutL, sw = p.snoutW, sh = p.snoutH;
+  const main = c.main, belly = c.belly, dark = c.dark;
+
+  // Beine (Drehpunkt oben)
+  const lb = new VoxBuilder();
+  if (p.pattern === 'socks' || p.pattern === 'band') {
+    bm(lb, -lw / 2, -lh, -lw / 2, lw / 2, -lh * 0.45, lw / 2, dark);
+    bm(lb, -lw / 2, -lh * 0.45, -lw / 2, lw / 2, 0.8, lw / 2, main);
+  } else {
+    bm(lb, -lw / 2, -lh, -lw / 2, lw / 2, 0.8, lw / 2, main);
+  }
+  bm(lb, -lw / 2 + 0.1, -lh, lw / 2 - 0.1, lw / 2 - 0.1, -lh + Math.min(0.8, lh * 0.3), lw / 2 + 0.4, p.pattern === 'socks' ? dark : darken(main, 0.88));
+  const legGeo = lb.geometry();
+
+  // Körper (Drehpunkt auf Hüfthöhe)
+  const bb = new VoxBuilder();
+  bm(bb, -W / 2, -0.6, -L / 2, W / 2, H - 0.9, L / 2, main);
+  bm(bb, -W / 2 + 0.6, H - 0.9, -L / 2 + 0.6, W / 2 - 0.6, H - 0.4, L / 2 - 0.6, main);
+  bm(bb, -W / 2 + 1, -0.85, -L / 2 + 1.4, W / 2 - 1, 0.6, L / 2 - 1.2, belly);
+  bm(bb, -W / 2 + 1.1, 0.2, L / 2 - 0.3, W / 2 - 1.1, H - 2.2, L / 2 + 0.25, belly);
+  if (p.pattern === 'spots' || p.pattern === 'fawn') {
+    const spot = c.spot || dark;
+    const sp = [[1.0, -2.6], [2.4, 0.2], [0.9, 2.4], [2.9, -1.4], [1.6, -0.8], [3.0, 2.0]];
+    for (const s of [-1, 1]) {
+      for (const [yy, zz] of sp) {
+        if (zz > L / 2 - 1 || zz < -L / 2 + 1) continue;
+        bm(bb, s * (W / 2 - 0.05), yy, zz - 0.55, s * (W / 2 + 0.15), yy + 0.9, zz + 0.55, spot);
+      }
+    }
+    for (const [xx, zz] of [[-1.2, -2], [1.1, 0.6], [-0.4, 2.6], [1.4, -3]]) {
+      bm(bb, xx - 0.5, H - 0.42, zz - 0.5, xx + 0.5, H - 0.3, zz + 0.5, spot);
+    }
+  }
+  if (p.pattern === 'mane') {
+    bm(bb, -1.2, H - 1, -L / 2 + 1, 1.2, H + 0.6, L / 2 - 0.5, dark);
+    for (let z = -L / 2 + 2; z < L / 2 - 1; z += 2.2) bm(bb, -0.6, H + 0.6, z - 0.5, 0.6, H + 1.4, z + 0.5, dark);
+  }
+  if (p.pattern === 'band') {
+    for (const s of [-1, 1]) bm(bb, s * (W / 2 - 0.05), H * 0.35, -L / 2 + 1.5, s * (W / 2 + 0.15), H * 0.35 + 1.2, L / 2 - 1.8, c.spot || belly);
+  }
+  if (p.pattern === 'cross' || c.spot && p.pattern === 'socks') {
+    bm(bb, -0.8, H - 0.42, -L / 2 + 0.8, 0.8, H - 0.3, L / 2 - 0.8, c.spot || dark);
+  }
+
+  // Kopf (Drehpunkt am Hals)
+  const hb = new VoxBuilder();
+  const hy0 = -hh * 0.32, hy1 = hy0 + hh, hz0 = -hl * 0.3, hz1 = hz0 + hl;
+  let headMain = main;
+  if (p.headPattern === 'badger') headMain = c.inner;
+  bm(hb, -hw / 2, hy0, hz0, hw / 2, hy1 - 0.8, hz1, headMain);
+  bm(hb, -hw / 2 + 0.7, hy1 - 0.8, hz0 + 0.5, hw / 2 - 0.7, hy1, hz1 - 0.5, headMain);
+  if (p.headPattern === 'badger') {
+    for (const s of [-1, 1]) bm(hb, s * 1.0, hy0 + 1.2, hz0 - 0.05, s * (hw / 2 + 0.06), hy1 + 0.06, hz1 + 0.06, dark);
+  }
+  if (p.headPattern === 'cap') bm(hb, -hw / 2 - 0.06, hy1 - 2.2, hz0 - 0.06, hw / 2 + 0.06, hy1 + 0.06, hz1 - 1.8, dark);
+
+  // Schnauze
+  const snoutCol = p.snout === 'pig' ? main : (p.headPattern === 'badger' ? c.inner : belly);
+  const sy0 = hy0 + 0.1;
+  bm(hb, -sw / 2, sy0, hz1 - 0.4, sw / 2, sy0 + sh, hz1 + sl, snoutCol);
+  if (p.snout === 'pig') {
+    bm(hb, -sw / 2 + 0.3, sy0 + 0.3, hz1 + sl - 0.1, sw / 2 - 0.3, sy0 + sh - 0.3, hz1 + sl + 0.6, c.nose);
+    for (const s of [-1, 1]) bm(hb, s * 0.5, sy0 + 0.9, hz1 + sl + 0.55, s * 1.2, sy0 + 1.8, hz1 + sl + 0.7, darken(c.nose, 0.5));
+  } else {
+    bm(hb, -0.95, sy0 + sh - 1.1, hz1 + sl - 0.2, 0.95, sy0 + sh + 0.15, hz1 + sl + 0.45, c.nose);
+  }
+  if (p.tusks) {
+    for (const s of [-1, 1]) bm(hb, s * (sw / 2 - 0.2), sy0 + 0.6, hz1 + sl - 1.4, s * (sw / 2 + 0.6), sy0 + sh + 1.0, hz1 + sl - 0.6, WHITE);
+  }
+
+  // Augen
+  const es = p.eyeSize || 2.3;
+  let ey = sy0 + sh + 0.35;
+  if (ey + es > hy1 - 0.6) ey = hy1 - 0.6 - es;
+  const ex = Math.max(es / 2 + 0.6, hw * 0.27 + 0.2);
+  addEyes(hb, ex, ey, hz1, es, { patch: p.headPattern === 'eyepatch' ? dark : null });
+
+  // Wangen
+  if (p.cheeks) {
+    for (const s of [-1, 1]) bm(hb, s * (hw / 2 + 0.25), hy0 - 0.1, hz1 - 3.2, s * (hw / 2 - 1.4), hy0 + 2.3, hz1 + 0.05, belly);
+  }
+  if (p.ruff) {
+    for (const s of [-1, 1]) {
+      bm(hb, s * (hw / 2 - 0.4), hy0 - 0.8, hz0 + 0.4, s * (hw / 2 + 0.9), hy0 + 2.6, hz1 - 1.8, belly);
+      bm(hb, s * (hw / 2 + 0.3), hy0 - 1.7, hz0 + 1.0, s * (hw / 2 + 1.3), hy0 - 0.4, hz0 + 2.6, belly);
+    }
+  }
+
+  // Ohren
+  const eh = p.earH || 0;
+  const exr = hw / 2 - 1.7;
+  const ez = hz0 + hl * 0.38;
+  for (const s of [-1, 1]) {
+    const x = s * exr;
+    switch (p.ears) {
+      case 'pointy':
+      case 'tuft': {
+        bm(hb, x - 1.5, hy1 - 0.6, ez - 0.55, x + 1.5, hy1 + eh * 0.42, ez + 0.55, main);
+        bm(hb, x - 1.0, hy1 + eh * 0.42, ez - 0.55, x + 1.0, hy1 + eh * 0.76, ez + 0.55, main);
+        bm(hb, x - 0.5, hy1 + eh * 0.76, ez - 0.55, x + 0.5, hy1 + eh, ez + 0.55, p.ears === 'tuft' ? main : dark);
+        bm(hb, x - 0.9, hy1 - 0.2, ez + 0.5, x + 0.9, hy1 + eh * 0.58, ez + 0.7, c.inner);
+        if (p.ears === 'tuft') bm(hb, x - 0.3, hy1 + eh, ez - 0.3, x + 0.3, hy1 + eh + 1.8, ez + 0.3, c.tip || dark);
+        break;
+      }
+      case 'long': {
+        bm(hb, x - 1.0, hy1 - 0.5, ez - 0.6, x + 1.0, hy1 + eh * 0.6, ez + 0.6, main);
+        bm(hb, x - 1.0 + s * 0.6, hy1 + eh * 0.6, ez - 0.6, x + 1.0 + s * 0.6, hy1 + eh, ez + 0.6, main);
+        bm(hb, x - 0.45, hy1 + 0.2, ez + 0.55, x + 0.45, hy1 + eh * 0.6, ez + 0.75, c.inner);
+        bm(hb, x - 0.45 + s * 0.6, hy1 + eh * 0.6, ez + 0.55, x + 0.45 + s * 0.6, hy1 + eh - 0.5, ez + 0.75, c.inner);
+        break;
+      }
+      case 'round': {
+        const r = Math.max(1.3, eh * 0.55);
+        bm(hb, x - r, hy1 - 0.6, ez - 0.5, x + r, hy1 + eh, ez + 0.5, main);
+        bm(hb, x - r + 0.55, hy1 - 0.1, ez + 0.45, x + r - 0.55, hy1 + eh - 0.55, ez + 0.65, c.inner);
+        break;
+      }
+      case 'small':
+        bm(hb, x - 0.8, hy1 - 0.4, ez - 0.45, x + 0.8, hy1 + eh, ez + 0.45, main);
+        break;
+      case 'side': {
+        bm(hb, s * (hw / 2 - 0.3), hy1 - 1.8, ez - 0.5, s * (hw / 2 + eh), hy1 - 0.3, ez + 0.5, main);
+        bm(hb, s * (hw / 2 + 0.3), hy1 - 1.5, ez + 0.45, s * (hw / 2 + eh - 0.4), hy1 - 0.6, ez + 0.65, c.inner);
+        break;
+      }
+      default: break;
+    }
+  }
+
+  // Geweih
+  if (p.antlers) {
+    const k = p.antlers === 'big' ? 1.6 : 1;
+    const a = c.antler || 0xe8dcc0;
+    const z = ez - 0.6;
+    for (const s of [-1, 1]) {
+      bm(hb, s * 1.3, hy1 - 0.2, z - 0.4, s * 2.1, hy1 + 3 * k, z + 0.4, a);
+      bm(hb, s * 2.1, hy1 + 2 * k, z - 0.4, s * (2.1 + 2.4 * k), hy1 + 2 * k + 0.8, z + 0.4, a);
+      bm(hb, s * (1.3 + 2.4 * k), hy1 + 2 * k + 0.8, z - 0.4, s * (2.1 + 2.4 * k), hy1 + 3.6 * k + 0.8, z + 0.4, a);
+      bm(hb, s * 1.3, hy1 + 3 * k, z - 0.4, s * 2.1, hy1 + 4.2 * k, z + 0.4, a);
+      bm(hb, s * 1.3, hy1 + 1.2 * k, z + 0.4, s * 2.1, hy1 + 1.2 * k + 0.8, z + 1.9, a);
+      if (k > 1) bm(hb, s * (1.3 + 1.2 * k), hy1 + 2.8 * k, z + 0.4, s * (2.1 + 1.2 * k), hy1 + 2.8 * k + 0.8, z + 1.8, a);
+    }
+  }
+  if (opt.crown) addCrown(hb, 0, hy1, hz0 + hl * 0.45, p.antlers ? 1.2 : 2.3);
+
+  // Schwanz (Drehpunkt hinten am Körper)
+  const tb = new VoxBuilder();
+  const tl = p.tailL || 0;
+  let tailRest = 0;
+  switch (p.tail) {
+    case 'bushy': {
+      const tw = Math.min(4, W * 0.6);
+      bm(tb, -tw / 2 + 0.4, -tw / 2 + 0.4, -2.2, tw / 2 - 0.4, tw / 2 - 0.4, 0.5, main);
+      bm(tb, -tw / 2 - 0.3, -tw / 2 - 0.2, -tl + 2, tw / 2 + 0.3, tw / 2 + 0.2, -2.2, main);
+      bm(tb, -tw / 2, -tw / 2, -tl, tw / 2, tw / 2, -tl + 2, c.tip || main);
+      tailRest = -0.35;
+      break;
+    }
+    case 'short':
+      bm(tb, -1.1, -1.1, -tl + 0.8, 1.1, 1.1, 0.5, main);
+      bm(tb, -1.15, -1.15, -tl, 1.15, 1.15, -tl + 0.8, c.tip || dark);
+      tailRest = 0.5;
+      break;
+    case 'thin':
+      bm(tb, -0.5, -0.5, -tl, 0.5, 0.5, 0.5, c.tip || main);
+      bm(tb, -0.5, 0.2, -tl - 2, 0.5, 1.2, -tl + 0.2, c.tip || main);
+      tailRest = -0.25;
+      break;
+    case 'tuft':
+      bm(tb, -0.45, -0.45, -tl, 0.45, 0.45, 0.5, main);
+      bm(tb, -0.8, -0.3, -tl - 2, 0.8, 1.3, -tl + 0.2, dark);
+      bm(tb, -0.9, -0.2, -tl - 3.2, 0.9, 1.4, -tl - 1.8, c.tip || WHITE);
+      tailRest = 0.1;
+      break;
+    case 'puff':
+      bm(tb, -1.4, -1.4, -1.8, 1.4, 1.4, 0.6, c.tip || WHITE);
+      tailRest = 0.4;
+      break;
+    case 'squirrel':
+      bm(tb, -2, -1.5, -3, 2, 1.8, 0.5, main);
+      bm(tb, -2.3, 1.8, -4.4, 2.3, 9.5, -1.0, main);
+      bm(tb, -2.1, 7.4, -1.0, 2.1, 10, 1.6, main);
+      bm(tb, -1.5, 9.5, -3.8, 1.5, 10.2, -1.4, c.tip || main);
+      tailRest = 0;
+      break;
+    case 'curl':
+      bm(tb, -0.4, -0.4, -1.2, 0.4, 0.4, 0.4, main);
+      bm(tb, -0.4, 0.4, -1.8, 0.4, 1.2, -1.0, main);
+      bm(tb, -0.4, 1.2, -1.2, 0.4, 1.8, -0.4, main);
+      break;
+    default: break;
+  }
+
+  const legPos = [];
+  const lx = W / 2 - lw / 2 - 0.1, lzF = L / 2 - lw / 2 - 0.6, lzB = -L / 2 + lw / 2 + 0.6;
+  legPos.push([-lx, lh, lzF], [lx, lh, lzF], [-lx, lh, lzB], [lx, lh, lzB]);
+
+  return {
+    legH: lh,
+    body: bb.geometry(),
+    head: hb.geometry(), headPos: [0, H * 0.62, L / 2 - 0.6],
+    tail: p.tail && p.tail !== 'none' ? tb.geometry() : null, tailPos: [0, H * 0.62, -L / 2 + 0.4], tailRest,
+    legs: legPos.map((pos) => ({ geo: legGeo, pos })),
+    wings: [],
+    height: lh + H * 0.62 + hy1 + Math.max(eh, p.antlers ? 6 : 0, opt.crown ? 2.4 : 0) + 1,
+    length: L + hl + sl,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Vögel (Rebhuhn, Ente, Gans, Schneehuhn)
+// ---------------------------------------------------------------------------
+function buildBird(p, c, opt) {
+  const W = p.bodyW, H = p.bodyH, L = p.bodyL, lh = p.legH;
+  const hw = p.headW, hh = p.headH, hl = p.headL;
+  const lb = new VoxBuilder();
+  bm(lb, -0.4, -lh, -0.4, 0.4, 0.6, 0.4, c.leg);
+  bm(lb, -0.8, -lh, -0.5, 0.8, -lh + 0.4, 1.3, c.leg);
+  const legGeo = lb.geometry();
+
+  const bb = new VoxBuilder();
+  bm(bb, -W / 2, -0.4, -L / 2, W / 2, H - 1, L / 2, c.main);
+  bm(bb, -W / 2 + 0.6, H - 1, -L / 2 + 0.6, W / 2 - 0.6, H - 0.4, L / 2 - 0.6, c.main);
+  bm(bb, -W / 2 + 0.6, -0.6, -L / 2 + 1.2, W / 2 - 0.6, H * 0.55, L / 2 + 0.15, c.belly);
+
+  const hb = new VoxBuilder();
+  let ny = 0;
+  if (p.neck) {
+    bm(hb, -1.1, -0.5, -0.6, 1.1, p.neck + 0.5, 1.2, c.head);
+    ny = p.neck;
+  }
+  bm(hb, -hw / 2, ny, -hl / 2 + 0.6, hw / 2, ny + hh - 0.6, hl / 2 + 0.6, c.head);
+  bm(hb, -hw / 2 + 0.5, ny + hh - 0.6, -hl / 2 + 1.0, hw / 2 - 0.5, ny + hh, hl / 2 + 0.2, c.head);
+  const fz = hl / 2 + 0.6;
+  if (p.beak === 'duck') bm(hb, -1.3, ny + 0.6, fz - 0.2, 1.3, ny + 1.5, fz + 2.4, c.beak);
+  else if (p.beak === 'long') bm(hb, -0.8, ny + 0.7, fz - 0.2, 0.8, ny + 1.9, fz + 2.4, c.beak);
+  else bm(hb, -0.75, ny + 1.0, fz - 0.2, 0.75, ny + 2.1, fz + 1.3, c.beak);
+  addEyes(hb, hw * 0.28 + 0.1, ny + 2.0, fz, 1.6, {});
+  if (p.comb) for (const s of [-1, 1]) bm(hb, s * 0.6, ny + 3.6, fz - 0.6, s * 2.0, ny + 4.0, fz + 0.2, 0xff4a4a);
+  if (opt.crown) addCrown(hb, 0, ny + hh, 0.6, 1.4);
+
+  const tb = new VoxBuilder();
+  bm(tb, -W / 2 + 1, -0.5, -3, W / 2 - 1, 0.6, 0.3, c.dark);
+
+  const wings = [];
+  for (const s of [-1, 1]) {
+    const wb = new VoxBuilder();
+    bm(wb, 0, -H * 0.62, -L * 0.42, s * 0.8, 0.3, L * 0.3, c.wing);
+    wings.push({ geo: wb.geometry(), pos: [s * W / 2, H * 0.78, 0.3], side: s });
+  }
+  return {
+    legH: lh,
+    body: bb.geometry(),
+    head: hb.geometry(), headPos: [0, H - 0.8, L / 2 - 1.4],
+    tail: tb.geometry(), tailPos: [0, H * 0.6, -L / 2 + 0.3], tailRest: 0.5,
+    legs: [
+      { geo: legGeo, pos: [-1.4, lh, 0.3] },
+      { geo: legGeo, pos: [1.4, lh, 0.3] },
+    ],
+    wings,
+    height: lh + H + (p.neck || 0) + hh + 1,
+    length: L + 3,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Frosch / Kröte
+// ---------------------------------------------------------------------------
+function buildFrog(p, c, opt) {
+  const lh = 1.2;
+  const bb = new VoxBuilder();
+  bm(bb, -3.5, 0, -3.5, 3.5, 3.2, 3, c.main);
+  bm(bb, -3, 3.2, -3, 3, 3.8, 2.5, c.main);
+  bm(bb, -2.8, -0.2, -2.6, 2.8, 1.6, 3.15, c.belly);
+  const spots = [[-1.6, -1.6], [1.2, -0.4], [-0.2, 1.4], [1.9, -2.4]];
+  for (const [x, z] of spots) bm(bb, x - 0.55, 3.75, z - 0.55, x + 0.55, 3.95, z + 0.55, p.toad ? c.wart : c.dark);
+  if (p.toad) for (const [x, z] of [[-2.2, 0.4], [2.4, 1.2], [0.6, -2.2]]) bm(bb, x - 0.45, 3.2, z - 0.45, x + 0.45, 4.2, z + 0.45, c.wart);
+
+  const hb = new VoxBuilder();
+  bm(hb, -3.8, 0, -0.5, 3.8, 2.6, 3.5, c.main);
+  bm(hb, -3.0, 0.5, 3.45, 3.0, 0.8, 3.6, c.dark);
+  bm(hb, -3.2, 0, 1.0, 3.2, 0.5, 3.55, c.belly);
+  for (const s of [-1, 1]) {
+    bm(hb, s * 1.0, 2.2, 0.4, s * 3.7, 4.6, 3.0, c.main);
+  }
+  addEyes(hb, 2.35, 2.7, 3.0, 1.9, { noBlush: true });
+  for (const s of [-1, 1]) bm(hb, s * 2.0, 1.0, 3.45, s * 3.5, 1.6, 3.65, BLUSH);
+  if (opt.crown) addCrown(hb, 0, 2.6, 1.0, 1.0);
+
+  const lfb = new VoxBuilder();
+  bm(lfb, -0.7, -lh, -0.7, 0.7, 0.6, 0.7, c.main);
+  bm(lfb, -1, -lh, -0.2, 1, -lh + 0.4, 1.2, c.main);
+  const lbb = new VoxBuilder();
+  bm(lbb, -1.2, -lh, -2.4, 1.2, 1.6, 1.2, c.main);
+  bm(lbb, -1.4, -lh, 0.6, 1.4, -lh + 0.4, 2.4, c.main);
+  const fg = lfb.geometry(), bg = lbb.geometry();
+  return {
+    legH: lh,
+    body: bb.geometry(),
+    head: hb.geometry(), headPos: [0, 1.6, 2.6],
+    tail: null, tailPos: [0, 0, 0], tailRest: 0,
+    legs: [
+      { geo: fg, pos: [-2.6, lh, 2.0] }, { geo: fg, pos: [2.6, lh, 2.0] },
+      { geo: bg, pos: [-3.5, lh, -1.6] }, { geo: bg, pos: [3.5, lh, -1.6] },
+    ],
+    wings: [],
+    height: lh + 1.6 + 4.6 + (opt.crown ? 2.5 : 0),
+    length: 9,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Eidechse / Waran
+// ---------------------------------------------------------------------------
+function buildLizard(p, c, opt) {
+  const lh = 1.6;
+  const k = p.monitor ? 1.15 : 1;
+  const bb = new VoxBuilder();
+  bm(bb, -2.2, -0.4, -4.5 * k, 2.2, 2.4, 4.5 * k, c.main);
+  bm(bb, -1.8, -0.6, -4 * k, 1.8, 0.6, 4 * k, c.belly);
+  for (const [x, z] of [[-1, -2.5], [1, -0.5], [-0.8, 1.6], [0.9, 3.2], [0, -3.8]]) bm(bb, x - 0.5, 2.38, z * k - 0.5, x + 0.5, 2.5, z * k + 0.5, c.spot);
+  if (p.monitor) for (let z = -4; z < 4.5; z += 1.6) bm(bb, -0.4, 2.4, z - 0.4, 0.4, 3.2, z + 0.4, c.dark);
+
+  const hb = new VoxBuilder();
+  bm(hb, -1.9, -0.6, -0.4, 1.9, 1.9, 3.6, c.main);
+  bm(hb, -1.4, -0.6, 3.6, 1.4, 1.1, 5.0, c.main);
+  bm(hb, -1.5, -0.7, 0.5, 1.5, -0.3, 4.9, c.belly);
+  for (const s of [-1, 1]) bm(hb, s * 0.4, 1.2, 1.4, s * 2.3, 3.0, 3.4, c.main);
+  addEyes(hb, 1.35, 1.45, 3.4, 1.4, { noBlush: true });
+  for (const s of [-1, 1]) bm(hb, s * 1.0, 0.2, 4.95, s * 1.45, 0.7, 5.05, BLUSH);
+  bm(hb, -0.5, 0.5, 5.0, 0.5, 0.8, 5.1, darken(c.main, 0.5));
+  if (opt.crown) addCrown(hb, 0, 1.9, 1.0, 1.2);
+
+  const tb = new VoxBuilder();
+  bm(tb, -1.6, -0.6, -3, 1.6, 1.6, 0.3, c.main);
+  bm(tb, -1.1, -0.5, -6, 1.1, 1.0, -2.8, c.main);
+  bm(tb, -0.6, -0.4, -8.6, 0.6, 0.6, -5.8, c.dark);
+  if (p.monitor) bm(tb, -0.3, 1.0, -5.5, 0.3, 1.8, -1, c.dark);
+
+  const lb = new VoxBuilder();
+  bm(lb, -0.7, -lh, -0.7, 0.7, 0.4, 0.7, c.main);
+  bm(lb, -0.9, -lh, -0.3, 0.9, -lh + 0.4, 1.3, c.dark);
+  const lg = lb.geometry();
+  return {
+    legH: lh,
+    body: bb.geometry(),
+    head: hb.geometry(), headPos: [0, 0.8, 4.3 * k],
+    tail: tb.geometry(), tailPos: [0, 0.6, -4.4 * k], tailRest: -0.1,
+    legs: [
+      { geo: lg, pos: [-2.7, lh, 2.8 * k] }, { geo: lg, pos: [2.7, lh, 2.8 * k] },
+      { geo: lg, pos: [-2.7, lh, -2.8 * k] }, { geo: lg, pos: [2.7, lh, -2.8 * k] },
+    ],
+    wings: [],
+    sprawl: true,
+    height: lh + 3.5 + (opt.crown ? 2.5 : 0),
+    length: 18,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Schildkröte
+// ---------------------------------------------------------------------------
+function buildTurtle(p, c, opt) {
+  const lh = 1.2;
+  const bb = new VoxBuilder();
+  bm(bb, -4.8, -0.6, -5.3, 4.8, 0.4, 5.3, c.belly);
+  bm(bb, -4.5, 0.4, -5, 4.5, 2, 5, c.main);
+  bm(bb, -3.8, 2, -4.2, 3.8, 3.4, 4.2, c.main);
+  bm(bb, -2.4, 3.4, -2.8, 2.4, 4.2, 2.8, darken(c.main, 1.15));
+  for (const [x, z] of [[-2.4, -2.6], [2.4, -2.6], [-2.4, 2.4], [2.4, 2.4], [0, 0]]) bm(bb, x - 0.9, 3.38, z - 0.9, x + 0.9, 3.5, z + 0.9, c.dark);
+  const hb = new VoxBuilder();
+  bm(hb, -1.6, -0.6, -0.6, 1.6, 2.0, 3.0, c.skin);
+  addEyes(hb, 0.95, 0.7, 3.0, 1.2, { noBlush: true });
+  bm(hb, -0.6, -0.4, 2.9, 0.6, 0.3, 3.4, darken(c.skin, 0.6));
+  if (opt.crown) addCrown(hb, 0, 2.0, 1.0, 1.0);
+  const lb = new VoxBuilder();
+  bm(lb, -1, -lh, -1, 1, 0.6, 1, c.skin);
+  const lg = lb.geometry();
+  const tb = new VoxBuilder();
+  bm(tb, -0.5, -0.4, -1.4, 0.5, 0.4, 0.2, c.skin);
+  return {
+    legH: lh,
+    body: bb.geometry(),
+    head: hb.geometry(), headPos: [0, 0.6, 5],
+    tail: tb.geometry(), tailPos: [0, 0.4, -5], tailRest: 0,
+    legs: [
+      { geo: lg, pos: [-3.4, lh, 3.4] }, { geo: lg, pos: [3.4, lh, 3.4] },
+      { geo: lg, pos: [-3.4, lh, -3.4] }, { geo: lg, pos: [3.4, lh, -3.4] },
+    ],
+    wings: [],
+    height: lh + 4.6,
+    length: 13,
+  };
+}
+
+const BUILDERS = { quad: buildQuad, bird: buildBird, frog: buildFrog, lizard: buildLizard, turtle: buildTurtle };
+const partsCache = new Map();
+
+function getParts(model, params, colors, opt) {
+  const key = model + JSON.stringify(params) + JSON.stringify(colors) + (opt.crown ? 'C' : '');
+  let parts = partsCache.get(key);
+  if (!parts) {
+    parts = BUILDERS[model](params, colors, opt);
+    partsCache.set(key, parts);
+  }
+  return parts;
+}
+
+// ---------------------------------------------------------------------------
+// Rig erzeugen
+// ---------------------------------------------------------------------------
+export function createRig(model, params, colors, size, opt = {}) {
+  const parts = getParts(model, params, colors, opt);
+  const material = opt.material || sharedMaterial;
+  const root = new THREE.Group();
+  const inner = new THREE.Group();
+  root.add(inner);
+  const scale = VOX * size;
+  inner.scale.setScalar(scale);
+  const mk = (geo) => {
+    const m = new THREE.Mesh(geo, material);
+    m.castShadow = true;
+    return m;
+  };
+  const body = new THREE.Group();
+  body.position.set(0, parts.legH, 0);
+  inner.add(body);
+  body.add(mk(parts.body));
+  const head = new THREE.Group();
+  head.position.set(...parts.headPos);
+  head.add(mk(parts.head));
+  body.add(head);
+  let tail = null;
+  if (parts.tail) {
+    tail = new THREE.Group();
+    tail.position.set(...parts.tailPos);
+    tail.rotation.x = parts.tailRest;
+    tail.add(mk(parts.tail));
+    body.add(tail);
+  }
+  const legs = parts.legs.map((l) => {
+    const g = new THREE.Group();
+    g.position.set(...l.pos);
+    g.add(mk(l.geo));
+    inner.add(g);
+    return g;
+  });
+  const wings = parts.wings.map((w) => {
+    const g = new THREE.Group();
+    g.position.set(...w.pos);
+    g.add(mk(w.geo));
+    g.userData.side = w.side;
+    body.add(g);
+    return g;
+  });
+  return {
+    root, inner, body, head, tail, legs, wings, model,
+    scale,
+    legH: parts.legH,
+    headBase: head.position.clone(),
+    bodyBaseY: parts.legH,
+    tailRest: parts.tailRest,
+    height: parts.height * scale,
+    length: parts.length * scale,
+    phase: Math.random() * 10,
+    seed: Math.random() * 100,
+    lie: 0,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Animation
+// a = { move: 0..1, time, attack: 0..1, crouch, air, down, hop, sleep, happy }
+// ---------------------------------------------------------------------------
+export function animateRig(rig, dt, a) {
+  const move = a.move || 0;
+  const t = a.time;
+  rig.phase += dt * (3 + 13 * move) * (rig.model === 'bird' ? 1.4 : 1);
+  const ph = rig.phase;
+  const sw = Math.sin(ph);
+  const amp = Math.min(1, move * 2.2) * (rig.model === 'quad' ? 0.85 : 0.7);
+
+  // Hinlegen (Schlafen / erschöpft)
+  const lieTarget = a.down ? 1 : 0;
+  rig.lie += (lieTarget - rig.lie) * Math.min(1, dt * 5);
+
+  let bodyY = rig.bodyBaseY;
+  let hopY = 0;
+  if (a.hop && move > 0.05) {
+    hopY = Math.abs(Math.sin(ph * 0.5)) * 2.2 * Math.min(1, move * 2);
+    const legA = Math.sin(ph * 0.5) * 0.9;
+    rig.legs.forEach((l, i) => { l.rotation.x = i < 2 ? -legA * 0.6 : legA; });
+  } else if (rig.legs.length === 4) {
+    const s2 = rig.model === 'lizard' ? 1.4 : 1;
+    rig.legs[0].rotation.x = sw * amp * s2;
+    rig.legs[3].rotation.x = sw * amp * s2;
+    rig.legs[1].rotation.x = -sw * amp * s2;
+    rig.legs[2].rotation.x = -sw * amp * s2;
+    bodyY += Math.abs(Math.cos(ph)) * 0.35 * Math.min(1, move * 2);
+  } else if (rig.legs.length === 2) {
+    rig.legs[0].rotation.x = sw * amp * 1.1;
+    rig.legs[1].rotation.x = -sw * amp * 1.1;
+    bodyY += Math.abs(Math.cos(ph)) * 0.3 * Math.min(1, move * 2);
+  }
+  if (a.air) {
+    rig.legs.forEach((l, i) => { l.rotation.x = i < 2 ? -0.9 : 0.9; });
+  }
+  if (a.crouch) bodyY -= rig.legH * 0.35;
+  rig.inner.position.y = hopY * rig.scale;
+  rig.body.position.y = bodyY;
+  // Atmen
+  const breath = 1 + Math.sin(t * 2.6 + rig.seed) * 0.025;
+  rig.body.scale.set(1, breath, 1);
+  // Körper neigen beim Rennen
+  rig.body.rotation.x = -move * 0.08 + (a.air ? -0.2 : 0);
+
+  // Kopf
+  const look = move < 0.05 && !a.attack ? Math.sin(t * 0.6 + rig.seed) * 0.45 * (Math.sin(t * 0.23 + rig.seed) > 0.2 ? 1 : 0) : 0;
+  rig.head.rotation.y += (look - rig.head.rotation.y) * Math.min(1, dt * 3);
+  const atk = a.attack || 0;
+  rig.head.rotation.x = -atk * 0.35 + Math.sin(ph * 2) * 0.04 * move + (a.happy ? Math.sin(t * 10) * 0.12 : 0);
+  rig.head.position.z = rig.headBase.z + atk * 2.0;
+  rig.head.position.y = rig.headBase.y - atk * 0.6 + (a.crouch ? -0.8 : 0);
+
+  // Schwanz
+  if (rig.tail) {
+    const wagSpeed = a.happy ? 16 : move > 0.05 ? 9 : 2.5;
+    const wagAmp = a.happy ? 0.6 : move > 0.05 ? 0.25 : 0.18;
+    rig.tail.rotation.y = Math.sin(t * wagSpeed + rig.seed) * wagAmp;
+    rig.tail.rotation.x = rig.tailRest + (a.happy ? 0.4 : 0) + move * 0.15;
+  }
+
+  // Flügel
+  for (const w of rig.wings) {
+    const s = w.userData.side;
+    const flap = move > 0.5 || a.air ? Math.sin(t * 22) * 0.9 + 0.6 : Math.sin(t * 2 + rig.seed) * 0.03;
+    w.rotation.z = s * flap;
+  }
+
+  // Liegen / Schlafen
+  rig.inner.rotation.z = rig.lie * 1.35;
+  rig.inner.position.y += rig.lie * rig.height * 0.05;
+}

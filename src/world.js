@@ -1,0 +1,701 @@
+// Die Welt: Voxel-Gelände, Biome, Deko, Höhlen, Arenen, Dornenhecken.
+import * as THREE from '../vendor/three.module.js';
+import { makeNoise, mulberry32, hash2, clamp, smoothstep, weightedPick, angleDiff } from './util.js';
+import { BIOMES } from './data.js';
+import {
+  makeDecorGeometry, DECOR_INFO, makeCaveGeometry, makeNestGeometry, makeLuckyShroomGeometry,
+  makeCloudGeometry,
+} from './decor.js';
+import { decorMaterial as sharedMaterial } from './models.js';
+
+export const WORLD_R = 150;
+export const FOREST_R = 56;
+export const WATER_Y = 0.35;
+const EXT = WORLD_R + 16;
+const N = EXT * 2;
+const Q = Math.PI / 4;
+const SECTOR_CENTER = { 1: 0, 4: Math.PI / 2, 3: Math.PI, 2: -Math.PI / 2 };
+
+export function forestRadius(th) {
+  return FOREST_R + 3.5 * Math.sin(th * 3 + 1) + 2.5 * Math.sin(th * 7 + 2);
+}
+function sectorWobble(r) {
+  return 0.09 * Math.sin(r * 0.05 + 1.3) + 0.04 * Math.sin(r * 0.13);
+}
+function normAngle(a) {
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a <= -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+// Welches Biom liegt an Position x/z? (0 Wald, 1 Wiese, 2 Sumpf, 3 Wüste, 4 Schnee)
+export function biomeAt(x, z) {
+  const r = Math.hypot(x, z);
+  const th = Math.atan2(-z, x);
+  if (r < forestRadius(th)) return 0;
+  const a = normAngle(th - sectorWobble(r));
+  if (a >= -Q && a < Q) return 1;
+  if (a >= -3 * Q && a < -Q) return 2;
+  if (a >= Q && a < 3 * Q) return 4;
+  return 3;
+}
+
+// Weiche Biom-Gewichte für fließende Übergänge
+function biomeWeights(x, z, out) {
+  const r = Math.hypot(x, z);
+  const th = Math.atan2(-z, x);
+  const fr = forestRadius(th);
+  const wf = 1 - smoothstep(fr - 6, fr + 6, r);
+  const a = normAngle(th - sectorWobble(r));
+  let sum = 0;
+  for (let k = 1; k <= 4; k++) {
+    const d = Math.abs(angleDiff(a, SECTOR_CENTER[k]));
+    const arc = (Q - d) * Math.max(r, 20);
+    const w = smoothstep(-6, 6, arc);
+    out[k] = w;
+    sum += w;
+  }
+  out[0] = wf;
+  for (let k = 1; k <= 4; k++) out[k] = sum > 0 ? (out[k] / sum) * (1 - wf) : 0;
+  return out;
+}
+
+const tmpC = new THREE.Color();
+
+export class World {
+  constructor(scene, seed) {
+    this.scene = scene;
+    this.seed = seed;
+    this.noise = makeNoise(seed);
+    this.noise2 = makeNoise(seed + 77);
+    this.heights = new Float32Array(N * N);
+    this.colors = new Uint32Array(N * N);
+    this.colliderGrid = new Map();
+    this.group = new THREE.Group();
+    scene.add(this.group);
+    this.flatZones = [];
+    this.berryBushes = [];
+    this.gates = [];
+    this.caves = [];
+    this.arenas = [];
+    this.shrooms = [];
+    this.clouds = [];
+
+    const rnd = mulberry32(seed * 13 + 5);
+    this._planLandmarks(rnd);
+    this._buildHeights();
+    this._buildTerrainMeshes();
+    this._buildWater();
+    this._placeDecor(mulberry32(seed * 7 + 1));
+    this._buildCaves();
+    this._buildArenas();
+    this._buildGates();
+    this._buildShrooms(mulberry32(seed * 3 + 9));
+    this._buildClouds(mulberry32(seed + 99));
+    this._buildMinimap();
+  }
+
+  // -------------------------------------------------------------------------
+  // Höhen
+  // -------------------------------------------------------------------------
+  _rawHeight(x, z, w) {
+    const { fbm, noise } = this.noise;
+    const r = Math.hypot(x, z);
+    let h = 0;
+    if (w[0] > 0.001) {
+      let hf = 1.3 + (fbm(x * 0.035, z * 0.035) - 0.5) * 4.0;
+      const p = this.noise2.noise(x * 0.025 + 50, z * 0.025);
+      if (p < 0.3) hf -= (0.3 - p) * 14 * smoothstep(14, 26, r);
+      h += w[0] * hf;
+    }
+    if (w[1] > 0.001) h += w[1] * (1.4 + (fbm(x * 0.025, z * 0.025) - 0.5) * 3.4);
+    if (w[2] > 0.001) h += w[2] * (0.42 + (fbm(x * 0.06, z * 0.06) - 0.5) * 2.6);
+    if (w[3] > 0.001) {
+      let hd = 1.5 + (fbm(x * 0.03, z * 0.03) - 0.5) * 3 + Math.abs(Math.sin(x * 0.07 + noise(x * 0.05, z * 0.05) * 3)) * 0.8;
+      const m = this.noise2.fbm(x * 0.022 + 100, z * 0.022, 3);
+      if (m > 0.62 && r > 70) hd += 3.5;
+      h += w[3] * hd;
+    }
+    if (w[4] > 0.001) h += w[4] * (2.0 + (fbm(x * 0.022, z * 0.022) - 0.35) * 8 + Math.max(0, r - 70) * 0.045);
+    // Startlichtung flach halten
+    const c = 1 - smoothstep(6, 18, r);
+    h = h * (1 - c) + 1.5 * c;
+    // Steilwand am Weltrand
+    if (r > WORLD_R - 3) h += (r - (WORLD_R - 3)) * 1.3;
+    return h;
+  }
+
+  _planLandmarks(rnd) {
+    // Höhlen: 3 im Wald, 1 pro anderem Biom
+    const caveSpots = [
+      [16, 2.2], [36, -0.5], [44, 2.9],
+      [100, 0.42], [96, -1.95], [100, 2.75], [104, 1.25],
+    ];
+    caveSpots.forEach(([r, th], i) => {
+      const jitter = (rnd() - 0.5) * 0.15;
+      const t = th + jitter;
+      const x = Math.cos(t) * r, z = -Math.sin(t) * r;
+      // Öffnung zeigt grob zur Weltmitte
+      const rot = Math.atan2(-x, -z) + (rnd() - 0.5) * 0.6;
+      this.caves.push({ id: i, x, z, rot, fwdX: Math.sin(rot), fwdZ: Math.cos(rot), biome: biomeAt(x, z) });
+    });
+    // Boss-Arenen
+    const arenaSpots = [[40, 0.3], [108, -0.12], [106, -Math.PI / 2 + 0.25], [108, Math.PI - 0.2], [112, Math.PI / 2 + 0.1]];
+    arenaSpots.forEach(([r, th], i) => {
+      this.arenas.push({ biome: i, x: Math.cos(th) * r, z: -Math.sin(th) * r });
+    });
+  }
+
+  _buildHeights() {
+    const w = [0, 0, 0, 0, 0];
+    // Höhe in Arenen und vor Höhlen glätten
+    for (const a of this.arenas) {
+      biomeWeights(a.x, a.z, w);
+      a.h = Math.max(WATER_Y + 0.65, Math.round(this._rawHeight(a.x, a.z, w) * 2) / 2);
+      this.flatZones.push({ x: a.x, z: a.z, r0: 9, r1: 14, h: a.h });
+    }
+    for (const c of this.caves) {
+      biomeWeights(c.x, c.z, w);
+      c.h = Math.max(WATER_Y + 0.65, Math.round(this._rawHeight(c.x, c.z, w) * 2) / 2);
+      c.denX = c.x + c.fwdX * 3.2;
+      c.denZ = c.z + c.fwdZ * 3.2;
+      this.flatZones.push({ x: c.x + c.fwdX * 1.5, z: c.z + c.fwdZ * 1.5, r0: 5.5, r1: 9, h: c.h });
+    }
+    for (let j = 0; j < N; j++) {
+      for (let i = 0; i < N; i++) {
+        const x = i - EXT + 0.5, z = j - EXT + 0.5;
+        biomeWeights(x, z, w);
+        let h = this._rawHeight(x, z, w);
+        for (const f of this.flatZones) {
+          const d = Math.hypot(x - f.x, z - f.z);
+          if (d < f.r1) {
+            const t = 1 - smoothstep(f.r0, f.r1, d);
+            h = h * (1 - t) + f.h * t;
+          }
+        }
+        h = Math.round(h * 2) / 2;
+        h = Math.max(h, WATER_Y - 0.65);
+        this.heights[j * N + i] = h;
+        this.colors[j * N + i] = this._tileColor(x, z, h, w, i, j);
+      }
+    }
+  }
+
+  onPath(x, z) {
+    const r = Math.hypot(x, z);
+    if (r < 7 || r > FOREST_R + 34) return false;
+    const th = Math.atan2(-z, x);
+    for (let k = 1; k <= 4; k++) {
+      const c = SECTOR_CENTER[k] + 0.12 * Math.sin(r * 0.09 + k);
+      const d = Math.abs(angleDiff(th, c)) * r;
+      if (d < 1.3 + 0.5 * Math.sin(r * 0.3 + k)) return true;
+    }
+    return false;
+  }
+
+  _tileColor(x, z, h, w, i, j) {
+    const rh = hash2(i, j, this.seed);
+    let r = 0, g = 0, b = 0;
+    for (let k = 0; k < 5; k++) {
+      if (w[k] < 0.001) continue;
+      const pal = BIOMES[k].ground;
+      tmpC.setHex(pal[Math.floor(rh * pal.length) % pal.length]);
+      r += tmpC.r * w[k]; g += tmpC.g * w[k]; b += tmpC.b * w[k];
+    }
+    tmpC.setRGB(r, g, b);
+    const dom = w.indexOf(Math.max(...w));
+    if (h <= WATER_Y + 0.2) {
+      tmpC.setHex(dom === 2 ? 0x6a5a3a : 0xd8c088);
+      if (h < WATER_Y) tmpC.multiplyScalar(0.8);
+    } else if (dom === 3 && h > 5) {
+      tmpC.setHex(rh < 0.5 ? 0xd88a52 : 0xe09a5e);
+    } else if (this.onPath(x, z)) {
+      tmpC.setHex(dom === 4 ? (rh < 0.5 ? 0xd6dce8 : 0xcad2e0) : dom === 3 ? 0xe4b878 : (rh < 0.5 ? 0xc8a070 : 0xbc9464));
+    } else if (dom === 0 && rh > 0.93) {
+      tmpC.multiplyScalar(0.9);
+    }
+    const jitter = 0.96 + hash2(i + 7, j - 3, this.seed) * 0.08;
+    tmpC.multiplyScalar(jitter);
+    return tmpC.getHex();
+  }
+
+  heightAt(x, z) {
+    const i = Math.floor(x + EXT), j = Math.floor(z + EXT);
+    if (i < 0 || j < 0 || i >= N || j >= N) return 60;
+    return this.heights[j * N + i];
+  }
+  // Boden zum Stehen (Wasser zählt als Boden, aber man steht im Wasser)
+  isWater(x, z) {
+    return this.heightAt(x, z) < WATER_Y;
+  }
+
+  // -------------------------------------------------------------------------
+  // Gelände-Meshes (Chunks)
+  // -------------------------------------------------------------------------
+  _buildTerrainMeshes() {
+    const CH = 32;
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    this.terrainMaterial = mat;
+    const sideCols = BIOMES.map((bi) => new THREE.Color(bi.side));
+    const w = [0, 0, 0, 0, 0];
+    for (let cj = 0; cj < N; cj += CH) {
+      for (let ci = 0; ci < N; ci += CH) {
+        const pos = [], col = [], nor = [], idx = [];
+        let vc = 0;
+        const quad = (p, n, c, s) => {
+          for (let k = 0; k < 12; k++) pos.push(p[k]);
+          for (let k = 0; k < 4; k++) { nor.push(n[0], n[1], n[2]); col.push(c.r * s, c.g * s, c.b * s); }
+          idx.push(vc, vc + 1, vc + 2, vc, vc + 2, vc + 3);
+          vc += 4;
+        };
+        const top = new THREE.Color(), side = new THREE.Color();
+        let any = false;
+        for (let j = cj; j < Math.min(N, cj + CH); j++) {
+          for (let i = ci; i < Math.min(N, ci + CH); i++) {
+            const x0 = i - EXT, z0 = j - EXT, x1 = x0 + 1, z1 = z0 + 1;
+            const r = Math.hypot(x0 + 0.5, z0 + 0.5);
+            if (r > WORLD_R + 14) continue;
+            any = true;
+            const h = this.heights[j * N + i];
+            top.setHex(this.colors[j * N + i]);
+            quad([x0, h, z1, x1, h, z1, x1, h, z0, x0, h, z0], [0, 1, 0], top, 1);
+            biomeWeights(x0 + 0.5, z0 + 0.5, w);
+            const dom = w.indexOf(Math.max(...w));
+            side.copy(sideCols[dom]);
+            if (dom === 3 && h > 5) side.setHex(0xc06a3e);
+            const nb = [
+              [i + 1, j, [1, 0, 0], 0.8], [i - 1, j, [-1, 0, 0], 0.8],
+              [i, j + 1, [0, 0, 1], 0.9], [i, j - 1, [0, 0, -1], 0.68],
+            ];
+            for (const [ni, nj, n, s] of nb) {
+              let hn = (ni < 0 || nj < 0 || ni >= N || nj >= N) ? h - 3 : this.heights[nj * N + ni];
+              if (hn >= h) continue;
+              const band = Math.min(0.25, h - hn);
+              const yb = h - band;
+              const sidePts = (ya, yb2) => {
+                if (n[0] === 1) return [x1, ya, z1, x1, ya, z0, x1, yb2, z0, x1, yb2, z1];
+                if (n[0] === -1) return [x0, ya, z0, x0, ya, z1, x0, yb2, z1, x0, yb2, z0];
+                if (n[2] === 1) return [x0, ya, z1, x1, ya, z1, x1, yb2, z1, x0, yb2, z1];
+                return [x1, ya, z0, x0, ya, z0, x0, yb2, z0, x1, yb2, z0];
+              };
+              quad(sidePts(yb, h), n, top, s * 0.92);
+              if (yb > hn) quad(sidePts(hn, yb), n, side, s);
+            }
+          }
+        }
+        if (!any) continue;
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+        g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+        g.setIndex(idx);
+        g.computeBoundingSphere();
+        const m = new THREE.Mesh(g, mat);
+        m.receiveShadow = true;
+        this.group.add(m);
+      }
+    }
+  }
+
+  _buildWater() {
+    const g = new THREE.CircleGeometry(WORLD_R + 6, 64);
+    g.rotateX(-Math.PI / 2);
+    this.waterMaterial = new THREE.MeshLambertMaterial({ color: 0x5ab8ee, transparent: true, opacity: 0.72 });
+    const m = new THREE.Mesh(g, this.waterMaterial);
+    m.position.y = WATER_Y - 0.08;
+    m.receiveShadow = true;
+    this.water = m;
+    this.group.add(m);
+  }
+
+  // -------------------------------------------------------------------------
+  // Kollision
+  // -------------------------------------------------------------------------
+  _addCollider(x, z, r) {
+    const c = { x, z, r };
+    const cx0 = Math.floor((x - r) / 4), cx1 = Math.floor((x + r) / 4);
+    const cz0 = Math.floor((z - r) / 4), cz1 = Math.floor((z + r) / 4);
+    for (let a = cx0; a <= cx1; a++) {
+      for (let b = cz0; b <= cz1; b++) {
+        const k = a * 10000 + b;
+        let arr = this.colliderGrid.get(k);
+        if (!arr) { arr = []; this.colliderGrid.set(k, arr); }
+        arr.push(c);
+      }
+    }
+  }
+
+  // Schiebt einen Kreis aus Hindernissen heraus. Gibt [x,z] zurück.
+  resolveCollision(x, z, r, out) {
+    const k = Math.floor(x / 4) * 10000 + Math.floor(z / 4);
+    const arr = this.colliderGrid.get(k);
+    if (arr) {
+      for (const c of arr) {
+        const dx = x - c.x, dz = z - c.z;
+        const min = c.r + r;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < min * min && d2 > 1e-6) {
+          const d = Math.sqrt(d2);
+          x = c.x + (dx / d) * min;
+          z = c.z + (dz / d) * min;
+        }
+      }
+    }
+    out[0] = x; out[1] = z;
+    return out;
+  }
+
+  _reserved(x, z) {
+    const r = Math.hypot(x, z);
+    if (r < 7.5) return true;
+    for (const c of this.caves) if ((x - c.x) ** 2 + (z - c.z) ** 2 < 49) return true;
+    for (const a of this.arenas) if ((x - a.x) ** 2 + (z - a.z) ** 2 < 15 * 15) return true;
+    // Grenzen (Dornenhecken) frei halten
+    const th = Math.atan2(-z, x);
+    if (Math.abs(r - forestRadius(th)) < 2.4) return true;
+    if (r > FOREST_R - 5) {
+      const a = normAngle(th - sectorWobble(r));
+      for (const b of [Q, 3 * Q, -Q, -3 * Q]) if (Math.abs(angleDiff(a, b)) * r < 2.4) return true;
+    }
+    if (this.onPath(x, z)) return true;
+    return false;
+  }
+
+  // -------------------------------------------------------------------------
+  // Deko verteilen
+  // -------------------------------------------------------------------------
+  _placeDecor(rnd) {
+    const TABLE = {
+      0: { treeP: (n) => 0.07 + 0.3 * n, trees: [['oak', 3], ['oak2', 1.2], ['pine', 2.5], ['birch', 1.2]], smallP: 0.5,
+        smalls: [['bush', 2], ['berrybush', 0.7], ['fern', 3], ['grass', 5], ['mushroomRed', 1.4], ['mushroomBrown', 1.5], ['flowerPink', 1], ['flowerWhite', 0.8], ['flowerBlue', 0.6], ['rock', 0.5], ['mossrock', 0.7], ['log', 0.35], ['stump', 0.4]] },
+      1: { treeP: (n) => 0.01 + 0.05 * n, trees: [['oak2', 2], ['birch', 2], ['bush', 1.5]], smallP: 0.62,
+        smalls: [['tallgrass', 4], ['grass', 3], ['flowerPink', 2], ['flowerYellow', 3], ['flowerBlue', 1.5], ['flowerWhite', 2], ['flowerPurple', 1], ['berrybush', 0.4], ['rock', 0.4], ['bush', 0.6]] },
+      2: { treeP: (n) => 0.03 + 0.08 * n, trees: [['deadtree', 2], ['pine', 0.6], ['oak', 0.5]], smallP: 0.5,
+        smalls: [['reed', 2.5], ['glowshroom', 1.3], ['mushroomBrown', 1.5], ['mushroomRed', 0.6], ['fern', 2], ['grass', 3], ['mossrock', 0.6], ['log', 0.5], ['stump', 0.6]] },
+      3: { treeP: (n) => 0.015 + 0.03 * n, trees: [['cactus', 3]], smallP: 0.22,
+        smalls: [['smallcactus', 2], ['drybush', 3], ['rock', 1.2], ['boulder', 0.4], ['bones', 0.3], ['mesa', 0.12]] },
+      4: { treeP: (n) => 0.03 + 0.12 * n, trees: [['snowpine', 4]], smallP: 0.25,
+        smalls: [['snowbush', 2], ['icerock', 1], ['rock', 1], ['boulder', 0.4], ['snowman', 0.03]] },
+    };
+    const lists = {};
+    const add = (type, x, z, y, rot, s) => {
+      (lists[type] || (lists[type] = [])).push([x, y, z, rot, s]);
+    };
+    const STEP = 2;
+    for (let gz = -WORLD_R; gz < WORLD_R; gz += STEP) {
+      for (let gx = -WORLD_R; gx < WORLD_R; gx += STEP) {
+        const x = gx + rnd() * STEP, z = gz + rnd() * STEP;
+        const r = Math.hypot(x, z);
+        if (r > WORLD_R - 2.5) continue;
+        const h = this.heightAt(x, z);
+        const b = biomeAt(x, z);
+        const rr = rnd();
+        if (h < WATER_Y) {
+          if (b === 2 || b === 0) {
+            if (rr < 0.06) add('lily', x, z, WATER_Y - 0.05, rnd() * 6.28, 0.8 + rnd() * 0.5);
+            else if (rr < 0.1 && h > WATER_Y - 0.6) add('reed', x, z, h, rnd() * 6.28, 0.9 + rnd() * 0.3);
+          }
+          continue;
+        }
+        if (this._reserved(x, z)) continue;
+        const t = TABLE[b];
+        const n = this.noise2.fbm(x * 0.05, z * 0.05, 3);
+        const rot = Math.floor(rnd() * 4) * (Math.PI / 2);
+        if (rr < t.treeP(n)) {
+          const type = weightedPick(t.trees, rnd());
+          add(type, x, z, h, rot, 0.85 + rnd() * 0.4);
+        } else if (rr < t.treeP(n) + t.smallP) {
+          const type = weightedPick(t.smalls, rnd());
+          add(type, x, z, h, type.startsWith('flower') || type === 'grass' ? rnd() * 6.28 : rot, 0.8 + rnd() * 0.45);
+        }
+      }
+    }
+    // Ein paar Blumen und Pilze rund um die Startlichtung
+    for (let i = 0; i < 26; i++) {
+      const a = rnd() * Math.PI * 2, r = 3 + rnd() * 4.5;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (this.onPath(x, z)) continue;
+      add(weightedPick([['flowerPink', 2], ['flowerYellow', 2], ['flowerWhite', 1], ['grass', 3], ['mushroomRed', 0.7]], rnd()), x, z, this.heightAt(x, z), rnd() * 6.28, 0.9 + rnd() * 0.3);
+    }
+
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    // Große Deko in Kacheln aufteilen, damit Unsichtbares nicht gezeichnet wird
+    const CELL = 48;
+    const chunked = {};
+    for (const type of Object.keys(lists)) {
+      for (const it of lists[type]) {
+        const k = type + '|' + Math.floor(it[0] / CELL) + '|' + Math.floor(it[2] / CELL);
+        (chunked[k] || (chunked[k] = [])).push(it);
+      }
+    }
+    const geoCache = {};
+    this.decorMeshes = {};
+    for (const key of Object.keys(chunked)) {
+      const type = key.split('|')[0];
+      const list = chunked[key];
+      const geo = geoCache[type] || (geoCache[type] = makeDecorGeometry(type, 11 + type.length));
+      const im = new THREE.InstancedMesh(geo, sharedMaterial, list.length);
+      const info = DECOR_INFO[type] || { r: 0 };
+      list.forEach(([x, y, z, rot, s], i) => {
+        q.setFromAxisAngle(up, rot);
+        v.set(x, y, z);
+        sc.set(s, s, s);
+        m4.compose(v, q, sc);
+        im.setMatrixAt(i, m4);
+        if (info.r > 0) {
+          if (info.long) {
+            const dx = Math.cos(rot) * info.long * s, dz = -Math.sin(rot) * info.long * s;
+            this._addCollider(x + dx, z + dz, info.r * s);
+            this._addCollider(x - dx, z - dz, info.r * s);
+            this._addCollider(x, z, info.r * s);
+          } else {
+            this._addCollider(x, z, info.r * s);
+          }
+        }
+        if (type === 'berrybush') this.berryBushes.push({ x, z, y, rot, s, idx: i, has: true, regrow: 0 });
+      });
+      im.castShadow = !!info.shadow;
+      im.computeBoundingSphere();
+      this.group.add(im);
+      (this.decorMeshes[type] || (this.decorMeshes[type] = [])).push(im);
+    }
+    // Beeren als eigene Instanzen (damit sie verschwinden können)
+    if (this.berryBushes.length) {
+      const bg = makeDecorGeometry('berries', 5);
+      const im = new THREE.InstancedMesh(bg, sharedMaterial, this.berryBushes.length);
+      this.berryBushes.forEach((bb, i) => {
+        q.setFromAxisAngle(up, bb.rot);
+        m4.compose(v.set(bb.x, bb.y, bb.z), q, sc.set(bb.s, bb.s, bb.s));
+        im.setMatrixAt(i, m4);
+        bb.idx = i;
+      });
+      this.berryMesh = im;
+      this.group.add(im);
+    }
+  }
+
+  setBerries(bush, has) {
+    bush.has = has;
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), bush.rot);
+    const s = has ? bush.s : 0.0001;
+    m4.compose(new THREE.Vector3(bush.x, bush.y, bush.z), q, new THREE.Vector3(s, s, s));
+    this.berryMesh.setMatrixAt(bush.idx, m4);
+    this.berryMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  // -------------------------------------------------------------------------
+  // Höhlen, Arenen, Dornenhecken, Glückspilze, Wolken
+  // -------------------------------------------------------------------------
+  _buildCaves() {
+    const rockCols = { 0: [0x8a8a96, 0x5aa040], 1: [0x9a9a9a, 0x7ac04a], 2: [0x6e7066, 0x4a7a3a], 3: [0xc8864e, 0xe0b070], 4: [0x9aa4b8, 0xf4f8ff] };
+    this.nestGeo = makeNestGeometry();
+    for (const c of this.caves) {
+      const [rc, mc] = rockCols[c.biome];
+      const m = new THREE.Mesh(makeCaveGeometry(rc, mc, c.id + 3), sharedMaterial);
+      m.position.set(c.x, c.h, c.z);
+      m.rotation.y = c.rot;
+      m.castShadow = true;
+      m.receiveShadow = true;
+      this.group.add(m);
+      c.mesh = m;
+      this._addCollider(c.x - c.fwdX * 0.6, c.z - c.fwdZ * 0.6, 2.0);
+      this._addCollider(c.x - c.fwdX * 0.6 + c.fwdZ * 1.4, c.z - c.fwdZ * 0.6 - c.fwdX * 1.4, 1.4);
+      this._addCollider(c.x - c.fwdX * 0.6 - c.fwdZ * 1.4, c.z - c.fwdZ * 0.6 + c.fwdX * 1.4, 1.4);
+    }
+  }
+
+  showNest(cave) {
+    if (this.nestMesh) this.group.remove(this.nestMesh);
+    if (!cave) { this.nestMesh = null; return; }
+    const m = new THREE.Mesh(this.nestGeo, sharedMaterial);
+    m.position.set(cave.x + cave.fwdX * 2.2, this.heightAt(cave.x + cave.fwdX * 2.2, cave.z + cave.fwdZ * 2.2), cave.z + cave.fwdZ * 2.2);
+    m.receiveShadow = true;
+    this.group.add(m);
+    this.nestMesh = m;
+    cave.nestX = m.position.x;
+    cave.nestZ = m.position.z;
+  }
+
+  _buildArenas() {
+    const geo = makeDecorGeometry('standingstone', 4);
+    const count = this.arenas.length * 8;
+    const im = new THREE.InstancedMesh(geo, sharedMaterial, count);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+    let n = 0;
+    for (const a of this.arenas) {
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2 + 0.2;
+        const x = a.x + Math.cos(ang) * 11.5, z = a.z + Math.sin(ang) * 11.5;
+        q.setFromAxisAngle(up, -ang + Math.PI / 2);
+        m4.compose(new THREE.Vector3(x, this.heightAt(x, z), z), q, new THREE.Vector3(1.1, 1.1, 1.1));
+        im.setMatrixAt(n++, m4);
+        this._addCollider(x, z, 0.45);
+      }
+    }
+    im.castShadow = true;
+    this.group.add(im);
+  }
+
+  _buildGates() {
+    const geo = makeDecorGeometry('bramble', 21);
+    const groups = new Map();
+    const addPiece = (key, guards, x, z) => {
+      let g = groups.get(key);
+      if (!g) { g = { guards, pts: [] }; groups.set(key, g); }
+      g.pts.push([x, z]);
+    };
+    // Ring um den Wald
+    const stepA = 1.7 / FOREST_R;
+    for (let th = -Math.PI; th < Math.PI; th += stepA) {
+      const r = forestRadius(th) + 0.4;
+      const x = Math.cos(th) * r, z = -Math.sin(th) * r;
+      const ob = biomeAt(Math.cos(th) * (r + 3), -Math.sin(th) * (r + 3));
+      if (ob === 0) continue;
+      addPiece('arc' + ob, [ob], x, z);
+    }
+    // Strahlen zwischen den äußeren Biomen
+    const pairs = [[Q, 1, 4], [3 * Q, 4, 3], [-3 * Q, 3, 2], [-Q, 2, 1]];
+    for (const [a0, A, B] of pairs) {
+      for (let r = forestRadius(a0) + 1; r < WORLD_R; r += 1.7) {
+        const th = a0 + sectorWobble(r);
+        addPiece('rad' + A + B, [A, B], Math.cos(th) * r, -Math.sin(th) * r);
+      }
+    }
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+    const rnd = mulberry32(this.seed + 5);
+    for (const [key, g] of groups) {
+      const im = new THREE.InstancedMesh(geo, sharedMaterial, g.pts.length);
+      g.pts.forEach(([x, z], i) => {
+        q.setFromAxisAngle(up, Math.floor(rnd() * 4) * Math.PI / 2);
+        const s = 0.85 + rnd() * 0.35;
+        m4.compose(new THREE.Vector3(x, this.heightAt(x, z) - 0.2, z), q, new THREE.Vector3(s, s * (0.9 + rnd() * 0.3), s));
+        im.setMatrixAt(i, m4);
+      });
+      im.castShadow = true;
+      im.computeBoundingSphere();
+      this.group.add(im);
+      this.gates.push({ key, guards: g.guards, mesh: im, pts: g.pts, fade: 1 });
+    }
+  }
+
+  // Dornenhecken ein-/ausblenden
+  updateGates(isOpen, dt, onDissolve) {
+    for (const g of this.gates) {
+      const locked = g.guards.some((b) => !isOpen(b));
+      if (locked) {
+        g.mesh.visible = true;
+        g.fade = 1;
+        g.mesh.scale.y = 1;
+      } else if (g.mesh.visible) {
+        if (g.fade === 1 && onDissolve) onDissolve(g);
+        g.fade -= dt * 0.8;
+        g.mesh.scale.y = Math.max(0.01, g.fade);
+        if (g.fade <= 0) g.mesh.visible = false;
+      }
+    }
+  }
+
+  _buildShrooms(rnd) {
+    const geo = makeLuckyShroomGeometry();
+    this.shroomMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x6a5000, emissiveIntensity: 0.6 });
+    let id = 0;
+    for (let b = 0; b < 5; b++) {
+      let placed = 0, tries = 0;
+      while (placed < 3 && tries < 2000) {
+        tries++;
+        const p = this.randomPointInBiome(b, rnd);
+        if (!p) continue;
+        if (Math.hypot(p.x, p.z) < 20) continue;
+        if (this._reserved(p.x, p.z)) continue;
+        if (this.shrooms.some((s) => Math.hypot(s.x - p.x, s.z - p.z) < 25)) continue;
+        const m = new THREE.Mesh(geo, this.shroomMaterial);
+        m.position.set(p.x, this.heightAt(p.x, p.z), p.z);
+        m.castShadow = true;
+        m.scale.setScalar(1.2);
+        this.group.add(m);
+        this.shrooms.push({ id: id++, biome: b, x: p.x, z: p.z, mesh: m, taken: false });
+        placed++;
+      }
+    }
+  }
+
+  _buildClouds(rnd) {
+    const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.35, transparent: true, opacity: 0.92 });
+    this.cloudMaterial = mat;
+    for (let i = 0; i < 26; i++) {
+      const m = new THREE.Mesh(makeCloudGeometry(i * 31 + 7), mat);
+      m.position.set((rnd() - 0.5) * 360, 48 + rnd() * 14, (rnd() - 0.5) * 360);
+      m.scale.setScalar(0.6 + rnd() * 0.6);
+      this.group.add(m);
+      this.clouds.push(m);
+    }
+  }
+
+  update(dt, time) {
+    for (const c of this.clouds) {
+      c.position.x += dt * 1.6;
+      if (c.position.x > 200) c.position.x = -200;
+    }
+    for (const s of this.shrooms) {
+      if (s.taken) continue;
+      s.mesh.rotation.y += dt * 1.2;
+      s.mesh.position.y = this.heightAt(s.x, s.z) + 0.15 + Math.sin(time * 2 + s.id) * 0.12;
+    }
+  }
+
+  randomPointInBiome(b, rnd, opts = {}) {
+    for (let i = 0; i < 60; i++) {
+      let x, z;
+      if (b === 0) {
+        const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * (FOREST_R - 3);
+        x = Math.cos(a) * r; z = Math.sin(a) * r;
+      } else {
+        const c = SECTOR_CENTER[b];
+        const a = c + (rnd() - 0.5) * (Math.PI / 2) * 0.9;
+        const r = FOREST_R + 8 + rnd() * (WORLD_R - FOREST_R - 14);
+        x = Math.cos(a) * r; z = -Math.sin(a) * r;
+      }
+      if (biomeAt(x, z) !== b) continue;
+      const h = this.heightAt(x, z);
+      if (!opts.water && h < WATER_Y) continue;
+      if (opts.awayX !== undefined && Math.hypot(x - opts.awayX, z - opts.awayZ) < (opts.awayR || 30)) continue;
+      const tmp = [0, 0];
+      this.resolveCollision(x, z, 0.6, tmp);
+      if (Math.hypot(tmp[0] - x, tmp[1] - z) > 0.01) continue;
+      return { x, z };
+    }
+    return null;
+  }
+
+  // -------------------------------------------------------------------------
+  // Minikarte (einmal vorrendern)
+  // -------------------------------------------------------------------------
+  _buildMinimap() {
+    const S = 256;
+    const cv = document.createElement('canvas');
+    cv.width = S; cv.height = S;
+    const ctx = cv.getContext('2d');
+    const img = ctx.createImageData(S, S);
+    for (let py = 0; py < S; py++) {
+      for (let px = 0; px < S; px++) {
+        const x = (px / S) * 2 * EXT - EXT, z = (py / S) * 2 * EXT - EXT;
+        const o = (py * S + px) * 4;
+        const r = Math.hypot(x, z);
+        if (r > WORLD_R + 2) { img.data[o + 3] = 0; continue; }
+        const i = Math.floor(x + EXT), j = Math.floor(z + EXT);
+        let hex = this.colors[j * N + i];
+        const h = this.heights[j * N + i];
+        if (h < WATER_Y) hex = 0x5ab8ee;
+        if (r > WORLD_R - 3) hex = 0x8a7a6a;
+        const shade = 0.85 + Math.min(0.3, h * 0.03);
+        img.data[o] = Math.min(255, ((hex >> 16) & 255) * shade);
+        img.data[o + 1] = Math.min(255, ((hex >> 8) & 255) * shade);
+        img.data[o + 2] = Math.min(255, (hex & 255) * shade);
+        img.data[o + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    this.minimap = cv;
+    this.mapExtent = EXT;
+  }
+}
