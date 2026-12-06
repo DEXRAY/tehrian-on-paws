@@ -3,6 +3,7 @@ import { PLAYABLE, PALETTES, QUESTS, BIOMES, BOSSES, SPECIES_UNLOCK, xpForLevel,
 import { paletteOf } from './game.js';
 import { WORLD_R, forestRadius } from './world.js';
 import { storage } from './storage.js';
+import { IS_TOUCH, IS_IOS, IS_STANDALONE } from './device.js';
 
 const $ = (id) => document.getElementById(id);
 const ICON = { fox: '🦊', lynx: '🐱', wolf: '🐺' };
@@ -327,7 +328,8 @@ export class UI {
   openMap() {
     this.showScreen('map');
     const cv = $('bigmap');
-    const size = Math.min(window.innerWidth * 0.8, window.innerHeight * 0.72, 640);
+    const compact = document.body.classList.contains('compact');
+    const size = Math.min(window.innerWidth * 0.8, window.innerHeight * (compact ? 0.66 : 0.72), 640);
     cv.width = Math.round(size);
     cv.height = Math.round(size);
     this.drawMap(cv.getContext('2d'), cv.width, 0, 0, WORLD_R + 4, true);
@@ -465,6 +467,7 @@ export class UI {
     this.lastPrompt = html;
     if (!html) { el.classList.add('hidden'); return; }
     el.innerHTML = html;
+    el.classList.toggle('actionable', html.includes('data-act'));
     el.classList.remove('hidden');
   }
 
@@ -474,7 +477,8 @@ export class UI {
     el.className = 'toast ' + type;
     el.textContent = text;
     box.appendChild(el);
-    while (box.children.length > 4) box.firstChild.remove();
+    const max = document.body.classList.contains('compact') ? 2 : 4;
+    while (box.children.length > max) box.firstChild.remove();
     setTimeout(() => el.classList.add('out'), type === 'big' ? 4800 : 4000);
     setTimeout(() => el.remove(), type === 'big' ? 5400 : 4600);
   }
@@ -532,16 +536,27 @@ export class UI {
   // Touch
   // -------------------------------------------------------------------------
   setupTouch() {
-    const isTouch = 'ontouchstart' in window || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
-    if (!isTouch) return;
+    // Kompakte Anzeige auf kleinen Bildschirmen (z. B. iPhone im Querformat)
+    const compact = () => document.body.classList.toggle('compact', Math.min(window.innerWidth, window.innerHeight) < 540);
+    compact();
+    window.addEventListener('resize', compact);
+    // Hinweis antippen = Aktion ausführen
+    $('prompt').addEventListener('click', (e) => {
+      const el = e.target.closest('[data-act]') || $('prompt').querySelector('[data-act]');
+      if (el) { this.audio.unlock(); this.input.pressed.add(el.dataset.act); }
+    });
+    $('btn-quests-m').onclick = () => { this.click(); if (this.game.mode === 'play') this.openQuests(); };
+    $('btn-map-m').onclick = () => { this.click(); if (this.game.mode === 'play') this.openMap(); };
+    $('btn-rotate-ok').onclick = () => { this.click(); document.body.classList.add('allow-portrait'); };
+    if (IS_IOS && !IS_STANDALONE) $('ios-hint').classList.remove('hidden');
+    if (!IS_TOUCH) return;
     document.body.classList.add('touch');
-    this.input.bindTouchControls($('t-stick'), $('t-knob'), [
-      [$('t-bite'), 'bite', false],
-      [$('t-jump'), 'jump', false],
-      [$('t-use'), 'interact', false],
-      [$('t-eat'), 'eat', false],
-      [$('t-sneak'), 'sneak', true],
-      [$('t-sleep'), 'sleep', false],
+    this.input.bindTouchControls($('t-zone'), $('t-stick'), $('t-knob'), [
+      [$('t-bite'), 'bite', 'tap'],
+      [$('t-jump'), 'jump', 'tap'],
+      [$('t-use'), 'interact', 'tap'],
+      [$('t-eat'), 'eat', 'tap'],
+      [$('t-sneak'), 'sneak', 'toggle'],
     ]);
   }
 }

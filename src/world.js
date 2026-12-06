@@ -63,9 +63,10 @@ function biomeWeights(x, z, out) {
 const tmpC = new THREE.Color();
 
 export class World {
-  constructor(scene, seed) {
+  constructor(scene, seed, opts = {}) {
     this.scene = scene;
     this.seed = seed;
+    this.low = !!opts.low; // weniger Kleinkram (Handy)
     this.noise = makeNoise(seed);
     this.noise2 = makeNoise(seed + 77);
     this.heights = new Float32Array(N * N);
@@ -366,19 +367,23 @@ export class World {
   // -------------------------------------------------------------------------
   _placeDecor(rnd) {
     const TABLE = {
-      0: { treeP: (n) => 0.07 + 0.3 * n, trees: [['oak', 3], ['oak2', 1.2], ['pine', 2.5], ['birch', 1.2]], smallP: 0.5,
-        smalls: [['bush', 2], ['berrybush', 0.7], ['fern', 3], ['grass', 5], ['mushroomRed', 1.4], ['mushroomBrown', 1.5], ['flowerPink', 1], ['flowerWhite', 0.8], ['flowerBlue', 0.6], ['rock', 0.5], ['mossrock', 0.7], ['log', 0.35], ['stump', 0.4]] },
+      // Wald: Bäume wachsen in Hainen, dazwischen offene Lichtungen für bessere Übersicht
+      0: { treeP: (n) => (n < 0.45 ? 0.03 : 0.05 + 0.6 * (n - 0.45)), trees: [['oak', 3], ['oak2', 1.4], ['pine', 2.2], ['birch', 1.4]], smallP: 0.5,
+        smalls: [['bush', 1.1], ['berrybush', 0.7], ['fern', 3], ['grass', 5], ['mushroomRed', 1.4], ['mushroomBrown', 1.5], ['flowerPink', 1], ['flowerWhite', 0.8], ['flowerBlue', 0.6], ['rock', 0.5], ['mossrock', 0.7], ['log', 0.35], ['stump', 0.4]] },
       1: { treeP: (n) => 0.01 + 0.05 * n, trees: [['oak2', 2], ['birch', 2], ['bush', 1.5]], smallP: 0.62,
         smalls: [['tallgrass', 4], ['grass', 3], ['flowerPink', 2], ['flowerYellow', 3], ['flowerBlue', 1.5], ['flowerWhite', 2], ['flowerPurple', 1], ['berrybush', 0.4], ['rock', 0.4], ['bush', 0.6]] },
       2: { treeP: (n) => 0.03 + 0.08 * n, trees: [['deadtree', 2], ['pine', 0.6], ['oak', 0.5]], smallP: 0.5,
         smalls: [['reed', 2.5], ['glowshroom', 1.3], ['mushroomBrown', 1.5], ['mushroomRed', 0.6], ['fern', 2], ['grass', 3], ['mossrock', 0.6], ['log', 0.5], ['stump', 0.6]] },
       3: { treeP: (n) => 0.015 + 0.03 * n, trees: [['cactus', 3]], smallP: 0.22,
         smalls: [['smallcactus', 2], ['drybush', 3], ['rock', 1.2], ['boulder', 0.4], ['bones', 0.3], ['mesa', 0.12]] },
-      4: { treeP: (n) => 0.03 + 0.12 * n, trees: [['snowpine', 4]], smallP: 0.25,
+      4: { treeP: (n) => 0.02 + 0.08 * n, trees: [['snowpine', 4]], smallP: 0.25,
         smalls: [['snowbush', 2], ['icerock', 1], ['rock', 1], ['boulder', 0.4], ['snowman', 0.03]] },
     };
     const lists = {};
+    const TREES = new Set(['oak', 'oak2', 'pine', 'snowpine', 'birch', 'deadtree', 'cactus']);
     const add = (type, x, z, y, rot, s) => {
+      // Auf dem Handy etwa jede zweite kleine Pflanze weglassen (spart Grafikleistung)
+      if (this.low && !TREES.has(type) && !((DECOR_INFO[type] || {}).r > 0) && hash2(Math.floor(x * 7), Math.floor(z * 7), 991) < 0.45) return;
       (lists[type] || (lists[type] = [])).push([x, y, z, rot, s]);
     };
     const STEP = 2;
@@ -420,7 +425,7 @@ export class World {
 
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     // Große Deko in Kacheln aufteilen, damit Unsichtbares nicht gezeichnet wird
-    const CELL = 48;
+    const CELL = this.low ? 80 : 48;
     const chunked = {};
     for (const type of Object.keys(lists)) {
       for (const it of lists[type]) {

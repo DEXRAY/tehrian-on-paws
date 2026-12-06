@@ -62,38 +62,63 @@ export class Input {
       e.preventDefault();
     }, { passive: false });
 
-    // Touch: rechte Bildschirmhälfte dreht die Kamera
+    // Touch auf der Spielfläche: ein Finger dreht die Kamera, zwei Finger zoomen
     const touches = new Map();
+    let pinch = 0;
+    const pinchDist = () => {
+      const [a, b] = [...touches.values()];
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    };
     canvas.addEventListener('touchstart', (e) => {
       for (const t of e.changedTouches) touches.set(t.identifier, { x: t.clientX, y: t.clientY });
-    }, { passive: true });
+      if (touches.size === 2) pinch = pinchDist();
+      e.preventDefault();
+    }, { passive: false });
     canvas.addEventListener('touchmove', (e) => {
       for (const t of e.changedTouches) {
         const p = touches.get(t.identifier);
         if (!p) continue;
-        this.dragX += (t.clientX - p.x) * 1.2;
-        this.dragY += (t.clientY - p.y) * 1.2;
-        this.lastDrag = performance.now();
+        if (touches.size === 1) {
+          this.dragX += (t.clientX - p.x) * 1.3;
+          this.dragY += (t.clientY - p.y) * 1.3;
+          this.lastDrag = performance.now();
+        }
         p.x = t.clientX; p.y = t.clientY;
       }
-    }, { passive: true });
-    canvas.addEventListener('touchend', (e) => {
-      for (const t of e.changedTouches) touches.delete(t.identifier);
-    }, { passive: true });
-  }
-
-  // Touch-Joystick und Knöpfe (von der UI erzeugt)
-  bindTouchControls(stick, knob, buttons) {
-    let id = null, cx = 0, cy = 0;
-    const R = 50;
-    stick.addEventListener('touchstart', (e) => {
-      const t = e.changedTouches[0];
-      id = t.identifier;
-      const r = stick.getBoundingClientRect();
-      cx = r.left + r.width / 2; cy = r.top + r.height / 2;
+      if (touches.size === 2) {
+        const d = pinchDist();
+        this.wheel += (pinch - d) * 0.03;
+        pinch = d;
+      }
       e.preventDefault();
     }, { passive: false });
-    stick.addEventListener('touchmove', (e) => {
+    const tEnd = (e) => {
+      for (const t of e.changedTouches) touches.delete(t.identifier);
+    };
+    canvas.addEventListener('touchend', tEnd, { passive: true });
+    canvas.addEventListener('touchcancel', tEnd, { passive: true });
+  }
+
+  // Touch-Joystick (erscheint dort, wo der Daumen aufsetzt) und Knöpfe
+  bindTouchControls(zone, stick, knob, buttons) {
+    let id = null, cx = 0, cy = 0;
+    const R = 46;
+    const place = (x, y) => {
+      const z = zone.getBoundingClientRect();
+      cx = Math.max(z.left + R + 8, Math.min(z.right - R - 8, x));
+      cy = Math.max(z.top + R + 8, Math.min(z.bottom - R - 8, y));
+      stick.style.left = cx - z.left + 'px';
+      stick.style.top = cy - z.top + 'px';
+    };
+    zone.addEventListener('touchstart', (e) => {
+      if (id !== null) return;
+      const t = e.changedTouches[0];
+      id = t.identifier;
+      place(t.clientX, t.clientY);
+      stick.classList.add('live');
+      e.preventDefault();
+    }, { passive: false });
+    zone.addEventListener('touchmove', (e) => {
       for (const t of e.changedTouches) {
         if (t.identifier !== id) continue;
         let dx = t.clientX - cx, dy = t.clientY - cy;
@@ -102,6 +127,7 @@ export class Input {
         this.joy.x = dx / R;
         this.joy.y = -dy / R;
         knob.style.transform = `translate(${dx}px, ${dy}px)`;
+        stick.classList.toggle('sprint', Math.hypot(this.joy.x, this.joy.y) > 0.95);
       }
       e.preventDefault();
     }, { passive: false });
@@ -111,22 +137,30 @@ export class Input {
         id = null;
         this.joy.x = 0; this.joy.y = 0;
         knob.style.transform = '';
+        stick.classList.remove('live', 'sprint');
+        stick.style.left = '';
+        stick.style.top = '';
       }
     };
-    stick.addEventListener('touchend', end);
-    stick.addEventListener('touchcancel', end);
-    for (const [el, action, hold] of buttons) {
+    zone.addEventListener('touchend', end);
+    zone.addEventListener('touchcancel', end);
+    for (const [el, action, mode] of buttons) {
       el.addEventListener('touchstart', (e) => {
-        if (hold) this.touchHold.add(action);
+        if (mode === 'toggle') {
+          this.sneakOn = !this.sneakOn;
+          el.classList.toggle('on', this.sneakOn);
+        } else if (mode === 'hold') this.touchHold.add(action);
         else this.pressed.add(action);
         el.classList.add('active');
         e.preventDefault();
       }, { passive: false });
-      el.addEventListener('touchend', (e) => {
+      const up = (e) => {
         this.touchHold.delete(action);
         el.classList.remove('active');
         e.preventDefault();
-      }, { passive: false });
+      };
+      el.addEventListener('touchend', up, { passive: false });
+      el.addEventListener('touchcancel', up, { passive: false });
     }
   }
 
@@ -147,7 +181,7 @@ export class Input {
     return this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.touchHold.has('sprint') || Math.hypot(this.joy.x, this.joy.y) > 0.95;
   }
   get sneak() {
-    return this.keys.has('KeyC') || this.keys.has('ControlLeft') || this.touchHold.has('sneak');
+    return this.keys.has('KeyC') || this.keys.has('ControlLeft') || this.touchHold.has('sneak') || !!this.sneakOn;
   }
 
   take(action) {

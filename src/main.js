@@ -38,8 +38,11 @@ function applyDisplay() {
 let game = null;
 const audio = new Audio();
 const input = new Input(canvas);
-window.addEventListener('pointerdown', () => audio.unlock(), { once: true });
-window.addEventListener('keydown', () => audio.unlock(), { once: true });
+// Ton freischalten: iOS erlaubt Audio erst nach einer Berührung
+for (const ev of ['pointerdown', 'touchend', 'click', 'keydown']) window.addEventListener(ev, () => audio.unlock(), { passive: true });
+// iOS: Zoomen per Doppeltipp oder Zwei-Finger-Geste im Spiel verhindern
+document.addEventListener('gesturestart', (e) => e.preventDefault());
+document.addEventListener('dblclick', (e) => e.preventDefault());
 
 function start() {
   game = new Game(renderer, audio, input);
@@ -47,6 +50,8 @@ function start() {
   game.ui = ui;
   applyDisplay();
   window.addEventListener('resize', applyDisplay);
+  window.addEventListener('orientationchange', () => setTimeout(applyDisplay, 250));
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', applyDisplay);
   window.addEventListener('beforeunload', () => game.save());
   document.addEventListener('visibilitychange', () => { if (document.hidden) game.save(); });
   window.__game = game;

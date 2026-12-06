@@ -8,12 +8,16 @@ export class Audio {
   }
 
   unlock() {
-    if (this.ctx) return;
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+      return;
+    }
     try {
       this.ctx = new (window.AudioContext || window.webkitAudioContext)();
       this.master = this.ctx.createGain();
       this.master.gain.value = 0.35;
       this.master.connect(this.ctx.destination);
+      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
     } catch (e) {
       this.ctx = null;
     }

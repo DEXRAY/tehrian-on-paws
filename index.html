@@ -2,9 +2,17 @@
 <html lang="de">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Tehrian on Paws</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐾</text></svg>">
+  <meta name="description" content="Ein kuscheliges Rudel-Abenteuer in Pixel-3D: jage, finde eine Höhle, gründe eine Familie und besiege die Könige der fünf Gebiete.">
+  <meta name="theme-color" content="#8fd4ff">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Paws">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -33,18 +41,19 @@
     <div id="bossbar" class="hidden"><div class="title"></div><div class="bar"><div class="fill"></div></div></div>
     <div id="banner"></div>
     <div id="toasts"></div>
-    <button id="btn-menu" title="Menü (Esc)">☰</button>
+    <div id="hud-buttons">
+      <button id="btn-menu" title="Menü (Esc)">☰</button>
+      <button id="btn-quests-m" title="Aufgaben (Q)">📜</button>
+      <button id="btn-map-m" title="Karte (M)">🗺️</button>
+    </div>
 
     <div id="touch">
-      <div id="t-stick"><div id="t-knob"></div></div>
-      <div id="t-buttons">
-        <button id="t-bite">🦷</button>
-        <button id="t-jump">⤴️</button>
-        <button id="t-use">✋</button>
-        <button id="t-eat">🍖</button>
-        <button id="t-sneak">🐾</button>
-        <button id="t-sleep">💤</button>
-      </div>
+      <div id="t-zone"><div id="t-stick"><div id="t-knob"></div></div></div>
+      <button id="t-bite" class="tb" aria-label="Zuschnappen">🦷</button>
+      <button id="t-jump" class="tb" aria-label="Springen">⤴️</button>
+      <button id="t-use" class="tb" aria-label="Aktion">✋</button>
+      <button id="t-eat" class="tb" aria-label="Fressen">🍖</button>
+      <button id="t-sneak" class="tb" aria-label="Schleichen">🐾</button>
     </div>
   </div>
 
@@ -64,6 +73,7 @@
         <button id="btn-sound-title">🔊 Ton: An</button>
       </div>
       <div class="foot">Dein Fortschritt wird automatisch im Browser gespeichert.</div>
+      <div id="ios-hint" class="foot hidden">📱 Tipp: Teilen → „Zum Home-Bildschirm“ startet das Spiel im Vollbild.</div>
     </div>
   </div>
 
@@ -76,8 +86,8 @@
       <div id="species-stats"></div>
       <h3>Fellfarbe <small id="palette-name"></small></h3>
       <div id="palette-list"></div>
-      <h3>Name</h3>
-      <input id="inp-name" maxlength="14" placeholder="Fuchs" autocomplete="off">
+      <h3 class="name-h">Name</h3>
+      <input id="inp-name" maxlength="14" placeholder="Fuchs" autocomplete="off" aria-label="Name deines Tieres">
       <div class="row">
         <button id="btn-create-back">← Zurück</button>
         <button id="btn-start" class="big">Los geht's! 🐾</button>
@@ -125,7 +135,17 @@
   <div id="screen-help" class="screen hidden">
     <div class="panel menu-box help">
       <h2>❓ Steuerung</h2>
-      <table>
+      <table class="tc">
+        <tr><td>Daumen links</td><td>Laufen (ganz nach außen = rennen)</td></tr>
+        <tr><td>Wischen rechts · 2 Finger</td><td>Kamera drehen · zoomen</td></tr>
+        <tr><td>🦷</td><td>Zuschnappen</td></tr>
+        <tr><td>⤴️</td><td>Springen – im Lauf: Sprungangriff!</td></tr>
+        <tr><td>🐾</td><td>Schleichen an/aus</td></tr>
+        <tr><td>✋ / Hinweis antippen</td><td>Höhle, Junge füttern, schlafen, Beeren, Freunde</td></tr>
+        <tr><td>🍖</td><td>Futter fressen</td></tr>
+        <tr><td>📜 · 🗺️ · ☰</td><td>Aufgaben · Karte · Pause</td></tr>
+      </table>
+      <table class="kb">
         <tr><td><kbd>W A S D</kbd> / Pfeile</td><td>Laufen</td></tr>
         <tr><td><kbd>Shift</kbd></td><td>Rennen</td></tr>
         <tr><td><kbd>C</kbd></td><td>Schleichen (Beute merkt dich später)</td></tr>
@@ -159,6 +179,12 @@
       <p id="ask-text"></p>
       <div class="row"><button id="ask-no">Abbrechen</button><button id="ask-yes" class="big">Ja</button></div>
     </div>
+  </div>
+
+  <div id="rotate">
+    <div class="rot-icon">📱↻</div>
+    <div class="rot-text">Dreh dein Handy quer – dann hast du die beste Sicht!</div>
+    <button id="btn-rotate-ok">Trotzdem hochkant spielen</button>
   </div>
 
   <div id="loading">

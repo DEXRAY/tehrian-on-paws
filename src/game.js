@@ -12,6 +12,7 @@ import { makeFoodGeometry } from './decor.js';
 import { sharedMaterial, focusUniform } from './models.js';
 import { weightedPick, angleDiff, clamp, smoothstep } from './util.js';
 import { storage } from './storage.js';
+import { LOW_DETAIL, IS_TOUCH } from './device.js';
 
 const WORLD_SEED = 4242;
 const SAVE_KEY = 'tehrian_save_v1';
@@ -41,23 +42,26 @@ export class Game {
     this.audio = audio;
     this.input = input;
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 140);
+    // Auf dem Handy etwas kürzere Sichtweite (Nebel verdeckt den Rand)
+    this.camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, LOW_DETAIL ? 108 : 140);
     this.scene.background = SKY.day.clone();
-    this.scene.fog = new THREE.Fog(0xbfe3c8, 40, 125);
+    this.scene.fog = LOW_DETAIL ? new THREE.Fog(0xbfe3c8, 32, 98) : new THREE.Fog(0xbfe3c8, 40, 125);
+    this.viewR = LOW_DETAIL ? 60 : 78;
 
     this.hemi = new THREE.HemisphereLight(0xd8f0ff, 0x6a8050, 1.6);
     this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xfff2d6, 2.6);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    const sm = LOW_DETAIL ? 1024 : 2048, sr = LOW_DETAIL ? 26 : 34;
+    this.sun.shadow.mapSize.set(sm, sm);
     const sc = this.sun.shadow.camera;
-    sc.left = -34; sc.right = 34; sc.top = 34; sc.bottom = -34; sc.near = 1; sc.far = 180;
+    sc.left = -sr; sc.right = sr; sc.top = sr; sc.bottom = -sr; sc.near = 1; sc.far = 180;
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.03;
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
 
-    this.world = new World(this.scene, WORLD_SEED);
+    this.world = new World(this.scene, WORLD_SEED, { low: LOW_DETAIL });
     this.fx = new Particles(this.scene);
     this.overlay = new Overlay(document.getElementById('overlay'), this.camera);
     this.telegraphs = new Telegraphs(this.scene);
@@ -78,8 +82,8 @@ export class Game {
     this.packTarget = null;
     this.s = null;
     this.camYaw = 0.7;
-    this.camPitch = 0.42;
-    this.camDist = 8.5;
+    this.camPitch = LOW_DETAIL ? 0.6 : 0.42;
+    this.camDist = LOW_DETAIL ? 10 : 8.5;
     this.camTarget = new THREE.Vector3(0, 1.5, 0);
     this.shakeT = 0;
     this.respawnT = 0;
@@ -594,6 +598,8 @@ export class Game {
 
   interactionPrompt(it) {
     const s = this.s;
+    // Aktion als antippbares Feld (Touch) bzw. mit Tastenhinweis (Tastatur)
+    const act = (a, key, label) => `<span class="act" data-act="${a}"><b>${IS_TOUCH ? '👆' : key}</b> ${label}</span>`;
     if (!it) {
       // Dornenhecke voraus?
       const p = this.player;
@@ -608,18 +614,18 @@ export class Game {
     switch (it.type) {
       case 'befriend':
         if (!this.stranger) return null;
-        return s.food >= 2 ? `<b>E</b> ${this.stranger.name} 2 🍖 schenken und Freundschaft schließen` : `💕 ${this.stranger.name} möchte gern 2 🍖 Futter. Geh jagen und komm zurück!`;
+        return s.food >= 2 ? act('interact', 'E', `${this.stranger.name} 2 🍖 schenken und Freundschaft schließen`) : `💕 ${this.stranger.name} möchte gern 2 🍖 Futter. Geh jagen und komm zurück!`;
       case 'claim':
-        return s.den == null ? '<b>E</b> Höhle beziehen (euer Zuhause & Schlafplatz)' : '<b>E</b> In diese Höhle umziehen';
+        return s.den == null ? act('interact', 'E', 'Höhle beziehen (euer Zuhause & Schlafplatz)') : act('interact', 'E', 'In diese Höhle umziehen');
       case 'den': {
         const hungry = this.babies.find((b) => b.data.fed < 3);
         const parts = [];
-        if (hungry) parts.push(s.food > 0 ? `<b>E</b> ${hungry.name} füttern (${hungry.data.fed}/3)` : `${hungry.name} hat Hunger – bring Futter!`);
-        parts.push(`<b>${hungry && s.food > 0 ? 'Z' : 'E'}</b> Schlafen bis zum Morgen`);
+        if (hungry) parts.push(s.food > 0 ? act('interact', 'E', `${hungry.name} füttern (${hungry.data.fed}/3)`) : `${hungry.name} hat Hunger – bring Futter!`);
+        parts.push(act('sleep', 'Z', 'Schlafen bis zum Morgen'));
         return '🏠 ' + parts.join(' · ');
       }
       case 'berry':
-        return '<b>E</b> Beeren naschen';
+        return act('interact', 'E', 'Beeren naschen');
       default: return null;
     }
   }
@@ -928,7 +934,15 @@ export class Game {
       if (d < 85) {
         c.think(dt, this.time);
         c.physics(dt);
-        c.root.visible = d < 78;
+        c.root.visible = d < this.viewR;
+        if (LOW_DETAIL) {
+          // Auf dem Handy werfen nur nahe Tiere Schatten
+          const sh = d < 22;
+          if (c.castsShadow !== sh) {
+            c.castsShadow = sh;
+            c.root.traverse((o) => { if (o.isMesh) o.castShadow = sh; });
+          }
+        }
         if (c.root.visible) c.updateVisual(dt, this.time);
       } else c.root.visible = false;
     }
@@ -1113,6 +1127,13 @@ export class Game {
       target = new THREE.Vector3(0, this.world.heightAt(0, 2.5) + 0.75, 2.5);
       this.camYaw += input.dragX * -0.008;
       yaw = this.camYaw; pitch = 0.18; dist = 4.2;
+      // Auf kleinen Bildschirmen das Tier nach rechts rücken (links liegt das Menü)
+      if (document.body.classList.contains('compact')) {
+        const k = 1.35 * Math.min(2.4, this.camera.aspect) / 2;
+        target.x -= Math.cos(yaw) * k;
+        target.z += Math.sin(yaw) * k;
+        dist = 4.6;
+      }
     } else {
       this.camYaw -= input.dragX * 0.006;
       this.camPitch = clamp(this.camPitch + input.dragY * 0.004, 0.1, 1.25);

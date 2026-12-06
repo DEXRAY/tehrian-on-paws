@@ -10,6 +10,22 @@ erschöpft ist, wacht in der Höhle wieder auf.
 
 ## Spielen
 
+**Online spielen: https://dexray.github.io/tehrian-on-paws/**
+
+### Auf dem Handy (optimiert für iPhone 13 mini)
+
+- Handy quer halten.
+- In Safari über **Teilen → „Zum Home-Bildschirm“** hinzufügen. Dann startet das Spiel im Vollbild
+  wie eine App, mit Fuchs-Icon.
+- Linker Daumen: Der Joystick erscheint dort, wo du hintippst. Ganz nach außen schieben = rennen.
+- Rechte Bildschirmseite: wischen dreht die Kamera, mit zwei Fingern zoomen.
+- Knöpfe: 🦷 zuschnappen, ⤴️ springen, 🐾 schleichen an/aus, ✋ Aktion, 🍖 fressen.
+  Hinweise am unteren Rand (z. B. „Höhle beziehen“) kann man direkt antippen.
+- Auf dem Handy werden automatisch weniger kleine Pflanzen gezeichnet, die Sichtweite ist etwas kürzer und
+  die Schatten sind einfacher. So läuft das Spiel flüssiger.
+
+### Lokal starten
+
 Das Spiel ist eine reine statische Webseite ohne Build-Schritt. Wegen der JavaScript-Module muss es
 über einen kleinen Webserver geöffnet werden, ein Doppelklick auf `index.html` reicht nicht:
 
@@ -18,9 +34,6 @@ python3 -m http.server 8000
 ```
 
 Danach im Browser `http://localhost:8000` öffnen.
-
-Alternativ kann das Repository direkt über **GitHub Pages** veröffentlicht werden
-(Settings → Pages → Branch `main`, Ordner `/`).
 
 ## Was es gibt
 
@@ -76,3 +89,5 @@ Auf Tablets und Handys erscheinen automatisch ein Joystick und Touch-Knöpfe.
 | `src/player.js` | Spielfigur |
 | `src/game.js` | Spiellogik, Rudel, Höhle, Level, Aufgaben, Tag/Nacht, Speichern |
 | `src/ui.js` | Menüs, HUD, Karte |
+| `src/input.js` | Tastatur, Maus, Touch-Joystick |
+| `src/device.js` | Erkennung von Handy, Touch und iOS |
