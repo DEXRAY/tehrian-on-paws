@@ -9,6 +9,7 @@ const SM = !!GFX.smooth;
 // Realistische Grafik: natürliche Proportionen, kleinere Augen, Fell aus Schichten
 const REAL = !!GFX.real;
 import { furMaterial, furShells } from './fur.js';
+import { buildRealPredator } from './realanimals.js';
 
 function realisticParams(p) {
   const small = p.bodyL <= 7; // Maus, Hamster & Co. haben auch in echt große Köpfe
@@ -534,7 +535,7 @@ function buildTurtle(p, c, opt) {
   };
 }
 
-const BUILDERS = { quad: buildQuad, bird: buildBird, frog: buildFrog, lizard: buildLizard, turtle: buildTurtle };
+const BUILDERS = { quad: (p, c, opt) => (REAL && p.kind ? buildRealPredator(p, c, opt) : buildQuad(p, c, opt)), bird: buildBird, frog: buildFrog, lizard: buildLizard, turtle: buildTurtle };
 const partsCache = new Map();
 
 function getParts(model, params, colors, opt) {
@@ -561,7 +562,7 @@ export function createRig(model, params, colors, size, opt = {}) {
   inner.scale.setScalar(scale);
   // Fell (nur Säugetiere, nur realistische Grafik)
   const furOn = REAL && GFX.furShells > 0 && model === 'quad' && opt.fur !== false;
-  const furMat = furOn ? (sharedFur || (sharedFur = furMaterial(GFX.furShells, 0.42, 7))) : null;
+  const furMat = furOn ? (sharedFur || (sharedFur = furMaterial(GFX.furShells, 0.32, 8))) : null;
   const fur = [];
   const mk = (geo) => {
     const m = new THREE.Mesh(geo, material);

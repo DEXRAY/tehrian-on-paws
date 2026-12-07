@@ -54,6 +54,16 @@ export const GFX = (() => {
     if (g.dprMax) g.dprMax = Math.min(g.dprMax, 1.5);
     g.ao = false;
     if (g.furShells) g.furShells = Math.min(g.furShells, 4);
+    if (g.real) {
+      // Handy: realistisch, aber schlank (keine Nachbearbeitung, weniger Gras, schlankere Bäume)
+      g.lite = true;
+      g.grass = Math.min(Math.round(GFX_LEVELS[GFX_LEVEL].grass * 0.3), 16000);
+      g.grassR = 20;
+      g.furShells = 3;
+      g.shadowSize = 1024;
+      g.shadowRadius = 2;
+      g.dprMax = 1.25;
+    }
   }
   return g;
 })();

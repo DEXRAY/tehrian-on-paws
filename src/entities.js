@@ -2,6 +2,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { createRig, animateRig } from './models.js';
 import { creatureMaterial } from './materials.js';
+import { GFX } from './gfx.js';
 import { biomeAt, WORLD_R, WATER_Y } from './world.js';
 import { turnTowards, angleDiff } from './util.js';
 
@@ -189,7 +190,7 @@ export class Creature {
     if (this.happy > 0) this.happy -= dt;
     // Fell nur in der Nähe der Kamera zeichnen (spart viel Grafikleistung)
     if (this.rig.fur && this.rig.fur.length) {
-      const near = !this.seeAmt && this.root.visible && this.game.camera.position.distanceToSquared(this.pos) < 225;
+      const near = !this.game.furOff && !this.seeAmt && this.root.visible && this.game.camera.position.distanceToSquared(this.pos) < (GFX.lite ? 64 : 225);
       if (near !== this.furOn) { this.furOn = near; for (const f of this.rig.fur) f.visible = near; }
     }
     if (this.flash > 0) {

@@ -4,6 +4,10 @@
 import * as THREE from '../vendor/three.module.js';
 import { decorAtlas, REG, groundTextures } from './realtex.js';
 import { timeUniform, focusUniform } from './materials.js';
+import { GFX } from './gfx.js';
+
+// Handy: schlankere Modelle (weniger Blätter und Ringe)
+const LITE = !!GFX.lite;
 
 const V3 = THREE.Vector3;
 
@@ -183,7 +187,7 @@ function growBranch(g, r, P, start, dir, len, rad, lvl, tips, ground) {
     pts.push(p);
     rads.push(rad * (1 - 0.7 * (i / n)));
   }
-  const seg = lvl === 0 ? 9 : lvl === 1 ? 6 : 4;
+  const seg = LITE ? (lvl === 0 ? 7 : lvl === 1 ? 5 : 3) : lvl === 0 ? 9 : lvl === 1 ? 6 : 4;
   g.tube(pts, rads, seg, P.bark, P.barkC, (q) => [Math.max(0, q.y - 1.5) * 0.05 * (lvl + 1), 0, 0, 0], lvl === 0 ? 2 : 1, lvl === P.levels);
   if (lvl < P.levels) {
     const kids = P.kids[lvl];
@@ -216,8 +220,8 @@ function makeTree(kind, seed, snow = 0) {
     for (const t of tips) crown.add(t);
     crown.divideScalar(tips.length);
     for (const t of tips) {
-      if (r() < 0.35) continue;
-      leafCards(g, r, t, P.leafN, P.leafS, P.leaf, crown, P.leafC, Math.max(0, t.y - 1.5) * 0.06, snow, P.droop || 0);
+      if (r() < (LITE ? 0.55 : 0.35)) continue;
+      leafCards(g, r, t, P.leafN, P.leafS * (LITE ? 1.2 : 1), P.leaf, crown, P.leafC, Math.max(0, t.y - 1.5) * 0.06, snow, P.droop || 0);
     }
   }
   return g.geometry();
@@ -242,7 +246,7 @@ function makePine(seed, snow = 0) {
       const m = s.clone().lerp(e, 0.5); m.y += L * 0.06;
       g.tube([s, m, e], [0.05 * (1 - t) + 0.015, 0.03, 0.01], 3, REG.barkPine, [1, 1, 1], (q) => [Math.max(0, q.y - 2) * 0.015 + 0.02, 0, 0, 0], 1);
       // Nadelkarten liegen flach entlang des Astes
-      const cards = Math.max(2, Math.round(L / 0.38));
+      const cards = Math.max(2, Math.round(L / (LITE ? 0.55 : 0.38)));
       for (let c = 0; c < cards; c++) {
         const tt = (c + 0.5) / cards;
         const at = s.clone().lerp(e, tt);
@@ -279,7 +283,7 @@ function makeBush(seed, rect, cl, size, snow = 0, canes = false) {
     g.tube([s, m, e], [0.04, 0.025, 0.01], 3, REG.barkOak, canes ? col(0x7a4a5a) : [0.9, 0.85, 0.8], (q) => [q.y * 0.04, 0, 0, 0], 1);
     tips.push(m, e, s.clone().lerp(m, 0.6));
   }
-  for (const t of tips) leafCards(g, r, t, canes ? 3 : 4, size * 0.75, rect, crown, cl, t.y * 0.05 + 0.01, snow);
+  for (const t of tips) leafCards(g, r, t, LITE ? 2 : canes ? 3 : 4, size * (LITE ? 0.9 : 0.75), rect, crown, cl, t.y * 0.05 + 0.01, snow);
   return g.geometry();
 }
 

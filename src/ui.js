@@ -6,6 +6,7 @@ import { storage } from './storage.js';
 import { IS_TOUCH, IS_IOS, IS_STANDALONE } from './device.js';
 import { GFX_LEVELS, GFX_LEVEL, DEFAULT_GFX, setGfxLevel } from './gfx.js';
 import { K, keys } from './keys.js';
+import { checkForUpdate, applyUpdate } from './update.js';
 
 const $ = (id) => document.getElementById(id);
 const ICON = { fox: '🦊', lynx: '🐱', wolf: '🐺' };
@@ -53,12 +54,14 @@ export class UI {
     const g = this.game;
     $('btn-continue').onclick = () => {
       this.click();
-      this.showScreen(null);
-      if (!g.continueGame()) { this.toast('Spielstand konnte nicht geladen werden.', 'warn'); this.showScreen('title'); }
+      this.withUpdateCheck('continue', () => {
+        this.showScreen(null);
+        if (!g.continueGame()) { this.toast('Spielstand konnte nicht geladen werden.', 'warn'); this.showScreen('title'); }
+      });
     };
     $('btn-new').onclick = () => {
       this.click();
-      this.openCreate();
+      this.withUpdateCheck('new', () => this.openCreate());
     };
     $('btn-help-title').onclick = () => { this.click(); this.helpReturn = 'title'; this.showScreen('help'); };
     $('btn-help-close').onclick = () => { this.click(); this.showScreen(this.helpReturn || 'pause'); };
@@ -99,6 +102,11 @@ export class UI {
       this.click();
       this.refreshSettings();
     };
+    $('btn-fps').onclick = () => {
+      storage.set('top_fps', storage.get('top_fps') === 'on' ? 'off' : 'on');
+      this.click();
+      this.refreshSettings();
+    };
     $('btn-quests-close').onclick = () => { this.click(); this.showScreen(null); };
     $('btn-map-close').onclick = () => { this.click(); this.showScreen(null); };
     $('btn-menu').onclick = () => { this.click(); this.togglePause(); };
@@ -116,6 +124,23 @@ export class UI {
       for (const id of ['btn-menu', 'btn-quests-m', 'btn-map-m']) $(id).title = $(id).title.replace(/ \(.*\)$/, '');
       $('hud-food').title = 'Futter in den Pfoten';
     }
+  }
+
+  // Vor dem Spielstart nach einer neuen Version suchen und sie gegebenenfalls laden
+  async withUpdateCheck(kind, go) {
+    if (this.checking) return;
+    this.checking = true;
+    const btn = $(kind === 'new' ? 'btn-new' : 'btn-continue');
+    const old = btn.textContent;
+    btn.textContent = '⏳ Suche nach Updates …';
+    const info = await checkForUpdate();
+    btn.textContent = old;
+    this.checking = false;
+    if (!info) { go(); return; }
+    storage.set('top_after_update', kind);
+    $('loading-text').textContent = 'Neue Version wird geladen …';
+    $('loading').classList.remove('hidden');
+    applyUpdate(info, (p) => { $('loading-text').textContent = `Neue Version wird geladen … ${Math.round(p * 100)} %`; });
   }
 
   // Eigener Bestätigungsdialog (confirm() ist nicht überall erlaubt)
@@ -157,6 +182,7 @@ export class UI {
     $('btn-gfx').textContent = gfxLabel;
     $('btn-gfx-title').textContent = gfxLabel;
     $('btn-shadows').textContent = 'Schatten: ' + (storage.get('top_shadows') === 'off' ? 'Aus' : 'An');
+    $('btn-fps').textContent = '📈 Bildrate anzeigen: ' + (storage.get('top_fps') === 'on' ? 'An' : 'Aus');
     const snd = 'Ton: ' + (this.audio.muted ? 'Aus' : 'An');
     $('btn-sound').textContent = snd;
     $('btn-sound-title').textContent = '🔊 ' + snd;

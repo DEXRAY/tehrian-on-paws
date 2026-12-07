@@ -61,7 +61,7 @@ export class VoxBuilder {
   geometry(scale = 1, offset = null) {
     // Weiche Grafikstufen: organische Form statt Klötzchen
     if (GFX.smooth && this.profile !== 'voxel' && this.boxes.length) {
-      let step = this.profile === 'animal' ? GFX.animalStep : this.profile === 'cloud' ? 1.5 : GFX.decorStep;
+      let step = this.profile === 'animal' || this.profile === 'realanimal' ? GFX.animalStep : this.profile === 'cloud' ? 1.5 : GFX.decorStep;
       if (this.fine) step = Math.min(step, 0.4);
       if (this.coarse) step *= 1.6;
       return smoothGeometry(this.boxes, this.profile, step, scale, offset);

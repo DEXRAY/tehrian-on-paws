@@ -891,7 +891,8 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
 
   update(dt, time, cam) {
     if (cam) {
-      const RS = this.low ? 42 : 58, RB = this.low ? 100 : 128;
+      const k = this.viewK || 1;
+      const RS = (this.low ? 42 : 58) * k, RB = (this.low ? 100 : 128) * k;
       for (const c of this.chunks) c.mesh.visible = Math.hypot(c.x - cam.x, c.z - cam.z) - c.half < (c.small ? RS : RB);
     }
     for (const c of this.clouds) {

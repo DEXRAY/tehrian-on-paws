@@ -294,6 +294,10 @@ body.touch .help .tc { display: table; }
 #t-use { right: calc(24px + var(--sr)); bottom: calc(110px + var(--sb)); width: 62px; height: 62px; font-size: 27px; background: #fff1c8; }
 #t-sneak { right: calc(104px + var(--sr)); bottom: calc(88px + var(--sb)); width: 52px; height: 52px; font-size: 22px; }
 
+/* Bildratenanzeige */
+#fps { position: absolute; left: 50%; top: calc(4px + var(--st)); transform: translateX(-50%); background: rgba(0,0,0,0.55); color: #fff; font: 700 12px system-ui, sans-serif; padding: 2px 8px; border-radius: 8px; pointer-events: none; }
+#fps.hidden { display: none; }
+
 /* Fortschrittsring beim Gedrückthalten */
 #hold {
   position: absolute; left: 50%; top: 38%; width: 74px; height: 74px; margin: -37px 0 0 -37px; border-radius: 50%;

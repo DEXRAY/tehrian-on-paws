@@ -7,6 +7,7 @@ import { Audio } from './audio.js';
 import { storage } from './storage.js';
 import { GFX } from './gfx.js';
 import { RealPost } from './realism.js';
+import { PerfGovernor } from './perf.js';
 
 const canvas = document.getElementById('game');
 let renderer;
@@ -27,11 +28,12 @@ if (GFX.real) {
   renderer.toneMappingExposure = 1.05;
 }
 let post = null;
+let perfScale = 1; // vom Leistungsregler gesetzt
 
 function applyDisplay() {
   // Pixel-Stufen rendern mit wenigen Bildzeilen und vergrößern ohne Glätten
   const pixel = GFX.pixelLines > 0;
-  const ratio = pixel ? Math.min(1, Math.max(0.2, GFX.pixelLines / window.innerHeight)) : Math.min(window.devicePixelRatio || 1, GFX.dprMax || 1);
+  const ratio = pixel ? Math.min(1, Math.max(0.2, GFX.pixelLines / window.innerHeight)) : Math.min(window.devicePixelRatio || 1, GFX.dprMax || 1) * perfScale;
   renderer.setPixelRatio(ratio);
   renderer.setSize(window.innerWidth, window.innerHeight);
   if (post) post.setSize(window.innerWidth, window.innerHeight, ratio);
@@ -60,7 +62,30 @@ function start() {
   game = new Game(renderer, audio, input);
   const ui = new UI(game, input, audio, applyDisplay);
   game.ui = ui;
-  if (GFX.real) post = new RealPost(renderer, game.scene, game.camera);
+  if (GFX.real && !GFX.lite) post = new RealPost(renderer, game.scene, game.camera);
+  // Leistungsregler: erst Auflösung, dann nacheinander teure Effekte
+  const grassScale = (k) => { if (!game.grass) return false; const g = game.grass.mesh.geometry; const n = Math.floor(g.instanceCount * k); if (n < 2000) return false; g.instanceCount = n; return true; };
+  const perf = new PerfGovernor((s) => { if (GFX.pixelLines > 0) return; perfScale = s; applyDisplay(); }, [
+    () => { if (post && post.gtao && post.gtao.enabled) { post.gtao.enabled = false; return true; } return false; },
+    () => { if (post && post.bloom.enabled) { post.bloom.enabled = false; return true; } return false; },
+    () => grassScale(0.6),
+    () => { if (game.furOff) return false; game.furOff = true; return true; },
+    () => {
+      const sh = game.sun.shadow;
+      if (sh.mapSize.x <= 512) return false;
+      sh.mapSize.set(sh.mapSize.x / 2, sh.mapSize.y / 2);
+      if (sh.map) { sh.map.dispose(); sh.map = null; }
+      return true;
+    },
+    () => { if ((game.world.viewK || 1) < 0.9) return false; game.world.viewK = 0.75; game.camera.far *= 0.85; game.camera.updateProjectionMatrix(); game.scene.fog.near *= 0.8; game.scene.fog.far *= 0.85; return true; },
+    () => grassScale(0.5),
+    () => { if (post) { post.grade.enabled = false; } if (!renderer.shadowMap.enabled) return false; renderer.shadowMap.enabled = false; game.scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); return true; },
+  ], { onDegrade: (i) => { if (i === 1 || !perfToast) { perfToast = true; if (game.mode === 'play') ui.toast('Die Grafik wird für flüssiges Spielen etwas vereinfacht.', 'tip'); } } });
+  let perfToast = false;
+  window.__perf = perf;
+  // Bildratenanzeige (im Pausenmenü einschaltbar)
+  const fpsEl = document.getElementById('fps');
+  let fpsT = 0, fpsN = 0, fpsAcc = 0;
   applyDisplay();
   window.addEventListener('resize', applyDisplay);
   window.addEventListener('orientationchange', () => setTimeout(applyDisplay, 250));
@@ -72,9 +97,19 @@ function start() {
 
   let last = performance.now();
   function frame(now) {
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const rawDt = (now - last) / 1000;
+    const dt = Math.min(0.05, rawDt);
     last = now;
     requestAnimationFrame(frame);
+    perf.frame(rawDt);
+    if (storage.get('top_fps') === 'on') {
+      fpsAcc += rawDt; fpsN++;
+      if (fpsAcc >= 0.5) {
+        fpsEl.textContent = `${Math.round(fpsN / fpsAcc)} FPS · ${Math.round(perf.scale * 100)} %`;
+        fpsAcc = 0; fpsN = 0;
+      }
+      fpsEl.classList.remove('hidden');
+    } else if (!fpsEl.classList.contains('hidden')) fpsEl.classList.add('hidden');
     try {
       ui.handleInput();
       if (ui.isBlocking()) input.endFrame();
@@ -87,6 +122,14 @@ function start() {
     }
   }
   requestAnimationFrame(frame);
+  // Nach einem Update direkt weiter (neues Abenteuer bzw. Spielstand)
+  const after = storage.get('top_after_update');
+  if (after) {
+    storage.remove('top_after_update');
+    if (after === 'new') ui.openCreate();
+    else if (game.hasSave()) { ui.showScreen(null); if (!game.continueGame()) ui.showScreen('title'); }
+    setTimeout(() => ui.toast('✨ Das Spiel wurde auf die neueste Version aktualisiert.', 'big'), 600);
+  }
   // Nach einem Grafikwechsel direkt weiterspielen
   if (storage.get('top_resume') === '1') {
     storage.remove('top_resume');

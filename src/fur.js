@@ -8,13 +8,13 @@ export function furMaterial(shells, len, density) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float gloss;\nvarying float vGl;\nvarying vec3 vFP;\nvarying float vSh;')
+      .replace('#include <common>', '#include <common>\nattribute float gloss;\nattribute float furLen;\nvarying float vGl;\nvarying vec3 vFP;\nvarying float vSh;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 vSh = float(gl_InstanceID + 1) / ${shells.toFixed(1)};
-vGl = gloss;
+vGl = max(gloss, 1.0 - step(0.05, furLen));
 vFP = position;
-transformed += normalize(objectNormal) * vSh * ${len.toFixed(3)};
-transformed.y -= vSh * vSh * ${(len * 0.4).toFixed(3)};`);
+transformed += normalize(objectNormal) * vSh * ${len.toFixed(3)} * furLen;
+transformed.y -= vSh * vSh * ${(len * 0.4).toFixed(3)} * furLen;`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 varying float vGl;

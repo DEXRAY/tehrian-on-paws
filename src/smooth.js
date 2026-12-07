@@ -3,10 +3,14 @@
 // (Abstandsfeld / Signed Distance Field) und dann als Oberfläche extrahiert (Surface Nets).
 import * as THREE from '../vendor/three.module.js';
 
-const TAG = { none: 0, leaf: 1, gloss: 2, sway: 3, decal: 4, decalg: 5, eye: 2, nose: 2 };
+const TAG = { none: 0, leaf: 1, gloss: 2, sway: 3, decal: 4, decalg: 5, eye: 2, nose: 2, short: 6, long: 7, xlong: 8, decalS: 9 };
+// Felllänge je Etikett (realistische Tiere)
+const FUR = { 6: 0.35, 7: 1.5, 8: 2.0 };
 
 const PROFILES = {
   animal: { round: 2.8, blend: 1.1, amp: 0, freq: 0, soft: 0.22, maxCells: 7 },
+  // realistische Tiere: ganz runde Körperteile, weiche Übergänge in Form und Farbe
+  realanimal: { round: 99, blend: 0.85, amp: 0, freq: 0, soft: 0.3, maxCells: 7 },
   decor: { round: 1.8, blend: 1.0, amp: 0.75, freq: 0.55, soft: 0.3, maxCells: 5.5 },
   cloud: { round: 3.5, blend: 3.5, amp: 2.6, freq: 0.16, soft: 1, maxCells: 14 },
 };
@@ -45,9 +49,10 @@ export function smoothGeometry(boxes, profileName, baseStep, scale = 1, offset =
   const minHalf = step * 0.62;
 
   // Quader einteilen: Formkörper, aufgemalte Details (sehr dünn) und Augen (eigene Kugeln)
-  const prims = [], decals = [], eyes = [], sparkles = [], balls = [];
+  const prims = [], decals = [], eyes = [], sparkles = [], balls = [], realEyes = [];
   for (const b of boxes) {
     if (b[7] === 'eye') { eyes.push(b); continue; }
+    if (b[7] === 'eyer') { realEyes.push(b); continue; }
     if (b[7] === 'ball') { balls.push(b); continue; }
     if (b[7] === 'decalg') { sparkles.push(b); continue; }
     const tag = TAG[b[7]] ?? 0;
@@ -55,9 +60,9 @@ export function smoothGeometry(boxes, profileName, baseStep, scale = 1, offset =
     const mn = Math.min(dx, dy, dz);
     tmpC.setHex(b[6]);
     const col = [tmpC.r, tmpC.g, tmpC.b];
-    if (tag === 4 || tag === 5 || mn <= 0.32) {
+    if (tag === 4 || tag === 5 || tag === 9 || mn <= 0.32) {
       const thin = dx === mn ? 0 : dy === mn ? 1 : 2;
-      decals.push({ b, col, gloss: tag === 5 ? 1 : 0, thin });
+      decals.push({ b, col, gloss: tag === 5 ? 1 : 0, thin, fur: tag === 9 ? 0.3 : -1 });
       continue;
     }
     let hx = Math.max(dx / 2, minHalf), hy = Math.max(dy / 2, minHalf), hz = Math.max(dz / 2, minHalf);
@@ -66,6 +71,7 @@ export function smoothGeometry(boxes, profileName, baseStep, scale = 1, offset =
       cx: (b[0] + b[3]) / 2, cy: (b[1] + b[4]) / 2, cz: (b[2] + b[5]) / 2,
       ix: hx - r, iy: hy - r, iz: hz - r, r, col,
       leaf: tag === 1 ? 1 : 0, gloss: tag === 2 ? 1 : 0, sway: tag === 1 || tag === 3 ? 1 : 0,
+      fur: tag === 2 ? 0 : FUR[tag] ?? 1,
     });
   }
   const n = prims.length;
@@ -200,6 +206,7 @@ export function smoothGeometry(boxes, profileName, baseStep, scale = 1, offset =
   const col = new Float32Array(vcount * 3);
   const gloss = new Float32Array(vcount);
   const sway = new Float32Array(vcount);
+  const furA = new Float32Array(vcount);
   const soft = P.soft;
   const eT = 0.3 + step * 1.1;
   for (let v = 0; v < vcount; v++) {
@@ -207,7 +214,7 @@ export function smoothGeometry(boxes, profileName, baseStep, scale = 1, offset =
     field(x, y, z);
     let dmin = 1e9, imin = 0;
     for (let i = 0; i < n; i++) if (dists[i] < dmin) { dmin = dists[i]; imin = i; }
-    let r = 0, g = 0, b = 0, ws = 0, gl = 0, sw = 0;
+    let r = 0, g = 0, b = 0, ws = 0, gl = 0, sw = 0, fu = 0;
     if (prims[imin].gloss) {
       [r, g, b] = prims[imin].col; ws = 1; gl = 1;
     } else {
@@ -216,16 +223,17 @@ export function smoothGeometry(boxes, profileName, baseStep, scale = 1, offset =
         if (w < 0.01) continue;
         const c = prims[i].col;
         r += c[0] * w; g += c[1] * w; b += c[2] * w; ws += w;
-        gl += prims[i].gloss * w; sw += prims[i].sway * w;
+        gl += prims[i].gloss * w; sw += prims[i].sway * w; fu += prims[i].fur * w;
       }
     }
-    r /= ws; g /= ws; b /= ws; gl /= ws; sw /= ws;
+    r /= ws; g /= ws; b /= ws; gl /= ws; sw /= ws; fu /= ws;
     for (const d of decals) {
       const bb = d.b;
       const ex = d.thin === 0 ? eT : 0.12, ey = d.thin === 1 ? eT : 0.12, ez = d.thin === 2 ? eT : 0.12;
       if (x >= bb[0] - ex && x <= bb[3] + ex && y >= bb[1] - ey && y <= bb[4] + ey && z >= bb[2] - ez && z <= bb[5] + ez) {
         [r, g, b] = d.col;
         gl = d.gloss;
+        if (d.fur >= 0) fu = d.fur;
       }
     }
     // feine Farbvariation für einen natürlicheren Look
@@ -233,14 +241,45 @@ export function smoothGeometry(boxes, profileName, baseStep, scale = 1, offset =
     col[v * 3] = r * vn; col[v * 3 + 1] = g * vn; col[v * 3 + 2] = b * vn;
     gloss[v] = gl;
     sway[v] = sw;
+    furA[v] = fu;
   }
 
-  return finish(pos, nor, col, gloss, sway, idx);
+  return finish(pos, nor, col, gloss, sway, idx, furA);
 
   // Abschluss: Augen, Kugeln, Skalierung, Geometrie
-  function finish(pos, nor, col, gloss, sway, idx) {
+  function finish(pos, nor, col, gloss, sway, idx, furIn) {
     // Augen: glänzende Halbkugeln mit Iris, Pupille und kleinen Lichtpunkten
     const posA = pos, norA = Array.from(nor), colA = Array.from(col), glA = Array.from(gloss), swA = Array.from(sway), idxA = idx;
+    const fuA = furIn ? Array.from(furIn) : new Array(pos.length / 3).fill(1);
+    // Realistische Augen: auf die Kopfoberfläche gesetzt, nur flach gewölbt, mandelförmig und leicht schräg
+    for (const b of realEyes) {
+      const cx = (b[0] + b[3]) / 2, cy = (b[1] + b[4]) / 2;
+      const rx = (b[3] - b[0]) / 2, ry = (b[4] - b[1]) / 2, rz = Math.min(rx, ry) * 0.75;
+      let zs = b[5];
+      if (n) {
+        let z = b[5] + 2.5;
+        while (z > b[5] - 6 && field(cx, cy, z) > 0) z -= 0.03;
+        zs = z;
+      }
+      const e2 = 0.05;
+      const gn = n ? new THREE.Vector3(field(cx + e2, cy, zs) - field(cx - e2, cy, zs), field(cx, cy + e2, zs) - field(cx, cy - e2, zs), field(cx, cy, zs + e2) - field(cx, cy, zs - e2)).normalize() : new THREE.Vector3(0, 0, 1);
+      const F = gn.multiplyScalar(0.55).add(new THREE.Vector3(Math.sign(cx) * 0.12, 0, 0.45)).normalize();
+      const U0 = new THREE.Vector3(0, 1, 0);
+      let R = new THREE.Vector3().crossVectors(U0, F).normalize();
+      let U = new THREE.Vector3().crossVectors(F, R).normalize();
+      const sl = Math.sign(cx) * 0.24; // äußerer Augenwinkel etwas höher
+      const R2 = R.clone().multiplyScalar(Math.cos(sl)).addScaledVector(U, Math.sin(sl));
+      U = U.clone().multiplyScalar(Math.cos(sl)).addScaledVector(R, -Math.sin(sl));
+      R = R2;
+      const C = new THREE.Vector3(cx, cy, zs).addScaledVector(F, -rz * 0.62);
+      addEllipsoid(C.x, C.y, C.z, rx, ry, rz, b[6], 1, 32, 18, irisColor(b[6], Math.sign(cx), true), { R, U, F });
+      // ein kleiner Lichtpunkt
+      const hu = 0.28, hv = 0.3;
+      const hz = Math.sqrt(Math.max(0, 1 - hu * hu - hv * hv));
+      const hp = C.clone().addScaledVector(R, hu * rx).addScaledVector(U, hv * ry).addScaledVector(F, hz * rz);
+      const hr = Math.min(rx, ry) * 0.16;
+      addEllipsoid(hp.x, hp.y, hp.z, hr, hr, hr * 0.5, 0xffffff, 1, 8, 6, null, { R, U, F });
+    }
     if (eyes.length) {
       const ell = [];
       for (const b of eyes) {
@@ -263,10 +302,10 @@ export function smoothGeometry(boxes, profileName, baseStep, scale = 1, offset =
     }
     // Farbe eines Auges je nach Richtung: Pupille (leicht zur Nase gerückt), Iris mit hellerem
     // unterem Rand, dunkler Ring außen
-    function irisColor(hex, side) {
+    function irisColor(hex, side, real) {
       const iris = new THREE.Color(hex);
       const light = iris.clone().lerp(new THREE.Color(0xffe2b8), 0.45);
-      const ring = iris.clone().multiplyScalar(0.32);
+      const ring = real ? new THREE.Color(0x0c0806) : iris.clone().multiplyScalar(0.32);
       const pupil = new THREE.Color(0x120b0e);
       const out = new THREE.Color();
       const cxp = -side * 0.1, cyp = -0.03;
@@ -279,11 +318,11 @@ export function smoothGeometry(boxes, profileName, baseStep, scale = 1, offset =
         const t = Math.min(1, Math.max(0, (0.35 - v) / 0.9));
         out.copy(iris).lerp(light, t * 0.85);
         if (r < 0.46) out.lerp(pupil, (0.46 - r) / 0.1);
-        if (r > 0.74) out.lerp(ring, Math.min(1, (r - 0.74) / 0.16));
+        if (r > (real ? 0.8 : 0.74)) out.lerp(ring, Math.min(1, (r - (real ? 0.8 : 0.74)) / (real ? 0.1 : 0.16)));
         return out;
       };
     }
-    function addEllipsoid(cx, cy, cz, rx, ry, rz, hex, gl, ws, hs, colorFn) {
+    function addEllipsoid(cx, cy, cz, rx, ry, rz, hex, gl, ws, hs, colorFn, basis) {
       tmpC.setHex(hex);
       const base = posA.length / 3;
       for (let j = 0; j <= hs; j++) {
@@ -291,12 +330,21 @@ export function smoothGeometry(boxes, profileName, baseStep, scale = 1, offset =
         for (let i = 0; i <= ws; i++) {
           const ph = (i / ws) * Math.PI * 2;
           const nx = Math.sin(th) * Math.cos(ph), ny = Math.cos(th), nz = Math.sin(th) * Math.sin(ph);
-          posA.push(cx + nx * rx, cy + ny * ry, cz + nz * rz);
           const gx = nx / rx, gy = ny / ry, gz = nz / rz, l = Math.hypot(gx, gy, gz) || 1;
-          norA.push(gx / l, gy / l, gz / l);
+          if (basis) {
+            // gedrehtes Ellipsoid (Achsen R, U, F)
+            const { R, U, F } = basis;
+            posA.push(cx + R.x * nx * rx + U.x * ny * ry + F.x * nz * rz, cy + R.y * nx * rx + U.y * ny * ry + F.y * nz * rz, cz + R.z * nx * rx + U.z * ny * ry + F.z * nz * rz);
+            const wx = R.x * gx + U.x * gy + F.x * gz, wy = R.y * gx + U.y * gy + F.y * gz, wz = R.z * gx + U.z * gy + F.z * gz;
+            const wl = Math.hypot(wx, wy, wz) || 1;
+            norA.push(wx / wl, wy / wl, wz / wl);
+          } else {
+            posA.push(cx + nx * rx, cy + ny * ry, cz + nz * rz);
+            norA.push(gx / l, gy / l, gz / l);
+          }
           const c = colorFn ? colorFn(nx, ny, nz) : tmpC;
           colA.push(c.r, c.g, c.b);
-          glA.push(gl); swA.push(0);
+          glA.push(gl); swA.push(0); fuA.push(0);
         }
       }
       for (let j = 0; j < hs; j++) {
@@ -324,6 +372,7 @@ export function smoothGeometry(boxes, profileName, baseStep, scale = 1, offset =
     geo.setAttribute('color', new THREE.Float32BufferAttribute(colA, 3));
     geo.setAttribute('gloss', new THREE.Float32BufferAttribute(glA, 1));
     geo.setAttribute('sway', new THREE.Float32BufferAttribute(swA, 1));
+    geo.setAttribute('furLen', new THREE.Float32BufferAttribute(fuA, 1));
     geo.setIndex(total > 65535 ? new THREE.Uint32BufferAttribute(idxA, 1) : new THREE.Uint16BufferAttribute(idxA, 1));
     geo.computeBoundingSphere();
     return geo;

@@ -66,7 +66,8 @@ die Mitte:
 
 Die Tiere entstehen aus denselben Voxel-Bauplänen. In den Stufen 3 bis 5 werden die Quader über ein
 Abstandsfeld zu organischen Formen verschmolzen (`src/smooth.js`). In den Stufen 4 und 5 bekommen sie
-natürlichere Proportionen und Fell aus vielen Schichten (`src/fur.js`). Pflanzen, Felsen, Boden und Gras
+natürlichere Proportionen und Fell aus vielen Schichten (`src/fur.js`); Fuchs, Luchs und Wolf haben dort einen
+eigenen Bauplan nach echtem Vorbild mit flach eingesetzten Augen (`src/realanimals.js`). Pflanzen, Felsen, Boden und Gras
 werden dort durch eigene, realistische Modelle und im Code gemalte Texturen ersetzt (`src/realdecor.js`,
 `src/realtex.js`). Beim Wechsel lädt das Spiel kurz neu und setzt den Spielstand fort. Auf dem Handy werden
 die Formen automatisch etwas gröber berechnet.
@@ -137,6 +138,10 @@ Auf Tablets und Handys erscheinen automatisch ein Joystick und Touch-Knöpfe.
 | `src/realmat.js` | Stufen 4/5: Gelände-Material mit acht Bodenarten |
 | `src/realgrass.js` | Stufen 4/5: realistisches Gras |
 | `src/fur.js` | Stufen 4/5: Fell aus Schichten |
+| `src/realanimals.js` | Stufen 4/5: Fuchs, Luchs und Wolf nach echtem Vorbild |
+| `src/perf.js` | Leistungsregler (Bildrate) |
+| `src/update.js`, `src/version.js`, `version.json` | Versionsprüfung und automatische Aktualisierung |
+| `tools/stamp_version.py` | Erneuert die Versionskennung vor dem Veröffentlichen |
 | `src/keys.js` | Tasten- bzw. Knopfnamen in Hinweisen (Tastatur oder Touch) |
 | `src/gfx.js` | Die 5 Grafikstufen |
 | `src/decor.js` | Bäume, Pflanzen, Pilze, Höhlen |
@@ -147,3 +152,20 @@ Auf Tablets und Handys erscheinen automatisch ein Joystick und Touch-Knöpfe.
 | `src/ui.js` | Menüs, HUD, Karte |
 | `src/input.js` | Tastatur, Maus, Touch-Joystick |
 | `src/device.js` | Erkennung von Handy, Touch und iOS |
+
+## Updates und Leistung
+
+- **Automatische Aktualisierung:** Beim Start eines neuen Abenteuers und beim Weiterspielen prüft das Spiel
+  kurz (höchstens 2,5 Sekunden), ob eine neue Version veröffentlicht wurde. Wenn ja, lädt es nur die geänderten
+  Dateien frisch, startet neu und macht direkt weiter. Ohne Internet wird einfach weitergespielt.
+  Vor jedem Veröffentlichen muss die Versionskennung erneuert werden:
+
+  ```bash
+  python3 tools/stamp_version.py
+  ```
+
+- **Leistungsregler:** Das Spiel misst laufend die Bildrate. Ist sie zu niedrig, wird zuerst die Auflösung leicht
+  abgesenkt, danach werden nacheinander Umgebungsverdeckung, Lichtschein, ein Teil des Grases, Fell,
+  Schattenqualität und Sichtweite vereinfacht. Im Pausenmenü kann man die Bildrate anzeigen lassen.
+- Auf Handys nutzen die Stufen 4 und 5 automatisch eine schlanke Variante (ohne Nachbearbeitung, weniger Gras,
+  schlankere Bäume, weniger Fellschichten).

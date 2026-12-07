@@ -100,17 +100,17 @@ export class RealSky {
     // Umgebungslicht neu berechnen, wenn die Sonne weitergewandert ist
     this.envT -= dt;
     if (!this.envRT || (this.envT <= 0 && this.lastEnvDir.angleTo(sunDir) > 0.02)) {
-      this.envT = 1.5;
+      this.envT = GFX.lite ? 5 : 1.5;
       this.lastEnvDir.copy(sunDir);
       const old = this.envRT;
-      this.envRT = this.pmrem.fromScene(this.envScene, 0, 0.1, 100, { size: 128 });
+      this.envRT = this.pmrem.fromScene(this.envScene, 0, 0.1, 100, { size: GFX.lite ? 64 : 128 });
       this.scene.environment = this.envRT.texture;
       this.scene.environmentIntensity = 0.4;
       if (old) old.dispose();
     }
     this.fogT -= dt;
     if (this.fogT <= 0) {
-      this.fogT = 0.8;
+      this.fogT = GFX.lite ? 2.5 : 0.8;
       this._sampleFog();
     }
   }
