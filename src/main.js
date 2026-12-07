@@ -29,6 +29,7 @@ if (GFX.real) {
 }
 let post = null;
 let perfScale = 1; // vom Leistungsregler gesetzt
+let perfNoShadows = false; // Schatten vom Leistungsregler abgeschaltet
 
 function applyDisplay() {
   // Pixel-Stufen rendern mit wenigen Bildzeilen und vergrößern ohne Glätten
@@ -38,7 +39,7 @@ function applyDisplay() {
   renderer.setSize(window.innerWidth, window.innerHeight);
   if (post) post.setSize(window.innerWidth, window.innerHeight, ratio);
   canvas.style.imageRendering = pixel ? 'pixelated' : 'auto';
-  const shadows = storage.get('top_shadows') !== 'off';
+  const shadows = storage.get('top_shadows') !== 'off' && !perfNoShadows;
   if (renderer.shadowMap.enabled !== shadows) {
     renderer.shadowMap.enabled = shadows;
     if (game) game.scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
@@ -79,7 +80,7 @@ function start() {
     },
     () => { if ((game.world.viewK || 1) < 0.9) return false; game.world.viewK = 0.75; game.camera.far *= 0.85; game.camera.updateProjectionMatrix(); game.scene.fog.near *= 0.8; game.scene.fog.far *= 0.85; return true; },
     () => grassScale(0.5),
-    () => { if (post) { post.grade.enabled = false; } if (!renderer.shadowMap.enabled) return false; renderer.shadowMap.enabled = false; game.scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); return true; },
+    () => { if (post) { post.grade.enabled = false; } if (!renderer.shadowMap.enabled) return false; perfNoShadows = true; renderer.shadowMap.enabled = false; game.scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); return true; },
   ], { onDegrade: (i) => { if (i === 1 || !perfToast) { perfToast = true; if (game.mode === 'play') ui.toast('Die Grafik wird für flüssiges Spielen etwas vereinfacht.', 'tip'); } } });
   let perfToast = false;
   window.__perf = perf;

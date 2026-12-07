@@ -3,6 +3,7 @@
 // („Geist“), Tiere werden direkt transparent geschaltet.
 import * as THREE from '../vendor/three.module.js';
 import { ghostMaterials } from './materials.js';
+import { GFX } from './gfx.js';
 
 const CELL = 4;
 const MAX_GHOSTS = 10;
@@ -167,7 +168,9 @@ export class SeeThrough {
     s.c.matrixWorld.copy(s.c.matrix);
     s.d.matrixWorld.copy(s.c.matrix);
     s.c.castShadow = it.mesh.castShadow;
-    s.d.visible = true;
+    // Mit Umgebungsverdeckung (Stufe 5) darf der durchsichtige Baum keine Tiefe schreiben,
+    // sonst wird alles dahinter abgedunkelt
+    s.d.visible = !GFX.ao;
     s.c.visible = true;
     this.active.push(s);
   }

@@ -30,6 +30,7 @@ export class Player extends Creature {
 
   // Wie gut Beute den Spieler bemerkt
   detectMul() {
+    if (this.air && this.sneakPounce) return 0; // im Sprung aus dem Schleichen unbemerkt
     if (this.crouch) return this.stats.stealth;
     if (this.sprinting) return 1.25;
     return 1;
@@ -47,7 +48,9 @@ export class Player extends Creature {
     const rx = Math.cos(camYaw), rz = -Math.sin(camYaw);
     let mx = fx * ax.y + rx * ax.x, mz = fz * ax.y + rz * ax.x;
     const moving = Math.hypot(mx, mz) > 0.1;
-    this.crouch = input.sneak && !this.air;
+    // nach einem Schleichsprung ist Schleichen aus, bis die Taste losgelassen wurde
+    if (this.sneakLock && !input.sneak) this.sneakLock = false;
+    this.crouch = input.sneak && !this.air && !this.sneakLock;
     const wantSprint = input.sprint && moving && !this.crouch;
     if (wantSprint && this.energy > 0 && !this.exhausted) {
       this.sprinting = true;
@@ -149,6 +152,23 @@ export class Player extends Creature {
     if (this.pouncing) {
       this.pouncing = false;
       this.game.playerPounceLand();
+    }
+    if (this.sneakPounce) {
+      this.sneakPounce = false;
+      // Schleichen nach der Landung beenden (Handy: Knopf aus, Tastatur: C erst loslassen)
+      const input = this.game.input;
+      if (input.sneakOn) {
+        input.sneakOn = false;
+        const btn = document.getElementById('t-sneak');
+        if (btn) btn.classList.remove('on');
+      }
+      this.sneakLock = true;
+      this.crouch = false;
+      // Beute in der Nähe erschrickt erst jetzt – mit einer ganz kurzen Verzögerung zum Nachfassen
+      for (const c of this.game.wild) {
+        if (!c.alive || c.def.behavior === 'grumpy') continue;
+        if (this.dist(c) < c.def.detect) c.startle(0.35);
+      }
     }
     this.game.fx.burst(this.pos.x, this.pos.y + 0.05, this.pos.z, 5, { color: 0xd8c8a8, spread: 2, up: 1, size: 0.12 });
   }

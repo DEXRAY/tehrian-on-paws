@@ -185,9 +185,21 @@ export class Creature {
     animateRig(this.rig, dt, {
       move: Math.min(1, this.speedNow / ref),
       time, attack: this.atk, crouch: this.crouch, air: this.air,
-      down: this.down, hop: this.def.hop, happy: this.happy > 0, tired: this.tired || 0,
+      down: this.down, hop: this.def.hop, happy: this.happy > 0, tired: this.tired || 0, fear: this.fear || 0,
     });
     if (this.happy > 0) this.happy -= dt;
+    // Angst sichtbar machen: ❓ unruhig, ❗ erschrocken
+    if (this.kind === 'wild') {
+      const f = this.fear || 0;
+      const show = f > 0.25 && this.state !== 'flee';
+      if (show && !this.fearMarker) this.fearMarker = this.game.overlay.marker('❓', 'fear');
+      if (this.fearMarker) {
+        this.fearMarker.target = this;
+        this.fearMarker.visible = show;
+        const ch = this.scare > 0 ? '❗' : '❓';
+        if (show && this.fearMarker.el.textContent !== ch) this.fearMarker.el.textContent = ch;
+      }
+    }
     // Fell nur in der Nähe der Kamera zeichnen (spart viel Grafikleistung)
     if (this.rig.fur && this.rig.fur.length) {
       const near = !this.game.furOff && !this.seeAmt && this.root.visible && this.game.camera.position.distanceToSquared(this.pos) < (GFX.lite ? 64 : 225);
@@ -211,6 +223,7 @@ export class Creature {
 
   remove() {
     this.alive = false;
+    if (this.fearMarker) { this.game.overlay.removeMarker(this.fearMarker); this.fearMarker = null; }
     this.game.scene.remove(this.root);
     this.material.dispose();
   }
@@ -338,20 +351,62 @@ export class Creature {
       return;
     }
     // Beutetiere (prey / brave)
-    const fleeing = this.state === 'flee';
+    const p = g.player;
+    let fleeing = this.state === 'flee';
+    // Schreck/Alarm: kurz erstarren und zittern, dann fliehen (gibt dem Spieler einen Moment zum Zuschnappen)
+    if (this.scare > 0) {
+      this.scare -= dt;
+      this.steer(0, 0, 0, dt);
+      if (p && p.alive && !p.down) this.face(p, dt, 12);
+      this.fear = 1;
+      const close = p && this.dist(p) < this.def.detect * 0.35;
+      if (this.scare <= 0 || close) {
+        this.scare = 0;
+        this.state = 'flee';
+        this.calm = 0;
+        this.lastThreat = p;
+      }
+      return;
+    }
     const threat = this.nearestThreat((th) => this.def.detect * (th === g.player ? g.player.detectMul() : 0.7) * (fleeing ? 1.8 : 1));
     if (threat) {
+      // Wer sich anschleicht, wird erst bemerkt: das Tier erstarrt kurz, dann flieht es
+      if (!fleeing && threat === p && p.crouch && !p.air) {
+        this.scare = 0.75;
+        this.fear = 1;
+        return;
+      }
       if (!fleeing) { this.state = 'flee'; this.calm = 0; }
       this.calm = 0;
+      this.fear = Math.max(0, (this.fear || 0) - dt * 2);
       this.flee(dt, time, threat);
     } else if (fleeing) {
       this.calm = (this.calm || 0) + dt;
+      this.fear = Math.max(0, (this.fear || 0) - dt * 2);
       if (this.lastThreat) this.flee(dt, time, this.lastThreat, 0.6);
       if (this.calm > 1.8) { this.state = 'idle'; this.stateT = 1 + Math.random() * 2; }
     } else {
+      // Unruhe: der Spieler schleicht knapp außerhalb der Entdeckungsweite
+      let uneasy = 0;
+      if (p && p.crouch && !p.down && !p.air) {
+        const R = this.def.detect * p.detectMul();
+        uneasy = Math.max(0, Math.min(1, 1 - (this.dist(p) - R) / (R * 0.7)));
+      }
+      this.fear = (this.fear || 0) + (uneasy * 0.6 - (this.fear || 0)) * Math.min(1, dt * 4);
       this.stamina = Math.min(this.def.tire ?? 4, this.stamina + dt * 0.5);
-      this.wander(dt, this.def.walk);
+      if (this.fear > 0.25 && p) {
+        // stehen bleiben und in Richtung des Geräuschs schauen
+        this.steer(0, 0, 0, dt);
+        this.face(p, dt, 4);
+      } else this.wander(dt, this.def.walk);
     }
+  }
+
+  // Nach der Landung eines Schleichsprungs: nahe Beute erschrickt, erstarrt kurz und flieht dann
+  startle(delay) {
+    if (this.kind !== 'wild' || this.state === 'flee' || this.state === 'fight' || this.def.behavior === 'grumpy') return;
+    this.scare = this.scare > 0 ? Math.min(this.scare, delay) : delay;
+    this.fear = 1;
   }
 
   flee(dt, time, threat, mul = 1) {
@@ -379,6 +434,7 @@ export class Creature {
 
   onHurt(from) {
     if (this.kind !== 'wild' || !from) return;
+    this.scare = 0;
     const beh = this.def.behavior;
     if (beh === 'grumpy' || beh === 'brave') {
       this.state = 'fight';

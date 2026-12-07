@@ -93,6 +93,10 @@ Alle Bilder und Texturen werden beim Laden im Code erzeugt, es gibt keine Bildda
 - **Aufgaben**, Glückspilze zum Sammeln, Beerensträucher, ein Tag-Nacht-Wechsel mit Glühwürmchen
   und ein Mäusesprung (Sprungangriff, auch direkt aus dem Schleichen – unbemerkt gibt es einen
   Überraschungsbonus).
+- **Anschleichen**: Beute wird unruhig, wenn man sich knapp außerhalb ihrer Entdeckungsweite anschleicht
+  (❓, bleibt stehen und schaut). Kommt man zu nah, erstarrt sie zitternd (❗) und flieht kurz darauf. Im Sprung
+  aus dem Schleichen bemerkt sie einen nicht; erst bei der Landung erschrickt sie, erstarrt einen Moment und flieht
+  dann. Nach der Landung ist das Schleichen aus.
 - **Durchsicht**: Was zwischen Kamera und Spielfigur steht, wird weich durchsichtig.
 - **Erschöpfung**: Ist die Puste weg, hechelt das Tier mit heraushängender Zunge, lässt Kopf und Schwanz
   hängen und schwitzt.

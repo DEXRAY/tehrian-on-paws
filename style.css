@@ -263,6 +263,7 @@ kbd { background: #fff; border: 2px solid var(--ink); border-bottom-width: 4px; 
 .marker { position: absolute; left: 0; top: 0; font-size: 24px; animation: bob 1.2s ease-in-out infinite; filter: drop-shadow(0 2px 0 rgba(0,0,0,0.4)); }
 .marker.hungry { font-size: 18px; }
 .marker.sweat { font-size: 22px; animation: sweat 0.7s ease-in-out infinite; }
+.marker.fear { font-size: 20px; animation: sweat 0.35s ease-in-out infinite; }
 @keyframes sweat { 0%, 100% { margin-top: 0; } 50% { margin-top: -6px; } }
 
 /* ---------- Laden ---------- */

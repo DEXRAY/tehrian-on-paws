@@ -666,8 +666,10 @@ export function animateRig(rig, dt, a) {
   }
   if (a.crouch) bodyY -= rig.legH * 0.35;
   const tired = a.tired || 0;
-  bodyY -= rig.legH * 0.12 * tired;
+  const fear = a.fear || 0;
+  bodyY -= rig.legH * (0.12 * tired + 0.12 * fear);
   rig.inner.position.y = hopY * rig.scale;
+  rig.inner.position.x = fear > 0.7 ? Math.sin(t * 57 + rig.seed) * 0.018 * fear : 0;
   rig.body.position.y = bodyY;
   // Atmen (erschöpft: schnelles Hecheln)
   const pant = Math.sin(t * 15 + rig.seed);
@@ -680,7 +682,7 @@ export function animateRig(rig, dt, a) {
   const look = move < 0.05 && !a.attack ? Math.sin(t * 0.6 + rig.seed) * 0.45 * (Math.sin(t * 0.23 + rig.seed) > 0.2 ? 1 : 0) : 0;
   rig.head.rotation.y += (look - rig.head.rotation.y) * Math.min(1, dt * 3);
   const atk = a.attack || 0;
-  rig.head.rotation.x = -atk * 0.35 + Math.sin(ph * 2) * 0.04 * move + (a.happy ? Math.sin(t * 10) * 0.12 : 0) + tired * (0.26 + pant * 0.05);
+  rig.head.rotation.x = -atk * 0.35 + Math.sin(ph * 2) * 0.04 * move + (a.happy ? Math.sin(t * 10) * 0.12 : 0) + tired * (0.26 + pant * 0.05) - fear * 0.3;
   rig.head.position.z = rig.headBase.z + atk * 2.0;
   rig.head.position.y = rig.headBase.y - atk * 0.6 + (a.crouch ? -0.8 : 0) - tired * 0.9;
   if (rig.tongue) {

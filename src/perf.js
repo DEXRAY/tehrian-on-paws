@@ -29,12 +29,13 @@ export class PerfGovernor {
     this.n = 0;
     if (this.grace > 0) { this.grace -= 1; return; }
     if (this.cool > 0) { this.cool--; return; }
+    if (this.noUp > 0) this.noUp--;
     if (this.fps < 47) {
       this.high = 0;
       if (++this.low >= 2) { this.low = 0; this.cool = 2; this.degrade(); }
     } else if (this.fps > 57.5) {
       this.low = 0;
-      if (++this.high >= 6 && this.scale < 1) {
+      if (++this.high >= 8 && this.scale < 1 && !(this.noUp > 0)) {
         this.high = 0;
         this.scale = Math.min(1, this.scale * 1.08);
         this.onScale(this.scale);
@@ -47,6 +48,7 @@ export class PerfGovernor {
 
   // Grafik etappenweise vereinfachen
   degrade() {
+    this.noUp = 15; // nach dem Absenken eine Weile nicht wieder hochregeln (kein Hin und Her)
     if (this.scale > this.min + 1e-3) {
       this.scale = Math.max(this.min, this.scale * 0.85);
       this.onScale(this.scale);

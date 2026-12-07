@@ -40,6 +40,36 @@ float starHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract
   mat.needsUpdate = true;
 }
 
+// Himmelsfarbe in einer Richtung, wie im Himmels-Shader berechnet (ohne Sonnenscheibe und Wolken).
+// Damit wird die Dunstfarbe direkt bestimmt, ohne Bilder von der Grafikkarte zurückzulesen.
+const TOTAL_R = [5.804542996261093e-6, 1.3562911419845635e-5, 3.0265902468824876e-5];
+const MIE_C = [1.8399918514433978e14, 2.7798023919660528e14, 4.0790479543861094e14];
+const SKY_P = { turbidity: 3.2, rayleigh: 1.6, mie: 0.004, g: 0.82 };
+const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+export function skyRadiance(d, s, night, out) {
+  const sunE = 1000 * Math.max(0, 1 - Math.exp(-((1.6110731556870734 - Math.acos(clamp(s.y, -1, 1))) / 1.5)));
+  const c = 0.2 * SKY_P.turbidity * 10e-18;
+  const zen = Math.acos(Math.max(0, d.y));
+  const inv = 1 / (Math.cos(zen) + 0.15 * Math.pow(93.885 - (zen * 180) / Math.PI, -1.253));
+  const sR = 8.4e3 * inv, sM = 1.25e3 * inv;
+  const cosT = d.x * s.x + d.y * s.y + d.z * s.z;
+  const rPhase = 0.05968310365946075 * (1 + Math.pow(cosT * 0.5 + 0.5, 2));
+  const g = SKY_P.g, g2 = g * g;
+  const hg = 0.07957747154594767 * ((1 - g2) / Math.pow(1 - 2 * g * cosT + g2, 1.5));
+  const k = clamp(Math.pow(1 - s.y, 5), 0, 1);
+  const add = [0, 0.0003, 0.00075];
+  const nightC = [0.010, 0.014, 0.030];
+  for (let i = 0; i < 3; i++) {
+    const bR = TOTAL_R[i] * SKY_P.rayleigh, bM = 0.434 * c * MIE_C[i] * SKY_P.mie;
+    const fex = Math.exp(-(bR * sR + bM * sM));
+    const bt = (bR * rPhase + bM * hg) / (bR + bM);
+    let lin = Math.pow(sunE * bt * (1 - fex), 1.5);
+    lin *= 1 + (Math.sqrt(Math.max(0, sunE * bt * fex)) - 1) * k;
+    out[i] = (lin + 0.1 * fex) * 0.04 + add[i] + night * nightC[i];
+  }
+  return out;
+}
+
 function makeSky() {
   const sky = new Sky();
   const u = sky.material.uniforms;
@@ -71,6 +101,9 @@ export class RealSky {
     this.envScene = new THREE.Scene();
     this.envSky = makeSky();
     this.envSky.scale.setScalar(50);
+    // Ohne Sonnenscheibe: das Sonnenlicht kommt von der Lichtquelle. Der winzige, extrem helle Fleck
+    // ließ sonst die Helligkeit bei jeder Neuberechnung springen.
+    this.envSky.material.uniforms.showSunDisc.value = 0;
     this.envScene.add(this.envSky);
     this.pmrem = new THREE.PMREMGenerator(renderer);
     this.envRT = null;
@@ -78,23 +111,22 @@ export class RealSky {
     this.sunDir = new THREE.Vector3(0, 1, 0);
     this.lastEnvDir = new THREE.Vector3(0, -2, 0);
     this.envT = 0;
-    // Dunstfarbe: kleiner Blick zum Horizont, einmal pro Sekunde ausgelesen
-    this.fogRT = new THREE.WebGLRenderTarget(32, 8, { type: THREE.FloatType });
-    this.fogCam = new THREE.PerspectiveCamera(100, 4, 0.1, 100);
-    this.fogBuf = new Float32Array(32 * 8 * 4);
+    // Dunstfarbe: Himmelsfarbe knapp über dem Horizont in Blickrichtung (direkt berechnet)
     this.fogColor = new THREE.Color(0x9fb8d0);
+    this.night = 0;
     this.fogT = 0;
   }
 
   // sunDir/moonDir: Richtungen (normalisiert), night 0..1
   update(dt, time, sunDir, moonDir, night) {
     this.sunDir.copy(sunDir);
+    this.night = night;
     for (const s of [this.sky, this.envSky]) {
       const u = s.material.uniforms;
       u.sunPosition.value.copy(sunDir);
       u.moonDir.value.copy(moonDir);
       u.night.value = night;
-      u.time.value = time * 60;
+      u.time.value = time * 4; // Wolken ziehen gemächlich (unabhängig vom schnellen Tag-Nacht-Wechsel)
     }
     this.sky.position.copy(this.camera.position);
     // Umgebungslicht neu berechnen, wenn die Sonne weitergewandert ist
@@ -110,38 +142,24 @@ export class RealSky {
     }
     this.fogT -= dt;
     if (this.fogT <= 0) {
-      this.fogT = GFX.lite ? 2.5 : 0.8;
+      this.fogT = 1;
       this._sampleFog();
     }
   }
 
+  // Dunstfarbe: Mittel der Himmelsfarbe knapp über dem Horizont rundherum. Bewusst nicht in
+  // Blickrichtung, sonst würde die Ferne beim Drehen der Kamera hell und dunkel springen.
   _sampleFog() {
-    const r = this.renderer;
-    const cam = this.fogCam;
-    const dir = new THREE.Vector3();
-    this.camera.getWorldDirection(dir);
-    dir.y = 0;
-    if (dir.lengthSq() < 1e-4) dir.set(0, 0, -1);
-    dir.normalize();
-    cam.position.set(0, 0, 0);
-    cam.lookAt(dir.x, 0.16, dir.z);
-    cam.updateMatrixWorld();
-    const prev = r.getRenderTarget();
-    const prevTone = r.toneMapping;
-    r.setRenderTarget(this.fogRT);
-    r.render(this.envScene, cam);
-    r.readRenderTargetPixels(this.fogRT, 0, 0, 32, 8, this.fogBuf);
-    r.setRenderTarget(prev);
-    r.toneMapping = prevTone;
-    // Bildmitte = knapp über dem Horizont (Zeile 0 ist unten)
-    let cr = 0, cg = 0, cb = 0, n = 0;
-    for (let y = 3; y <= 4; y++) {
-      for (let x = 0; x < 32; x++) {
-        const i = (y * 32 + x) * 4;
-        cr += this.fogBuf[i]; cg += this.fogBuf[i + 1]; cb += this.fogBuf[i + 2]; n++;
-      }
+    const el = 0.15, ce = Math.cos(el), se = Math.sin(el);
+    const acc = [0, 0, 0], c = [0, 0, 0], d = new THREE.Vector3();
+    const n = 8;
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2;
+      d.set(Math.sin(a) * ce, se, Math.cos(a) * ce);
+      skyRadiance(d, this.sunDir, this.night, c);
+      acc[0] += c[0]; acc[1] += c[1]; acc[2] += c[2];
     }
-    if (n && isFinite(cr)) this.fogColor.setRGB(cr / n, cg / n, cb / n, THREE.LinearSRGBColorSpace);
+    if (isFinite(acc[0] + acc[1] + acc[2])) this.fogColor.setRGB(acc[0] / n, acc[1] / n, acc[2] / n, THREE.LinearSRGBColorSpace);
   }
 }
 
