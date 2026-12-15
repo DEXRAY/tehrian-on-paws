@@ -13,6 +13,8 @@ import { normalizeCode, isValidCode } from './net.js';
 const $ = (id) => document.getElementById(id);
 const ICON = { fox: '🦊', lynx: '🐱', wolf: '🐺' };
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
+// Helligkeit einer Farbe (0 = schwarz, 1 = weiß)
+const lum = (n) => (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
 
 export class UI {
   constructor(game, input, audio, onPixelChange) {
@@ -579,21 +581,25 @@ export class UI {
       ctx.fillStyle = '#fff';
       ctx.beginPath(); ctx.arc(x, y, full ? 3 : 2.5, 0, Math.PI * 2); ctx.fill();
     }
-    // Mitspieler
+    // Mitspieler: rundes Abzeichen in der Fellfarbe mit dem Symbol der Tierart.
+    // Auf der Minikarte bleiben Mitspieler außerhalb der Reichweite am Rand sichtbar (Richtung).
     for (const f of g.coop.foxes()) {
-      const [x, y] = toC(f.pos.x, f.pos.z);
-      ctx.fillStyle = hex(f.colors.main);
-      ctx.strokeStyle = '#fff';
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(x, y, full ? 6 : 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      let [x, y] = toC(f.pos.x, f.pos.z);
+      const r = full ? 13 : 10;
+      let edge = false;
+      if (!full) {
+        const dx = x - size / 2, dy = y - size / 2, d = Math.hypot(dx, dy), max = size / 2 - r - 2;
+        if (d > max) { x = size / 2 + (dx / d) * max; y = size / 2 + (dy / d) * max; edge = true; }
+      }
+      this.mateBadge(ctx, f, x, y, r, edge);
       if (full) {
         ctx.font = 'bold 12px system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.lineWidth = 3;
         ctx.strokeStyle = 'rgba(0,0,0,0.55)';
-        ctx.strokeText(f.name, x, y - 10);
+        ctx.strokeText(f.name, x, y - r - 6);
         ctx.fillStyle = '#fff';
-        ctx.fillText(f.name, x, y - 10);
+        ctx.fillText(f.name, x, y - r - 6);
       }
     }
     // Spieler-Pfeil
@@ -634,6 +640,68 @@ export class UI {
       ctx.textAlign = 'center';
       ctx.fillText('N', size / 2, 13);
     }
+  }
+
+  // Abzeichen eines Mitspielers: Tier-Silhouette in seiner Fellfarbe mit Rand in der dunklen Fellfarbe,
+  // auf einem hellen oder dunklen Kreis (je nachdem, was sich besser abhebt)
+  mateBadge(ctx, f, x, y, r, faded) {
+    const c = f.colors;
+    const light = lum(c.main) > 0.55;
+    ctx.save();
+    ctx.globalAlpha = faded ? 0.7 : 1;
+    ctx.beginPath(); ctx.arc(x, y, r + 1.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#fff'; ctx.fill();
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = light ? '#4a3d55' : '#fff4e0'; ctx.fill();
+    const img = this.mateIcon(f.key, c);
+    const s = r * 1.9;
+    ctx.drawImage(img, x - s / 2, y - s / 2, s, s);
+    ctx.restore();
+  }
+
+  // Tier-Symbol in der Fellfarbe umgefärbt: dunkle Stellen (Augen, Nase, Linien) bleiben dunkel,
+  // der Rest bekommt die Fellfarbe mit der Schattierung des Symbols (zwischengespeichert)
+  mateIcon(species, c) {
+    this.iconCache = this.iconCache || new Map();
+    const key = species + c.main + ':' + c.dark;
+    let cv = this.iconCache.get(key);
+    if (cv) return cv;
+    const N = 64;
+    const src = document.createElement('canvas');
+    src.width = src.height = N;
+    const sx = src.getContext('2d', { willReadFrequently: true });
+    this.mapIcon(sx, ICON[species] || '🐾', N / 2, N / 2 + 2, 40);
+    const img = sx.getImageData(0, 0, N, N), d = img.data;
+    const mr = (c.main >> 16) & 255, mg = (c.main >> 8) & 255, mb = c.main & 255;
+    const dr = (c.dark >> 16) & 255, dg = (c.dark >> 8) & 255, db = c.dark & 255;
+    const inkDark = lum(c.main) < 0.3; // bei dunklem Fell die Gesichtszüge hell zeichnen
+    for (let i = 0; i < d.length; i += 4) {
+      if (!d[i + 3]) continue;
+      const l = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) / 255;
+      if (l < 0.28) {
+        const v = inkDark ? 235 : 40;
+        d[i] = v; d[i + 1] = v; d[i + 2] = v;
+      } else {
+        const k = 0.72 + 0.4 * l;
+        d[i] = Math.min(255, mr * k); d[i + 1] = Math.min(255, mg * k); d[i + 2] = Math.min(255, mb * k);
+      }
+    }
+    sx.putImageData(img, 0, 0);
+    // Rand in der dunklen Fellfarbe: Silhouette rundherum versetzt
+    const rim = document.createElement('canvas');
+    rim.width = rim.height = N;
+    const rx = rim.getContext('2d');
+    rx.drawImage(src, 0, 0);
+    rx.globalCompositeOperation = 'source-in';
+    rx.fillStyle = `rgb(${dr},${dg},${db})`;
+    rx.fillRect(0, 0, N, N);
+    cv = document.createElement('canvas');
+    cv.width = cv.height = N;
+    const ctx = cv.getContext('2d');
+    for (let a = 0; a < 8; a++) ctx.drawImage(rim, Math.cos(a * Math.PI / 4) * 2.5, Math.sin(a * Math.PI / 4) * 2.5);
+    ctx.drawImage(src, 0, 0);
+    this.iconCache.set(key, cv);
+    return cv;
   }
 
   mapIcon(ctx, ch, x, y, s) {

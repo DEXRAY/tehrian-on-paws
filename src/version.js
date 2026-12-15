@@ -1,5 +1,5 @@
 // Automatisch erzeugt von tools/stamp_version.py – nicht von Hand ändern.
-export const BUILD = '20261215-171509';
+export const BUILD = '20261215-171747';
 export const FILES = {
  "icons/icon-180.png": "48001b48143f",
  "icons/icon-192.png": "5d54f99b80cf",
@@ -34,7 +34,7 @@ export const FILES = {
  "src/seethrough.js": "fe5bc4cb8b6b",
  "src/smooth.js": "5fce146fdb39",
  "src/storage.js": "eb40e46f1426",
- "src/ui.js": "fdfa916ed773",
+ "src/ui.js": "c656d7089ac5",
  "src/update.js": "bdf398f7d88e",
  "src/util.js": "81756853f445",
  "src/voxel.js": "11fcdb107c61",

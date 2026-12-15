@@ -36,7 +36,7 @@ Bis zu 4 Spieler können gemeinsam durch die Welt laufen. Jeder spielt mit seine
   **🐾 Freunde einladen**) und bekommt einen Code mit 4 Zeichen, z. B. `K7PM`. Mit **🔗 Link teilen** kann man
   auch einen Link verschicken.
 - Die anderen tippen auf **🐾 Zusammen spielen**, geben den Code ein und tippen auf **🚪 Beitreten**.
-- Mitspieler erscheinen mit Namensschild in der Welt und als farbiger Punkt auf der Karte. Mit den Knöpfen
+- Mitspieler erscheinen mit Namensschild in der Welt und als Symbol auf Karte und Minikarte (Tierart in ihrer Fellfarbe; wer außerhalb der Minikarte ist, erscheint blass an ihrem Rand). Mit den Knöpfen
   👋 ❤️ 😄 🎉 (Tasten 1–4) kann man sich grüßen. Die Tageszeit gibt der Gastgeber vor.
 - Noch hat jeder seine eigenen wilden Tiere und Könige. Eine gemeinsame Welt kommt in den nächsten Schritten,
   siehe [`docs/multiplayer-plan.md`](docs/multiplayer-plan.md).

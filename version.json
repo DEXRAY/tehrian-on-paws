@@ -33,7 +33,7 @@
   "src/seethrough.js": "fe5bc4cb8b6b",
   "src/smooth.js": "5fce146fdb39",
   "src/storage.js": "eb40e46f1426",
-  "src/ui.js": "fdfa916ed773",
+  "src/ui.js": "c656d7089ac5",
   "src/update.js": "bdf398f7d88e",
   "src/util.js": "81756853f445",
   "src/voxel.js": "11fcdb107c61",
@@ -59,5 +59,5 @@
   "vendor/three.module.js": "6396ccd61f1f",
   "vendor/trystero.js": "ade3aa933342"
  },
- "version": "20261215-171509"
+ "version": "20261215-171747"
 }

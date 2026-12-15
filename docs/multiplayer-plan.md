@@ -38,7 +38,7 @@ auf GitHub Pages. Es gibt keinen eigenen Server und kein Konto.
 ### Phase 1: „Wir sehen uns“ ✅
 - Titelmenü: 🐾 **Zusammen spielen** mit „Raum öffnen“ und „Beitreten“. Im Pausenmenü: „Freunde einladen“
   bzw. „Raum verlassen“.
-- Fremde Füchse mit Art, Fellfarbe, Laufanimation und Namensschild. Sie erscheinen auch auf der Minikarte und der Karte.
+- Fremde Füchse mit Art, Fellfarbe, Laufanimation und Namensschild. Sie erscheinen auf Minikarte und Karte als Tier-Symbol in ihrer Fellfarbe, auf der Minikarte am Rand, wenn sie weiter weg sind.
 - Emote-Knöpfe 👋 ❤️ 😄 🎉 (Tasten 1–4).
 - Gemeinsame Tageszeit (der Gastgeber gibt sie vor).
 - In dieser Phase hat noch jeder seine eigenen Tiere.
