@@ -98,7 +98,7 @@ body.compact #gfx-options { gap: 4px; }
 .swatch.selected { outline: 4px solid #ffcf3a; outline-offset: 2px; }
 .swatch.locked { filter: grayscale(0.85) brightness(0.8); }
 .swatch span { font-size: 18px; filter: none; }
-#inp-name {
+#inp-name, #inp-code {
   font: inherit; font-weight: 800; font-size: 1.1em; width: 100%; padding: 8px 12px;
   border: 3px solid var(--ink); border-radius: 12px; background: #fff; color: var(--ink);
 }
@@ -391,7 +391,7 @@ body.compact #species-stats { font-size: 0.85em; }
 body.compact .swatch { width: 31px; height: 31px; border-width: 2px; border-radius: 50%; }
 body.compact .swatch span { font-size: 13px; }
 body.compact #palette-list { gap: 5px; flex-wrap: nowrap; }
-body.compact #inp-name { font-size: 16px; padding: 5px 10px; border-width: 2px; }
+body.compact #inp-name, body.compact #inp-code { font-size: 16px; padding: 5px 10px; border-width: 2px; }
 body.compact .row { margin-top: 8px; }
 body.compact .hint, body.compact .create-box h3.name-h { display: none; }
 body.compact .create-box h2 { margin-bottom: 4px; }
@@ -415,3 +415,29 @@ body.compact .legend { font-size: 0.72em; }
   .bars { width: 150px; }
   #pack-panel { transform: scale(0.85); transform-origin: left bottom; }
 }
+
+/* ---------- Zusammen spielen ---------- */
+.coop-box { max-width: min(440px, 92vw); }
+.coop-text { margin: 0; opacity: 0.85; }
+.coop-or { font-size: 0.9em; opacity: 0.8; margin-top: 4px; }
+.coop-join { display: flex; gap: 8px; justify-content: center; }
+#inp-code { width: 6.2em; font-size: 1.4em; font-weight: 900; text-align: center; letter-spacing: 0.18em; text-transform: uppercase; }
+.coop-error { min-height: 1.2em; color: #c0392b; font-weight: 800; font-size: 0.9em; }
+.invite-code { font-size: 3em; font-weight: 900; letter-spacing: 0.22em; padding: 4px 0 4px 0.22em; background: #fff; border: 4px solid var(--ink); border-radius: 16px; user-select: all; }
+#coop-hud { position: absolute; top: calc(66px + var(--st)); right: calc(196px + var(--sr)); display: flex; gap: 6px; align-items: center; pointer-events: auto; }
+#coop-badge { height: 40px; padding: 0 10px; font-size: 16px; white-space: nowrap; }
+#coop-count { opacity: 0.75; font-size: 0.85em; }
+#emotes { display: flex; gap: 6px; }
+#emotes button { width: 40px; height: 40px; padding: 0; font-size: 20px; }
+.marker.nametag {
+  font-size: 13px; font-weight: 900; color: #fff; animation: none; white-space: nowrap; padding: 1px 7px;
+  background: rgba(58,46,63,0.72); border-radius: 9px; filter: none;
+}
+.floater.emote { font-size: 34px; }
+body.compact #coop-hud { top: calc(6px + var(--st)); right: calc(166px + var(--sr)); flex-direction: column; gap: 4px; }
+body.compact #emotes { flex-direction: column; gap: 4px; }
+body.compact #coop-badge { height: 32px; padding: 0 6px; font-size: 12px; border-width: 2px; }
+body.compact #emotes button { width: 34px; height: 34px; font-size: 16px; border-width: 2px; border-radius: 10px; }
+body.compact .invite-code { font-size: 2.2em; }
+body.compact .marker.nametag { font-size: 11px; }
+body.compact .floater.emote { font-size: 26px; }

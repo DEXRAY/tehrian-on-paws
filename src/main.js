@@ -113,8 +113,11 @@ function start() {
     } else if (!fpsEl.classList.contains('hidden')) fpsEl.classList.add('hidden');
     try {
       ui.handleInput();
-      if (ui.isBlocking()) input.endFrame();
-      else game.update(dt);
+      if (ui.isBlocking()) {
+        // Im gemeinsamen Spiel laufen Mitspieler und Verbindung auch im Menü weiter
+        if (game.coop.active) { game.coop.update(dt); game.overlay.update(dt); }
+        input.endFrame();
+      } else game.update(dt);
       if (post) post.render(dt);
       else renderer.render(game.scene, game.camera);
     } catch (e) {
@@ -128,6 +131,7 @@ function start() {
   if (after) {
     storage.remove('top_after_update');
     if (after === 'new') ui.openCreate();
+    else if (after === 'coop') ui.openCoop();
     else if (game.hasSave()) { ui.showScreen(null); if (!game.continueGame()) ui.showScreen('title'); }
     setTimeout(() => ui.toast('✨ Das Spiel wurde auf die neueste Version aktualisiert.', 'big'), 600);
   }
@@ -138,6 +142,12 @@ function start() {
       ui.showScreen(null);
       if (!game.continueGame()) ui.showScreen('title');
     }
+  }
+  // Einladungslink (?raum=CODE): direkt zum gemeinsamen Spiel
+  const raum = new URLSearchParams(window.location.search).get('raum');
+  if (raum) {
+    window.history.replaceState(null, '', window.location.pathname);
+    if (game.mode === 'title') ui.openCoop(raum);
   }
   document.getElementById('loading').classList.add('hidden');
 }

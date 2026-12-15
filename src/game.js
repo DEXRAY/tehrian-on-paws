@@ -20,6 +20,7 @@ import { RealGrass } from './realgrass.js';
 import { K } from './keys.js';
 import { SeeThrough, blocksView } from './seethrough.js';
 import { RealSky } from './realism.js';
+import { Coop } from './coop.js';
 
 const WORLD_SEED = 4242;
 const SAVE_KEY = 'tehrian_save_v1';
@@ -111,6 +112,8 @@ export class Game {
     this.currentBiome = -1;
     this.engagedBoss = null;
     this.ui = null;
+    this.dayLen = DAY_LEN;
+    this.coop = new Coop(this);
 
     for (let b = 0; b < BIOMES.length; b++) for (let i = 0; i < BIOMES[b].pop; i++) this.spawnWild(b);
     this.updateDayNight(0, 0.33);
@@ -119,6 +122,10 @@ export class Game {
   // -------------------------------------------------------------------------
   // Freischaltungen
   // -------------------------------------------------------------------------
+  paletteColors(species, id) {
+    return paletteOf(species, id).c;
+  }
+
   saveMeta() {
     storage.set(META_KEY, JSON.stringify(this.meta));
   }
@@ -938,8 +945,10 @@ export class Game {
       t.t -= dt;
       if (t.t <= 0) { this.timers.splice(i, 1); t.fn(); }
     }
-    if (this.mode === 'play' || this.mode === 'sleeping') this.updatePlay(dt);
-    else this.updateMenuScene(dt);
+    if (this.mode === 'play' || this.mode === 'sleeping') {
+      this.updatePlay(dt);
+      this.coop.update(dt);
+    } else this.updateMenuScene(dt);
     this.fx.update(dt);
     this.overlay.update(dt);
     this.telegraphs.update(dt, this.time);

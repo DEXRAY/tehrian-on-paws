@@ -7,6 +7,10 @@ const ACTIONS = {
   quests: ['KeyQ', 'Tab'],
   map: ['KeyM'],
   pause: ['Escape', 'KeyP'],
+  emote0: ['Digit1'],
+  emote1: ['Digit2'],
+  emote2: ['Digit3'],
+  emote3: ['Digit4'],
 };
 
 export class Input {

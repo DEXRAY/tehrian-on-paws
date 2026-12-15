@@ -28,6 +28,25 @@ erschöpft ist, wacht in der Höhle wieder auf.
   die Formen sind gröber und es gibt weniger Gras. So läuft das Spiel flüssiger. Ruckelt es trotzdem,
   hilft eine niedrigere Grafikstufe oder „Schatten: Aus“ im Pausenmenü.
 
+### Zusammen spielen
+
+Bis zu 4 Spieler können gemeinsam durch die Welt laufen. Jeder spielt mit seinem eigenen Tier und Speicherstand.
+
+- Einer tippt im Titelmenü auf **🐾 Zusammen spielen → 🏠 Raum öffnen** (oder im Pausenmenü auf
+  **🐾 Freunde einladen**) und bekommt einen Code mit 4 Zeichen, z. B. `K7PM`. Mit **🔗 Link teilen** kann man
+  auch einen Link verschicken.
+- Die anderen tippen auf **🐾 Zusammen spielen**, geben den Code ein und tippen auf **🚪 Beitreten**.
+- Mitspieler erscheinen mit Namensschild in der Welt und als farbiger Punkt auf der Karte. Mit den Knöpfen
+  👋 ❤️ 😄 🎉 (Tasten 1–4) kann man sich grüßen. Die Tageszeit gibt der Gastgeber vor.
+- Noch hat jeder seine eigenen wilden Tiere und Könige. Eine gemeinsame Welt kommt in den nächsten Schritten,
+  siehe [`docs/multiplayer-plan.md`](docs/multiplayer-plan.md).
+
+Die Verbindung läuft direkt von Browser zu Browser (WebRTC mit [Trystero](https://github.com/dmotz/trystero)).
+Zum Finden nutzt das Spiel öffentliche Nostr-Relays, es braucht keinen eigenen Server. In manchen Mobilfunknetzen
+klappt die direkte Verbindung nicht, dann hilft WLAN.
+
+Test mit zwei Browsern (Webserver muss laufen): `node tools/coop_test.mjs`
+
 ### Lokal starten
 
 Das Spiel ist eine reine statische Webseite ohne Build-Schritt. Wegen der JavaScript-Module muss es

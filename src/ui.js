@@ -7,6 +7,8 @@ import { IS_TOUCH, IS_IOS, IS_STANDALONE } from './device.js';
 import { GFX_LEVELS, GFX_LEVEL, DEFAULT_GFX, setGfxLevel } from './gfx.js';
 import { K, keys } from './keys.js';
 import { checkForUpdate, applyUpdate } from './update.js';
+import { EMOTES, MAX_PLAYERS } from './coop.js';
+import { normalizeCode, isValidCode } from './net.js';
 
 const $ = (id) => document.getElementById(id);
 const ICON = { fox: '🦊', lynx: '🐱', wolf: '🐺' };
@@ -22,6 +24,7 @@ export class UI {
     this.sel = { species: 'fox', palette: 'red', name: '' };
     this.mapT = 0;
     this.bindButtons();
+    this.bindCoop();
     this.setupTouch();
     this.adaptTexts();
     this.showScreen('title');
@@ -39,6 +42,7 @@ export class UI {
       $('btn-continue').classList.toggle('hidden', !this.game.hasSave());
       this.showHUD(false);
     }
+    if (name === 'pause') this.refreshCoop();
   }
 
   isBlocking() {
@@ -87,6 +91,7 @@ export class UI {
     $('btn-quit').onclick = () => {
       this.click();
       g.save();
+      g.coop.leave();
       g.clearSession();
       this.showScreen('title');
     };
@@ -130,7 +135,7 @@ export class UI {
   async withUpdateCheck(kind, go) {
     if (this.checking) return;
     this.checking = true;
-    const btn = $(kind === 'new' ? 'btn-new' : 'btn-continue');
+    const btn = $(kind === 'new' ? 'btn-new' : kind === 'continue' ? 'btn-continue' : 'btn-coop');
     const old = btn.textContent;
     btn.textContent = '⏳ Suche nach Updates …';
     const info = await checkForUpdate();
@@ -203,6 +208,111 @@ export class UI {
       if (this.open === 'map') this.showScreen(null);
       else if (!this.open) this.openMap();
     }
+    for (let i = 0; i < EMOTES.length; i++) if (inp.take('emote' + i) && g.coop.active) g.coop.emote(i);
+  }
+
+  // -------------------------------------------------------------------------
+  // Zusammen spielen
+  // -------------------------------------------------------------------------
+  bindCoop() {
+    const g = this.game, coop = g.coop;
+    coop.onChange = () => this.refreshCoop();
+    const err = (t) => { $('coop-error').textContent = t || ''; };
+    $('btn-coop').onclick = () => { this.click(); this.openCoop(); };
+    $('btn-coop-back').onclick = () => { this.click(); this.showScreen('title'); };
+    $('inp-code').oninput = () => {
+      const el = $('inp-code');
+      const v = normalizeCode(el.value);
+      if (el.value !== v) el.value = v;
+      err('');
+    };
+    $('inp-code').onkeydown = (e) => { if (e.key === 'Enter') $('btn-coop-join').click(); };
+    // Spielstand laden und dann den Raum öffnen bzw. betreten
+    const enter = (fn) => {
+      this.withUpdateCheck('coop', () => {
+        this.showScreen(null);
+        if (!g.continueGame()) { this.toast('Spielstand konnte nicht geladen werden.', 'warn'); this.showScreen('title'); return; }
+        fn();
+      });
+    };
+    $('btn-coop-host').onclick = () => {
+      this.click();
+      enter(async () => {
+        await coop.host();
+        if (coop.active) this.openInvite();
+      });
+    };
+    $('btn-coop-join').onclick = () => {
+      this.click();
+      const code = normalizeCode($('inp-code').value);
+      if (!isValidCode(code)) { err('Der Code hat 4 Zeichen, z. B. K7PM.'); return; }
+      enter(async () => {
+        this.toast(`Verbinde mit Raum ${code} …`, 'tip');
+        await coop.join(code);
+      });
+    };
+    $('btn-coop-pause').onclick = async () => {
+      this.click();
+      if (coop.active) {
+        this.ask('Den gemeinsamen Raum verlassen? Du spielst dann allein in deiner Welt weiter.', 'Verlassen', () => {
+          coop.leave();
+          this.toast('Du spielst jetzt wieder allein.', 'tip');
+        });
+        return;
+      }
+      await coop.host();
+      if (coop.active) this.openInvite();
+    };
+    $('coop-badge').onclick = () => { this.click(); this.openInvite(); };
+    $('btn-invite-close').onclick = () => { this.click(); this.showScreen(null); };
+    $('btn-invite-share').onclick = async () => {
+      this.click();
+      const url = coop.shareLink();
+      const text = `Spiel mit mir Tehrian on Paws! Raum-Code: ${coop.code}`;
+      try {
+        if (navigator.share) { await navigator.share({ title: 'Tehrian on Paws', text, url }); return; }
+        await navigator.clipboard.writeText(url);
+        this.toast('🔗 Link kopiert!', 'tip');
+      } catch (e) {
+        if (e && e.name === 'AbortError') return;
+        this.toast(url, 'tip');
+      }
+    };
+    const box = $('emotes');
+    EMOTES.forEach((e, i) => {
+      const b = document.createElement('button');
+      b.textContent = e;
+      b.title = IS_TOUCH ? e : `${e} (${i + 1})`;
+      b.onclick = () => { this.audio.unlock(); coop.emote(i); };
+      box.appendChild(b);
+    });
+    this.refreshCoop();
+  }
+
+  openCoop(code) {
+    const has = this.game.hasSave();
+    $('coop-nosave').classList.toggle('hidden', has);
+    $('coop-choices').classList.toggle('hidden', !has);
+    $('coop-error').textContent = '';
+    if (code !== undefined) $('inp-code').value = normalizeCode(code);
+    this.showScreen('coop');
+  }
+
+  openInvite() {
+    this.refreshCoop();
+    this.showScreen('invite');
+  }
+
+  refreshCoop() {
+    const coop = this.game.coop;
+    $('coop-hud').classList.toggle('hidden', !coop.active);
+    $('btn-coop-pause').textContent = coop.active ? `🚪 Raum ${coop.code} verlassen` : '🐾 Freunde einladen';
+    if (!coop.active) return;
+    $('coop-code').textContent = coop.code;
+    $('coop-count').textContent = `${coop.count}/${MAX_PLAYERS}`;
+    $('invite-code').textContent = coop.code;
+    const names = [...coop.peers.values()].map((p) => p.info.name);
+    $('invite-players').textContent = names.length ? `Dabei: ${names.join(', ')}` : 'Warte auf Mitspieler …';
   }
 
   togglePause() {
@@ -470,6 +580,23 @@ export class UI {
       const [x, y] = toC(m.pos.x, m.pos.z);
       ctx.fillStyle = '#fff';
       ctx.beginPath(); ctx.arc(x, y, full ? 3 : 2.5, 0, Math.PI * 2); ctx.fill();
+    }
+    // Mitspieler
+    for (const f of g.coop.foxes()) {
+      const [x, y] = toC(f.pos.x, f.pos.z);
+      ctx.fillStyle = hex(f.colors.main);
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(x, y, full ? 6 : 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      if (full) {
+        ctx.font = 'bold 12px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+        ctx.strokeText(f.name, x, y - 10);
+        ctx.fillStyle = '#fff';
+        ctx.fillText(f.name, x, y - 10);
+      }
     }
     // Spieler-Pfeil
     const p = g.player;
