@@ -33,7 +33,7 @@
     </div>
     <div id="hud-food" class="panel" title="Futter in den Pfoten (E = fressen)">🍖 <b id="food-count">0</b>/<span id="food-cap">3</span></div>
     <div id="hud-right">
-      <div id="minimap-wrap"><canvas id="minimap" width="170" height="170"></canvas><div id="clock"></div></div>
+      <div id="minimap-wrap" title="Karte öffnen (M)"><canvas id="minimap" width="170" height="170"></canvas><div id="clock"></div></div>
       <div id="quest-tracker" class="panel"></div>
     </div>
     <div id="pack-panel" class="panel"></div>
@@ -46,7 +46,6 @@
     <div id="hud-buttons">
       <button id="btn-menu" title="Menü (Esc)">☰</button>
       <button id="btn-quests-m" title="Aufgaben (Q)">📜</button>
-      <button id="btn-map-m" title="Karte (M)">🗺️</button>
     </div>
     <div id="coop-hud" class="hidden">
       <button id="coop-badge" title="Raum-Code zeigen">🐾 <b id="coop-code"></b> <span id="coop-count"></span></button>
@@ -139,13 +138,9 @@
     <div class="panel menu-box">
       <h2>⏸ Pause</h2>
       <button id="btn-resume" class="big">▶ Weiter</button>
-      <button id="btn-quests">📜 Aufgaben</button>
-      <button id="btn-map">🗺️ Karte</button>
       <button id="btn-help">❓ Steuerung</button>
       <button id="btn-sound">Ton</button>
       <button id="btn-gfx">🎨 Grafik</button>
-      <button id="btn-shadows">Schatten</button>
-      <button id="btn-fps">📈 Bildrate anzeigen: Aus</button>
       <button id="btn-coop-pause">🐾 Freunde einladen</button>
       <button id="btn-quit">💾 Speichern & Hauptmenü</button>
     </div>
@@ -183,7 +178,7 @@
         <tr><td>🐾</td><td>Schleichen an/aus</td></tr>
         <tr><td>✋</td><td>Macht, was gerade passt: Höhle beziehen, Junge füttern, Beeren naschen, Freunde finden – sonst Futter fressen. Das Symbol zeigt, was passiert.</td></tr>
         <tr><td>✋ 3 Sek. halten</td><td>In der eigenen Höhle schlafen</td></tr>
-        <tr><td>📜 · 🗺️ · ☰</td><td>Aufgaben · Karte · Pause</td></tr>
+        <tr><td>📜 · Minikarte · ☰</td><td>Aufgaben · große Karte · Pause</td></tr>
       </table>
       <table class="kb">
         <tr><td><kbd>W A S D</kbd> / Pfeile</td><td>Laufen</td></tr>
@@ -193,7 +188,7 @@
         <tr><td><kbd>F</kbd> / Klick</td><td>Zuschnappen</td></tr>
         <tr><td><kbd>E</kbd></td><td>Macht, was gerade passt: Höhle beziehen, Junge füttern, Beeren naschen, Freunde finden – sonst Futter fressen</td></tr>
         <tr><td><kbd>E</kbd> 3 Sek. halten</td><td>In der eigenen Höhle schlafen</td></tr>
-        <tr><td><kbd>Q</kbd> · <kbd>M</kbd> · <kbd>Esc</kbd></td><td>Aufgaben · Karte · Pause</td></tr>
+        <tr><td><kbd>Q</kbd> · <kbd>M</kbd> / Minikarte · <kbd>Esc</kbd></td><td>Aufgaben · große Karte · Pause</td></tr>
         <tr><td><kbd>1</kbd> – <kbd>4</kbd></td><td>Gemeinsames Spiel: Emotes 👋 ❤️ 😄 🎉</td></tr>
         <tr><td>Maus ziehen · Mausrad</td><td>Kamera drehen · zoomen</td></tr>
       </table>
@@ -218,7 +213,11 @@
       <div class="gfx-scale"><span>Pixelig</span><div class="gfx-bar"></div><span>Realistisch</span></div>
       <div id="gfx-options"></div>
       <p class="gfx-hint">Nach dem Wechsel lädt das Spiel kurz neu – dein Fortschritt bleibt erhalten.</p>
-      <button id="gfx-close">Schließen</button>
+      <div class="row gfx-toggles">
+        <button id="btn-shadows">Schatten</button>
+        <button id="btn-fps">📈 Bildrate: Aus</button>
+        <button id="gfx-close" class="big">Schließen</button>
+      </div>
     </div>
   </div>
 

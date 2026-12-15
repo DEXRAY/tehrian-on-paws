@@ -85,8 +85,6 @@ export class UI {
       else go();
     };
     $('btn-resume').onclick = () => { this.click(); this.showScreen(null); };
-    $('btn-quests').onclick = () => { this.click(); this.openQuests(); };
-    $('btn-map').onclick = () => { this.click(); this.openMap(); };
     $('btn-help').onclick = () => { this.click(); this.helpReturn = 'pause'; this.showScreen('help'); };
     $('btn-quit').onclick = () => {
       this.click();
@@ -126,7 +124,7 @@ export class UI {
     $('btn-map-close').textContent = IS_TOUCH ? 'Schließen' : 'Schließen (M)';
     $('create-hint').textContent = IS_TOUCH ? 'Wische über das Bild, um dein Tier zu drehen.' : 'Ziehe mit der Maus, um dein Tier zu drehen.';
     if (IS_TOUCH) {
-      for (const id of ['btn-menu', 'btn-quests-m', 'btn-map-m']) $(id).title = $(id).title.replace(/ \(.*\)$/, '');
+      for (const id of ['btn-menu', 'btn-quests-m', 'minimap-wrap']) $(id).title = $(id).title.replace(/ \(.*\)$/, '');
       $('hud-food').title = 'Futter in den Pfoten';
     }
   }
@@ -187,7 +185,7 @@ export class UI {
     $('btn-gfx').textContent = gfxLabel;
     $('btn-gfx-title').textContent = gfxLabel;
     $('btn-shadows').textContent = 'Schatten: ' + (storage.get('top_shadows') === 'off' ? 'Aus' : 'An');
-    $('btn-fps').textContent = '📈 Bildrate anzeigen: ' + (storage.get('top_fps') === 'on' ? 'An' : 'Aus');
+    $('btn-fps').textContent = '📈 Bildrate: ' + (storage.get('top_fps') === 'on' ? 'An' : 'Aus');
     const snd = 'Ton: ' + (this.audio.muted ? 'Aus' : 'An');
     $('btn-sound').textContent = snd;
     $('btn-sound-title').textContent = '🔊 ' + snd;
@@ -759,7 +757,7 @@ export class UI {
     window.addEventListener('pointerup', release);
     window.addEventListener('pointercancel', release);
     $('btn-quests-m').onclick = () => { this.click(); if (this.game.mode === 'play') this.openQuests(); };
-    $('btn-map-m').onclick = () => { this.click(); if (this.game.mode === 'play') this.openMap(); };
+    $('minimap-wrap').onclick = () => { this.click(); if (this.game.mode === 'play' && !this.open) this.openMap(); };
     $('btn-rotate-ok').onclick = () => { this.click(); document.body.classList.add('allow-portrait'); };
     if (IS_IOS && !IS_STANDALONE) $('ios-hint').classList.remove('hidden');
     if (!IS_TOUCH) return;

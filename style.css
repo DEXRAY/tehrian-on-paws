@@ -156,7 +156,7 @@ kbd { background: #fff; border: 2px solid var(--ink); border-bottom-width: 4px; 
 #hud-food { position: absolute; left: calc(12px + var(--sl)); top: calc(102px + var(--st)); padding: 4px 12px; font-weight: 900; font-size: 1.1em; }
 
 #hud-right { position: absolute; right: calc(12px + var(--sr)); top: calc(12px + var(--st)); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
-#minimap-wrap { position: relative; width: 170px; height: 170px; filter: drop-shadow(0 4px 0 rgba(58,46,63,0.35)); }
+#minimap-wrap { pointer-events: auto; cursor: pointer; position: relative; width: 170px; height: 170px; filter: drop-shadow(0 4px 0 rgba(58,46,63,0.35)); }
 #minimap { width: 170px; height: 170px; border-radius: 50%; }
 #clock {
   position: absolute; bottom: -8px; left: 50%; transform: translateX(-50%); white-space: nowrap;
@@ -441,3 +441,7 @@ body.compact #emotes button { width: 34px; height: 34px; font-size: 16px; border
 body.compact .invite-code { font-size: 2.2em; }
 body.compact .marker.nametag { font-size: 11px; }
 body.compact .floater.emote { font-size: 26px; }
+
+/* ---------- Grafik-Menü: Schalter ---------- */
+.gfx-toggles { display: flex; gap: 8px; }
+.gfx-toggles button { flex: 1; }

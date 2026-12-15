@@ -19,14 +19,14 @@ erschöpft ist, wacht in der Höhle wieder auf.
   wie eine App, mit Fuchs-Icon.
 - Linker Daumen: Der Joystick erscheint dort, wo du hintippst. Ganz nach außen schieben = rennen.
 - Rechte Bildschirmseite: wischen dreht die Kamera, mit zwei Fingern zoomen.
-- Knöpfe: 🦷 zuschnappen, ⤴️ springen, 🐾 schleichen an/aus, ✋ Aktion.
+- Knöpfe: 🦷 zuschnappen, ⤴️ springen, 🐾 schleichen an/aus, ✋ Aktion. Ein Tipp auf die Minikarte oben rechts öffnet die große Karte.
   Der ✋-Knopf macht, was gerade passt, und zeigt das passende Symbol (🏠 Höhle, 🍼 füttern, 🫐 Beeren,
   💕 Freundschaft, 🍖 fressen, 💤 schlafen). In der eigenen Höhle ✋ 3 Sekunden halten = schlafen.
   Hinweise am unteren Rand kann man auch direkt antippen.
 - Auf dem Handy erscheinen nur Knopf-Symbole, keine Tastennamen.
 - Auf dem Handy werden automatisch weniger kleine Pflanzen gezeichnet, die Sichtweite ist etwas kürzer,
   die Formen sind gröber und es gibt weniger Gras. So läuft das Spiel flüssiger. Ruckelt es trotzdem,
-  hilft eine niedrigere Grafikstufe oder „Schatten: Aus“ im Pausenmenü.
+  hilft eine niedrigere Grafikstufe oder „Schatten: Aus“ im Pausenmenü unter 🎨 **Grafik**.
 
 ### Zusammen spielen
 
@@ -133,9 +133,9 @@ Alle Bilder und Texturen werden beim Laden im Code erzeugt, es gibt keine Bildda
 | F / Mausklick | Zuschnappen |
 | E | Macht, was gerade passt: Höhle beziehen, Junge füttern, Beeren naschen, Freunde finden, sonst Futter fressen |
 | E 3 Sekunden halten | In der eigenen Höhle schlafen |
-| Q / M | Aufgaben / Karte |
+| Q / M | Aufgaben / große Karte (auch per Klick auf die Minikarte) |
 | Maus ziehen, Mausrad | Kamera drehen, zoomen |
-| Esc | Pause und Einstellungen (Grafik, Schatten, Ton) |
+| Esc | Pause und Einstellungen (Ton, Grafik mit Stufe, Schatten und Bildrate) |
 
 Auf Tablets und Handys erscheinen automatisch ein Joystick und Touch-Knöpfe.
 
@@ -189,6 +189,6 @@ Auf Tablets und Handys erscheinen automatisch ein Joystick und Touch-Knöpfe.
 
 - **Leistungsregler:** Das Spiel misst laufend die Bildrate. Ist sie zu niedrig, wird zuerst die Auflösung leicht
   abgesenkt, danach werden nacheinander Umgebungsverdeckung, Lichtschein, ein Teil des Grases, Fell,
-  Schattenqualität und Sichtweite vereinfacht. Im Pausenmenü kann man die Bildrate anzeigen lassen.
+  Schattenqualität und Sichtweite vereinfacht. Im Pausenmenü unter 🎨 **Grafik** kann man die Bildrate anzeigen lassen.
 - Auf Handys nutzen die Stufen 4 und 5 automatisch eine schlanke Variante (ohne Nachbearbeitung, weniger Gras,
   schlankere Bäume, weniger Fellschichten).
