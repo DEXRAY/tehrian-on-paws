@@ -44,8 +44,8 @@ export const PALETTES = {
     { id: 'star', name: 'Sternenfuchs', unlock: 'shrooms', c: { main: 0x8c6cf0, belly: 0xf4ecff, dark: 0x3a2a7c, nose: 0x241a50, inner: 0xffd36e, tip: 0xffe58a } },
     { id: 'moon', name: 'Mondfuchs', unlock: 'fullpack', c: { main: 0x9fd6ff, belly: 0xf2fbff, dark: 0x2f5a8a, nose: 0x1d3150, inner: 0xd8f0ff, tip: 0xffffff } },
     { id: 'gold', name: 'Goldfuchs', unlock: 'boss4', c: { main: 0xf6c63e, belly: 0xfff6d4, dark: 0xa0661e, nose: 0x5a3a10, inner: 0xffefb0, tip: 0xffffff } },
-    { id: 'sakura', name: 'Kirschblütenfuchs', unlock: 'boss5', c: { main: 0xf5a8c4, belly: 0xfff4f8, dark: 0x7a3a52, nose: 0x4a2030, inner: 0xffe0ec, tip: 0xffffff } },
-    { id: 'jungle', name: 'Smaragdfuchs', unlock: 'boss6', c: { main: 0x3fae7a, belly: 0xeafff0, dark: 0x14503c, nose: 0x0e2c22, inner: 0xc8ffd8, tip: 0xffe07a } },
+    { id: 'sakura', name: 'Rosafuchs', unlock: 'boss5', c: { main: 0xff8fbe, belly: 0xfff4f8, dark: 0x7a3a52, nose: 0x4a2030, inner: 0xffe0ec, tip: 0xffffff } },
+    { id: 'jungle', name: 'Grünfuchs', unlock: 'boss6', c: { main: 0x4fbf4a, belly: 0xeafff0, dark: 0x14503c, nose: 0x0e2c22, inner: 0xc8ffd8, tip: 0xffe07a } },
   ],
   lynx: [
     { id: 'north', name: 'Nordluchs', unlock: null, c: { main: 0xcfa477, belly: 0xfbf1e2, dark: 0x3a2c24, nose: 0xd98a8a, inner: 0xf2dcc4, tip: 0x241c18, spot: 0x8a6040 } },
@@ -54,8 +54,8 @@ export const PALETTES = {
     { id: 'star', name: 'Sternenluchs', unlock: 'shrooms', c: { main: 0x7d6ae6, belly: 0xefe8ff, dark: 0x2c2266, nose: 0xffb0d0, inner: 0xe6dcff, tip: 0xffe07a, spot: 0xffe07a } },
     { id: 'moon', name: 'Mondluchs', unlock: 'fullpack', c: { main: 0x8fd0f6, belly: 0xf0faff, dark: 0x264f7a, nose: 0xf4a0c0, inner: 0xe0f4ff, tip: 0x1d3a5a, spot: 0x4d8fc4 } },
     { id: 'gold', name: 'Goldluchs', unlock: 'boss4', c: { main: 0xf2c24a, belly: 0xfff4d2, dark: 0x7a4c12, nose: 0xe08a6a, inner: 0xfff0c0, tip: 0x5a3a10, spot: 0xb87a1c } },
-    { id: 'sakura', name: 'Kirschblütenluchs', unlock: 'boss5', c: { main: 0xf3b0c8, belly: 0xfff6fa, dark: 0x7a3a52, nose: 0xe07898, inner: 0xffe4ee, tip: 0x6a2c44, spot: 0xd06a92 } },
-    { id: 'jungle', name: 'Smaragdluchs', unlock: 'boss6', c: { main: 0x4cb482, belly: 0xecfff2, dark: 0x14503c, nose: 0xf0a0b0, inner: 0xd0ffe0, tip: 0x0e3a2a, spot: 0x1f7a54 } },
+    { id: 'sakura', name: 'Rosaluchs', unlock: 'boss5', c: { main: 0xff96c2, belly: 0xfff6fa, dark: 0x7a3a52, nose: 0xe07898, inner: 0xffe4ee, tip: 0x6a2c44, spot: 0xd06a92 } },
+    { id: 'jungle', name: 'Grünluchs', unlock: 'boss6', c: { main: 0x5cc456, belly: 0xecfff2, dark: 0x14503c, nose: 0xf0a0b0, inner: 0xd0ffe0, tip: 0x0e3a2a, spot: 0x1f7a54 } },
   ],
   wolf: [
     { id: 'grey', name: 'Grauwolf', unlock: null, c: { main: 0x8d929c, belly: 0xeceef2, dark: 0x3c3f48, nose: 0x1c1c22, inner: 0xd8dae0, tip: 0x3c3f48 } },
@@ -65,8 +65,8 @@ export const PALETTES = {
     { id: 'star', name: 'Sternenwolf', unlock: 'shrooms', c: { main: 0x7a68d8, belly: 0xece6ff, dark: 0x2a2060, nose: 0x1d1640, inner: 0xffd970, tip: 0xffd970 } },
     { id: 'moon', name: 'Mondwolf', unlock: 'fullpack', c: { main: 0x92cff2, belly: 0xf0f9ff, dark: 0x2a537e, nose: 0x15283e, inner: 0xd8efff, tip: 0xffffff } },
     { id: 'gold', name: 'Goldwolf', unlock: 'boss4', c: { main: 0xefc048, belly: 0xfff3d0, dark: 0x8a5a16, nose: 0x4a300c, inner: 0xffeab0, tip: 0xfff3d0 } },
-    { id: 'sakura', name: 'Kirschblütenwolf', unlock: 'boss5', c: { main: 0xf0a4c0, belly: 0xfff2f7, dark: 0x74384e, nose: 0x40202c, inner: 0xffdce8, tip: 0xffffff } },
-    { id: 'jungle', name: 'Smaragdwolf', unlock: 'boss6', c: { main: 0x3a9c72, belly: 0xe4fbec, dark: 0x124434, nose: 0x0c241c, inner: 0xc0f4d2, tip: 0xffe07a } },
+    { id: 'sakura', name: 'Rosawolf', unlock: 'boss5', c: { main: 0xfb88b8, belly: 0xfff2f7, dark: 0x74384e, nose: 0x40202c, inner: 0xffdce8, tip: 0xffffff } },
+    { id: 'jungle', name: 'Grünwolf', unlock: 'boss6', c: { main: 0x46ae42, belly: 0xe4fbec, dark: 0x124434, nose: 0x0c241c, inner: 0xc0f4d2, tip: 0xffe07a } },
   ],
 };
 
@@ -388,14 +388,22 @@ export const QUESTS = [
   { id: 'boss3', title: 'Glut und Sand', desc: 'Besiege Glutschuppe in der Glutschlucht.', type: 'boss', target: 3, n: 1, xp: 0, reward: 'Schwarzwolf, Weg zu den Frostgipfeln' },
   { id: 'fullpack', title: 'Volles Rudel', desc: 'Habe ein Rudel aus 8 Tieren (du, Partner und 6 Junge).', type: 'pack', n: 8, xp: 200, reward: 'Mondfell für alle Tiere' },
   { id: 'boss4', title: 'Hüter der Lande', desc: 'Besiege Frostpranke auf den Frostgipfeln.', type: 'boss', target: 4, n: 1, xp: 0, reward: 'Goldfell für alle Tiere, Weg in den Kirschblütengarten' },
-  { id: 'boss5', title: 'Alter Hüter', desc: 'Besiege Moospanzer im Kirschblütengarten.', type: 'boss', target: 5, n: 1, xp: 0, reward: 'Kirschblütenfell für alle Tiere, Weg in den Lianendschungel' },
-  { id: 'boss6', title: 'Herz des Dschungels', desc: 'Besiege Schattenpranke im Lianendschungel.', type: 'boss', target: 6, n: 1, xp: 0, reward: 'Smaragdfell für alle Tiere' },
+  { id: 'boss5', title: 'Alter Hüter', desc: 'Besiege Moospanzer im Kirschblütengarten.', type: 'boss', target: 5, n: 1, xp: 0, reward: 'Fellfarbe Rosa für alle Tiere, Weg in den Lianendschungel' },
+  { id: 'boss6', title: 'Herz des Dschungels', desc: 'Besiege Schattenpranke im Lianendschungel.', type: 'boss', target: 6, n: 1, xp: 0, reward: 'Fellfarbe Grün für alle Tiere' },
 ];
 
 export const KID_NAMES = ['Flocke', 'Tapsi', 'Krümel', 'Pünktchen', 'Wuschel', 'Funke', 'Moos', 'Beere', 'Nebel', 'Kiesel', 'Sternchen', 'Zimt', 'Hummel', 'Knopf', 'Wolke', 'Eichel', 'Pfötchen', 'Socke'];
 export const PARTNER_NAMES = ['Luna', 'Rubin', 'Ronja', 'Bodo', 'Mira', 'Fenja', 'Silas', 'Nala', 'Jasper', 'Kira', 'Milo', 'Ylvi'];
 
 // Gleiche Schadensberechnung für lokale Angriffe und die Anfragen der Gäste.
+// Ist Gebiet b offen, wenn diese Könige besiegt sind? Es öffnet sich mit dem Sieg über den vorherigen König.
+// Im Koop kann man Könige außer der Reihe besiegen. Damit nichts unerreichbar bleibt, sind dann auch das
+// Gebiet des besiegten Königs und der Weg dorthin offen (Frostgipfel → Kirschblütengarten → Dschungel).
+export function areaOpen(beaten, b) {
+  if (b === 0 || beaten[b - 1] || beaten[b]) return true;
+  return b >= 4 && b + 1 < BOSSES.length && areaOpen(beaten, b + 1);
+}
+
 export function playerDamage(stats, level) {
   return Math.round(stats.dmg * (1 + 0.12 * (level - 1)) * 10) / 10;
 }

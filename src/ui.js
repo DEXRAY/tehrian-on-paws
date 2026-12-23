@@ -151,7 +151,7 @@ export class UI {
     if (crowns != null) {
       const progress = document.createElement('span');
       progress.className = 'family-crowns';
-      progress.textContent = ` · 👑 ${crowns}/${BOSSES.length} solo`;
+      progress.textContent = ` · 👑 ${crowns}/${BOSSES.length}`;
       label.append(progress);
     }
     const detail = document.createElement('small');
@@ -694,7 +694,7 @@ export class UI {
   refreshQuests() {
     const g = this.game, s = g.s;
     if (!s) return;
-    const open = QUESTS.filter((q) => !s.done.includes(q.id) && !(g.solo && q.type === 'wolfcall')).slice(0, 3);
+    const open = QUESTS.filter((q) => !s.done.includes(q.id)).slice(0, 3);
     $('quest-tracker').innerHTML = `<div class="qt-title">📜 Aufgaben${IS_TOUCH ? '' : ' <span>(Q)</span>'}</div>` + open.map((q) => {
       const p = Math.min(q.n, g.questProgress(q));
       return `<div class="qt"><div class="qt-name">${q.title}</div><div class="qt-desc">${keys(q.desc)}</div>${q.n > 1 ? `<div class="qt-prog"><div style="width:${100 * p / q.n}%"></div><span>${p}/${q.n}</span></div>` : ''}</div>`;
@@ -705,7 +705,7 @@ export class UI {
     const g = this.game, s = g.s;
     this.showScreen('quests');
     const list = $('quest-list');
-    list.innerHTML = QUESTS.filter(q => !(g.solo && q.type === 'wolfcall')).map((q) => {
+    list.innerHTML = QUESTS.map((q) => {
       const done = s.done.includes(q.id);
       const p = Math.min(q.n, g.questProgress(q));
       return `<div class="ql ${done ? 'done' : ''}"><div class="ql-check">${done ? '✅' : '⬜'}</div><div class="ql-body"><div class="ql-title">${q.title}</div><div class="ql-desc">${keys(q.desc)}</div>` +

@@ -7,7 +7,7 @@ import { Player } from './player.js';
 import { Particles, Overlay, Telegraphs } from './fx.js';
 import {
   PLAYABLE, PALETTES, WILD, BOSSES, BIOMES, QUESTS, SPECIES_UNLOCK, KID_NAMES, PARTNER_NAMES,
-  xpForLevel, kidSlotsForLevel, PARTNER_LEVEL, biteDamage, packDamage,
+  areaOpen, xpForLevel, kidSlotsForLevel, PARTNER_LEVEL, biteDamage, packDamage,
 } from './data.js';
 import { makeFoodGeometry } from './decor.js';
 import { sharedMaterial, focusUniform } from './models.js';
@@ -189,23 +189,24 @@ export class Game {
     this.player.hp = clamp(s.hp, 1, this.player.maxHp);
   }
 
-  // Jeder Raum hat eigene Könige. Das Einzelspiel bleibt am Ausgangsort gespeichert.
+  // Jeder Raum hat alle Könige. Offene Gebiete gibt der Gastgeber vor: seine eigenen und alles, was im Raum
+  // dazukommt. Besiegte Könige zählen für jede beteiligte Familie, auch im Einzelspiel.
+  // Das Einzelspiel bleibt am Ausgangsort gespeichert.
   enterRoom() {
     this.save();
     this.roomFamilies = new Map();
     this.solo = this.s;
-    const s = this.roomFamily(this.solo, BOSSES.map(() => false));
+    this.room = { beaten: BOSSES.map((_, i) => this.coop.isHost && !!this.s.bosses[i]), down: BOSSES.map(() => false) };
+    const s = this.roomFamily(this.solo);
     Object.assign(s, { x: 0, z: 3, heading: Math.PI });
     this.loadFamily(s);
   }
 
-  roomFamily(solo, bosses) {
+  roomFamily(solo) {
     if (!this.roomFamilies.has(solo.id)) {
       const s = structuredClone(solo);
-      s.bosses = bosses;
-      s.done = s.done.filter(id => !QUESTS.some(q => q.id === id && q.type === 'boss'));
       // Bei gesperrtem Heimatgebiet liegt das vorläufige Nest auf der Sonnenwiese.
-      if (s.den != null && this.world.caves[s.den].biome !== 0) s.den = 0;
+      if (s.den != null && !this.isBiomeOpen(this.world.caves[s.den].biome)) s.den = 0;
       this.roomFamilies.set(s.id, s);
     }
     return this.roomFamilies.get(solo.id);
@@ -233,9 +234,11 @@ export class Game {
     if (!this.solo) return this.continueGame(id);
     const solo = families().find(f => f.id === id);
     if (!solo) return false;
-    const { bosses, x, z, heading, time, day } = this.s;
+    const { x, z, heading, time, day } = this.s;
     this.solo = solo;
-    const s = this.roomFamily(solo, bosses);
+    // Wege, die im Raum einmal offen sind, bleiben es. Eine erfahrenere Familie des Gastgebers bringt neue mit.
+    if (this.coop.isHost) solo.bosses.forEach((won, i) => { if (won) this.room.beaten[i] = true; });
+    const s = this.roomFamily(solo);
     Object.assign(s, { x, z, heading, time, day });
     this.loadFamily(s, true);
     this.save();
@@ -249,6 +252,7 @@ export class Game {
     this.save();
     const s = this.solo;
     this.solo = null;
+    this.room = null; // Koop: { beaten, down } = offene Wege und im Raum besiegte Könige
     this.roomFamilies = null;
     this.loadFamily(s);
   }
@@ -261,11 +265,12 @@ export class Game {
       for (const b of this.bosses) b.remove();
       this.bosses = [];
       this.telegraphs.clear();
+      for (const f of this.foods) this.scene.remove(f.mesh);
+      this.foods = [];
     }
     if (this.stranger) this.stranger.remove();
-    for (const f of this.foods) this.scene.remove(f.mesh);
     if (this.preview) { this.preview.remove(); this.preview = null; }
-    this.pack = []; this.babies = []; this.foods = []; this.timers = [];
+    this.pack = []; this.babies = []; this.timers = [];
     this.stranger = null; this.player = null; this.packTarget = null; this.engagedBoss = null;
     this.audio.waterfall(0);
     this.useHold = null;
@@ -281,7 +286,7 @@ export class Game {
     this.camTarget.set(s.x, this.world.groundAt(s.x, s.z) + 1, s.z);
     // Bosse
     if (!keepRoom) BOSSES.forEach((def, i) => {
-      if (s.bosses[i]) return;
+      if (this.room ? this.room.down[i] : s.bosses[i]) return;
       const a = this.world.arenas[i];
       a.h = this.world.groundAt(a.x, a.z);
       this.bosses.push(new Boss(this, { index: i, arena: a, key: def.key, def, colors: def.c, x: a.x, z: a.z, hp: def.hp, home: i, dmg: def.dmg, heading: Math.random() * 6 }));
@@ -431,7 +436,8 @@ export class Game {
 
   isBiomeOpen(b) {
     if (b === 0) return true;
-    return !!(this.s && this.s.bosses[b - 1]);
+    const beaten = this.room ? this.room.beaten : this.s?.bosses;
+    return !!beaten && areaOpen(beaten, b);
   }
 
   // -------------------------------------------------------------------------
@@ -546,8 +552,8 @@ export class Game {
   }
 
   bossDefeated(b) {
-    if (this.s.bosses[b.index]) return;
-    this.s.bosses[b.index] = true;
+    if (b.state === 'defeated') return;
+    if (this.room) this.room.down[b.index] = this.room.beaten[b.index] = true;
     b.state = 'defeated';
     b.engaged = false;
     b.defeatT = 4;
@@ -560,21 +566,25 @@ export class Game {
     this.onBossDisengage(b);
     b.marker = this.overlay.marker('💫', 'dizzy');
     b.marker.target = b;
+    let shares = 1;
     if (this.coop.active) {
+      this.ui.toast(`👑 ${b.def.title} ist besiegt! Die Beute liegt für alle in der Arena.`, 'big');
       if (!this.coop.isHost) return;
-      this.coop.bossSync.victory(b);
-      if (!b.inArena(this.player) || this.ui.isBlocking() || this.player.down) return;
-    }
-    this.rewardBoss(b.index, b.pos);
+      const { me, guests } = this.coop.bossSync.victory(b);
+      shares = Math.max(1, guests + me);
+      if (me) this.rewardBoss(b.index, b.pos);
+    } else this.rewardBoss(b.index, b.pos);
+    for (let i = 0; i < b.def.food * shares; i++) this.spawnFood(b.pos.x + (Math.random() - 0.5) * 3, b.pos.z + (Math.random() - 0.5) * 3);
   }
 
+  // Der Sieg zählt für die Familie, die gerade spielt
   rewardBoss(index, pos) {
     const def = BOSSES[index];
+    this.s.bosses[index] = true;
     this.audio.play('victory');
     const next = BIOMES[index + 1];
     const line = next ? `„Du bist wirklich stark! Der Weg zum Gebiet ${next.name} ist jetzt frei.“` : '„Du bist der wahre Hüter der Lande! Alle Tiere verneigen sich vor dir.“';
     this.ui.dialog(`👑 ${def.title}`, line);
-    for (let i = 0; i < def.food; i++) this.spawnFood(pos.x + (Math.random() - 0.5) * 3, pos.z + (Math.random() - 0.5) * 3);
     this.addXp(def.xp, pos);
     this.checkQuests();
     if (index === BOSSES.length - 1) this.timers.push({ t: 5, fn: () => this.ui.victory() });
@@ -622,13 +632,33 @@ export class Game {
   // Futter, Beeren, Pilze
   // -------------------------------------------------------------------------
   spawnFood(x, z) {
+    const a = Math.random() * Math.PI * 2;
+    const f = this.addFood({ id: this.coop.loot.newId(), x, z, vx: Math.cos(a) * 2, vz: Math.sin(a) * 2, t: 0 });
+    this.coop.loot.announce([f]);
+  }
+
+  addFood({ id, x, z, vx, vz, t }) {
     const mesh = new THREE.Mesh(this.foodGeo, sharedMaterial);
     mesh.castShadow = true;
-    const a = Math.random() * Math.PI * 2;
-    const f = { mesh, x, z, vx: Math.cos(a) * 2, vz: Math.sin(a) * 2, y: this.world.groundAt(x, z) + 0.6, vy: 4, t: 0 };
+    const f = { id, mesh, x, z, vx, vz, y: this.world.groundAt(x, z) + 0.6, vy: 4, t };
     mesh.position.set(x, f.y, z);
     this.scene.add(mesh);
     this.foods.push(f);
+    return f;
+  }
+
+  dropFood(f) {
+    this.scene.remove(f.mesh);
+    const i = this.foods.indexOf(f);
+    if (i >= 0) this.foods.splice(i, 1);
+  }
+
+  collectFood(f) {
+    this.dropFood(f);
+    this.s.food++;
+    this.audio.play('pickup');
+    this.overlay.float('+1 🍖', f.x, f.y + 0.8, f.z, 'pickup');
+    if (!this.s.seenTips.eat) { this.s.seenTips.eat = 1; this.ui.toast('Futter eingesammelt! Mit [use] frisst du es. Bring auch deinen Jungen Futter in die Höhle.', 'tip'); }
   }
 
   foodCap() {
@@ -653,19 +683,14 @@ export class Game {
       const d = Math.hypot(p.pos.x - f.x, p.pos.z - f.z);
       if (d < 1.3 && f.t > 0.4 && !p.down) {
         if (this.s.food < this.foodCap()) {
-          this.s.food++;
-          this.audio.play('pickup');
-          this.overlay.float('+1 🍖', f.x, f.y + 0.8, f.z, 'pickup');
-          this.scene.remove(f.mesh);
-          this.foods.splice(i, 1);
-          if (!this.s.seenTips.eat) { this.s.seenTips.eat = 1; this.ui.toast('Futter eingesammelt! Mit [use] frisst du es. Bring auch deinen Jungen Futter in die Höhle.', 'tip'); }
-          continue;
+          this.coop.loot.take(f);
+          if (!this.foods.includes(f)) continue;
         } else if (!this.fullWarnT || this.time - this.fullWarnT > 4) {
           this.fullWarnT = this.time;
           this.overlay.float('Pfoten voll!', p.pos.x, p.pos.y + 1.8, p.pos.z, 'warn');
         }
       }
-      if (f.t > 120) { this.scene.remove(f.mesh); this.foods.splice(i, 1); }
+      if (f.t > 120) this.dropFood(f);
     }
   }
 
@@ -730,7 +755,8 @@ export class Game {
       const b = biomeAt(ax, az);
       if (!this.isBiomeOpen(b)) {
         const need = BOSSES[b - 1];
-        return `🌿 Eine Dornenhecke versperrt den Weg ins Gebiet ${BIOMES[b].name}. Besiege zuerst ${need.title} (${BIOMES[b - 1].name}).`;
+        const who = this.coop.active && !this.coop.isHost ? 'Hier zählt der Fortschritt des Gastgebers: Besiegt gemeinsam' : 'Besiege zuerst';
+        return `🌿 Eine Dornenhecke versperrt den Weg ins Gebiet ${BIOMES[b].name}. ${who} ${need.title} (${BIOMES[b - 1].name}).`;
       }
       if (s.food > 0 && (s.hunger < 60 || p.hp < p.maxHp * 0.6)) return act(`Futter fressen (🍖 ${s.food})`);
       return null;
@@ -968,13 +994,13 @@ export class Game {
       case 'boss': return s.bosses[q.target] ? 1 : 0;
       case 'shroom': return s.shrooms.length;
       case 'pack': return this.packSize();
-      case 'wolfcall': return !this.solo && s.bosses[2] && st.raised >= 3 ? 1 : 0;
+      case 'wolfcall': return s.bosses[2] && st.raised >= 3 ? 1 : 0;
       default: return 0;
     }
   }
 
   questPersists(q) {
-    return !this.solo || ['partner', 'pack', 'raise'].includes(q.type);
+    return !this.solo || ['partner', 'pack', 'raise', 'boss', 'wolfcall'].includes(q.type);
   }
 
   checkQuests() {
@@ -1029,6 +1055,13 @@ export class Game {
         // Während der Familienauswahl nicht heilen. Andere Spieler kämpfen weiter.
         b.think(dt, players, threats, waiting);
         b.physics(dt);
+        // Wer mitgekämpft hat, bekommt den Sieg auch dann, wenn er kurz vorher erschöpft umfällt.
+        if (b.engaged) this.coop.bossSync.witness(b, players);
+      }
+      if (guest && this.coop.bossSync.ready && !b.engaged && b.state !== 'defeated' && !this.player.down && b.inArena(this.player, 14)
+        && !(this.time < this.hostHintT)) {
+        this.hostHintT = this.time + 25;
+        this.ui.toast(`Nur der Gastgeber kann den Kampf gegen ${b.def.title} beginnen. Ruf ihn her!`, 'tip');
       }
       b.root.visible = b.dist(this.player) < 90 && (!guest || this.coop.bossSync.ready);
       if (b.root.visible) b.updateVisual(dt, this.time);
@@ -1496,12 +1529,12 @@ void main() {
     s.x = this.player.pos.x; s.z = this.player.pos.z; s.heading = this.player.heading; s.hp = this.player.hp;
     if (this.solo) {
       const solo = this.solo;
-      Object.assign(solo, { xp: s.xp, level: s.level, food: s.food, partner: s.partner, kids: s.kids });
+      Object.assign(solo, { xp: s.xp, level: s.level, food: s.food, partner: s.partner, kids: s.kids, bosses: [...s.bosses] });
       solo.stats.raised = s.stats.raised;
       // Im Raum geborene Junge brauchen auch im Einzelspiel ein erreichbares Nest.
       if (solo.den == null && s.kids.length && s.den != null) {
         const biome = this.world.caves[s.den].biome;
-        solo.den = biome === 0 || solo.bosses[biome - 1] ? s.den : 0;
+        solo.den = areaOpen(solo.bosses, biome) ? s.den : 0;
         if (!solo.caves.includes(solo.den)) solo.caves.push(solo.den);
         if (s.done.includes('den') && !solo.done.includes('den')) solo.done.push('den');
       }

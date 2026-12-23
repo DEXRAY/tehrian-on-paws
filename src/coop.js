@@ -1,6 +1,7 @@
 // Gemeinsames Spiel mit Mitspielern, Emotes, gemeinsamer Tageszeit und Königen.
 // Jeder steuert seinen eigenen Fuchs und schickt seine Position an die anderen.
 import { BossSync } from './boss-sync.js';
+import { LootSync } from './loot-sync.js';
 import { RemoteFamily, describeFamily, describeFight, readFamily, readFight } from './coop-family.js';
 import { Creature } from './entities.js';
 import { PLAYABLE } from './data.js';
@@ -81,6 +82,7 @@ export class Coop {
     this.game = game;
     this.net = new Net();
     this.bossSync = new BossSync(this);
+    this.loot = new LootSync(this);
     this.active = false;
     this.isHost = false;
     this.code = null;
@@ -183,6 +185,7 @@ export class Coop {
   sendHello(target) {
     if (!this.active || !this.game.s) return;
     this.net.send('hi', this.myInfo(), target);
+    if (target && this.peers.has(target)) this.loot.greet(target);
     if (this.isHost && target && this.peers.has(target)) {
       this.sendTime(target);
       this.bossSync.send(target);

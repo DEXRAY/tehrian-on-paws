@@ -541,6 +541,7 @@ export class Boss extends Creature {
     this.recover = 0;
     this.tempo = o.def.tempo || 1; // > 1 = kürzere Pausen zwischen den Angriffen
     this.hitSet = new Set();
+    this.witnesses = new Map(); // wer an diesem Kampf beteiligt war (siehe BossSync)
     this.radius = Math.max(0.6, this.rig.length * 0.22);
   }
 
@@ -566,8 +567,10 @@ export class Boss extends Creature {
         this.steer(0, 0, 0, dt);
         if (p) this.face(p, dt, 2);
       }
-      if (players.some(t => !t.down && this.inArena(t, 14))) {
+      // Im Koop beginnt nur der Gastgeber einen Kampf. Danach geht er weiter, solange jemand in der Arena steht.
+      if (players.some(t => t.kind !== 'remote' && !t.down && this.inArena(t, 14))) {
         this.engaged = true;
+        this.witnesses.clear();
         this.state = 'chase';
         this.nextAtk = 1.2;
       }

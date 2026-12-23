@@ -1,0 +1,110 @@
+// Drei Spieler teilen sich Beute, Siege und Wege. Lokaler Transport, kein Internet nötig.
+// python3 -m http.server 3000
+// node tools/loot_coop_test.mjs [http://127.0.0.1:3000/]
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { localTransport } from './local_transport.mjs';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM, args: ['--enable-unsafe-swiftshader'] });
+const errors = [];
+
+async function start(name) {
+  const page = await browser.newPage({ viewport: { width: 640, height: 400 } });
+  await localTransport(page);
+  await page.addInitScript(() => {
+    localStorage.setItem('top_gfx', '1');
+    localStorage.setItem('top_shadows', 'off');
+    localStorage.setItem('top_muted', '1');
+  });
+  page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
+  await page.goto(process.argv[2] || 'http://127.0.0.1:3000/');
+  await page.waitForSelector('#loading.hidden', { state: 'attached', timeout: 60000 });
+  await page.evaluate(() => { __game.renderer.render = () => {}; });
+  await page.click('#btn-new');
+  await page.fill('#inp-name', name);
+  await page.click('#btn-start');
+  await page.waitForFunction(() => __game.s);
+  return page;
+}
+const foods = (page) => page.evaluate(() => __game.foods.map((f) => f.id).sort());
+const all = (pages, fn, arg) => Promise.all(pages.map((p) => p.waitForFunction(fn, arg, { timeout: 15000 })));
+
+try {
+  const [a, b, c] = await Promise.all(['Host', 'Gast', 'Dritt'].map(start));
+  // Regeln der Gebiete im Einzelspiel
+  assert.deepEqual(await a.evaluate(async () => {
+    const { areaOpen } = await import('./src/data.js');
+    const open = (...won) => [0, 1, 2, 3, 4, 5, 6].filter((i) => areaOpen([0, 1, 2, 3, 4, 5, 6].map((k) => won.includes(k)), i));
+    return [open(), open(0), open(0, 1, 2), open(4), open(5)];
+  }), [[0], [0, 1], [0, 1, 2, 3], [0, 4, 5], [0, 4, 5, 6]]);
+  console.log('✅ Gebiete öffnen sich nach dem vorherigen König und bleiben erreichbar');
+
+  await a.evaluate(() => { __game.s.bosses = [true, true, true, true, true, false, false]; __game.s.level = 9; return __game.coop.host(); });
+  const code = await a.evaluate(() => __game.coop.code);
+  // Beute, die schon vor dem Beitritt lag
+  await a.evaluate(() => __game.spawnFood(20, 20));
+  await b.evaluate((k) => { __game.coop.join(k); }, code);
+  await c.evaluate((k) => { __game.coop.join(k); }, code);
+  await all([a, b, c], () => __game.coop.count === 3 && __game.foods.length === 1);
+  console.log('✅ Neue Mitspieler sehen vorhandene Beute');
+
+  // Ein Gast fängt ein Tier: Alle sehen dieselben Bündel.
+  const n = await b.evaluate(() => {
+    const g = __game, w = g.wild.find((x) => x.home === 0);
+    w.pos.set(-20, 1, 20);
+    g.caught(w, g.player);
+    return g.foods.length;
+  });
+  await all([a, b, c], (k) => __game.foods.length === k, n);
+  const list = await foods(a);
+  assert.deepEqual(await foods(b), list);
+  assert.deepEqual(await foods(c), list);
+  // Zwei greifen gleichzeitig zu: Nur einer bekommt das Bündel, dann ist es überall weg.
+  await Promise.all([b, c].map((p) => p.evaluate(() => {
+    const f = __game.foods[0];
+    f.t = 1; f.x = __game.player.pos.x; f.z = __game.player.pos.z;
+  })));
+  await all([a, b, c], (k) => __game.foods.length === k, n - 1);
+  await b.waitForTimeout(300);
+  const got = async () => (await Promise.all([a, b, c].map((p) => p.evaluate(() => __game.s.food)))).reduce((x, y) => x + y, 0);
+  assert.equal(await got(), 1);
+  // Der Gastgeber nimmt ein Bündel, das ein Gast erzeugt hat.
+  await a.evaluate(() => { const f = __game.foods.at(-1); f.t = 1; f.x = __game.player.pos.x; f.z = __game.player.pos.z; });
+  await all([a, b, c], (k) => __game.foods.length === k, n - 2);
+  assert.equal(await got(), 2);
+  console.log('✅ Beute aller Spieler ist gemeinsam, jedes Bündel gibt es nur einmal');
+
+  // Moospanzer: Gast ist dabei und fällt um, der Dritte bleibt fern. Der Sieg zählt nur für Beteiligte.
+  await all([b, c], () => __game.isBiomeOpen(5) && !__game.isBiomeOpen(6));
+  for (const p of [a, b]) await p.evaluate(() => {
+    const k = __game.bosses.find((x) => x.index === 5);
+    __game.player.pos.set(k.arena.x + 7, k.pos.y, k.arena.z);
+    __game.player.invuln = 1e9;
+  });
+  await a.waitForFunction(() => { const k = __game.bosses.find((x) => x.index === 5); return k.engaged && k.witnesses.size === 2; });
+  await b.evaluate(() => { __game.player.invuln = 0; __game.player.takeHit(1e6, null); });
+  await b.waitForFunction(() => !__game.player.down && __game.player.pos.z > -50, null, { timeout: 15000 });
+  const before = (await foods(a)).length;
+  await a.evaluate(() => { __game.player.pos.x += 9; const k = __game.bosses.find((x) => x.index === 5); k.takeHit(1e6, __game.player); });
+  await all([a, b], () => __game.s.bosses[5] && __game.meta.done.includes('boss5') && __game.isPaletteUnlocked('fox', 'sakura'));
+  await all([a, b, c], () => __game.isBiomeOpen(6));
+  assert.deepEqual(await c.evaluate(() => [__game.s.bosses[5], __game.isPaletteUnlocked('fox', 'sakura'), __game.isPaletteUnlocked('fox', 'jungle')]), [false, false, false]);
+  await all([a, b, c], (k) => __game.foods.length === k, before + 18);
+  console.log('✅ Sieg zählt für Beteiligte (Fellfarbe Rosa), Weg und Beute für alle');
+
+  // Zurück im Einzelspiel: eigener Fortschritt
+  await a.evaluate(() => __game.coop.leave());
+  await all([b, c], () => !__game.coop.active);
+  const solo = (p) => p.evaluate(() => [[1, 2, 3, 4, 5, 6].filter((i) => __game.isBiomeOpen(i)), __game.bosses.map((x) => x.index), __game.foods.length]);
+  assert.deepEqual(await solo(a), [[1, 2, 3, 4, 5, 6], [6], 0]);
+  assert.deepEqual(await solo(b), [[4, 5, 6], [0, 1, 2, 3, 4, 6], 0]);
+  assert.deepEqual(await solo(c), [[], [0, 1, 2, 3, 4, 5, 6], 0]);
+  // Solo-Sieg über den Dschungel-König gibt Grün
+  await a.evaluate(() => { const k = __game.bosses[0]; __game.player.pos.copy(k.pos); k.takeHit(1e6, __game.player); });
+  assert.deepEqual(await a.evaluate(() => [__game.s.bosses[6], __game.isPaletteUnlocked('wolf', 'jungle'), __game.foods.length]), [true, true, 10]);
+  assert.deepEqual(errors, []);
+  console.log('✅ Einzelspiel: Jede Familie behält ihre eigenen Siege und Wege, Fellfarbe Grün');
+} finally {
+  await browser.close();
+}

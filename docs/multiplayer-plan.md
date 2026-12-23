@@ -10,9 +10,9 @@ auf GitHub Pages. Es gibt keinen eigenen Server und kein Konto.
 - **Jeder steuert seinen eigenen Fuchs selbst.** Die Steuerung reagiert dadurch ohne Verzögerung. Die anderen
   bekommen die Position etwa 12-mal pro Sekunde und sehen eine weich geglättete Bewegung.
 - **Der Gastgeber entscheidet über die Welt**. Könige, Dornenhecken und Tageszeit sind bereits gemeinsam.
-  Wilde Tiere, Futter und Beeren sind noch lokal. Gäste zeigen nur an, was er schickt, und schicken Anfragen („Ich habe Tier 37 gebissen“).
-- **Jeder behält seinen eigenen Speicherstand:** Level, XP, Familie, Glückspilze. Jeder Raum hat eine eigene Welt.
-  EP, Futter und die Familie gehen mit nach Hause. Solo-Könige bleiben getrennt.
+  Futterbündel sind ebenfalls gemeinsam. Wilde Tiere und Beeren sind noch lokal. Gäste zeigen nur an, was er schickt, und schicken Anfragen („Ich habe Tier 37 gebissen“).
+- **Jeder behält seinen eigenen Speicherstand:** Level, XP, Familie, Glückspilze. EP, Futter, Familie und
+  Siege über Könige gehen mit nach Hause.
 - **Technik:** [Trystero](https://github.com/dmotz/trystero) 0.26 (MIT) liegt gebündelt in `vendor/trystero.js`.
   Die Browser finden sich über öffentliche Nostr-Relays. Danach gehen alle Daten direkt und verschlüsselt
   von Browser zu Browser. Der Raum-Code ist zugleich das Passwort für den Verbindungsaufbau.
@@ -25,7 +25,9 @@ auf GitHub Pages. Es gibt keinen eigenen Server und kein Konto.
 |---|---|
 | Spielerzahl | höchstens 4 (Gastgeber + 3 Gäste) |
 | Fortschritt der Gäste | EP, Futter und Familienentwicklung bleiben bei der aktiven Familie |
-| Dornenhecken | gemeinsamer Raumfortschritt ab der Sonnenwiese |
+| Dornenhecken | Fortschritt des Gastgebers plus alles, was im Raum dazukommt |
+| Kampfbeginn | nur der Gastgeber |
+| Beute | gemeinsam, wer zuerst kommt |
 | Name über dem Kopf | der Tiername wird angezeigt |
 
 ## Phasen
@@ -56,12 +58,12 @@ auf GitHub Pages. Es gibt keinen eigenen Server und kein Konto.
 - Der Gastgeber simuliert alle sieben Arenen, auch bei geöffnetem Menü und außerhalb der eigenen Sicht.
   Gäste schicken Angriffe und die Positionen ihrer kämpfenden Rudelmitglieder. Der Gastgeber prüft
   Reichweite und Abklingzeit und berechnet den Schaden aus Tierart, Level und Angriff.
-- Aktive Spieler innerhalb von 24 Einheiten um die Arena bekommen bei einem Sieg einmalig EP und
-  eigene Futterbündel. Alle im Raum bekommen den offenen Weg. Ein späterer Beitritt gewährt keine EP.
+- Wer während des Kampfes innerhalb von 24 Einheiten um die Arena war, bekommt einmalig EP und den Sieg für seine
+  Familie. Alle im Raum bekommen den offenen Weg und sehen die Beute. Ein späterer Beitritt gewährt keine EP.
 - Ein Familienwechsel ersetzt Spieler und Rudel. Die Raum-Könige und die Uhr bleiben bestehen.
   Eine laufende Nummer pro Spieler verhindert, dass verspätete Treffer die nächste Familie treffen.
-- Der lokale Spielstand enthält keine Raum-Könige. EP, Futter, Partner, Junge und Familienaufgaben
-  bleiben erhalten. Für neu geborene Junge ohne eigenes Solo-Nest wird eine zugängliche Höhle gewählt.
+- Der Raum führt eigene Listen (`game.room`): offene Wege und besiegte Könige. EP, Futter, Partner, Junge, Siege und
+  die zugehörigen Aufgaben stehen im Spielstand der Familie. Für neu geborene Junge ohne eigenes Solo-Nest wird eine zugängliche Höhle gewählt.
 - Beim Verlassen des Raums oder wenn der Gastgeber geht, wird die eigene Einzelspielerwelt wiederhergestellt.
 
 ### Phase 4: Feinschliff
@@ -77,10 +79,13 @@ auf GitHub Pages. Es gibt keinen eigenen Server und kein Konto.
 |---|---|---|
 | `hi` | an alle | `{ v, rev, host, name, species, palette, level, avatar, family }` (`v` = Spielversion, `rev` = laufende Nummer), erneut bei jeder Änderung von Level oder Familie. `family` = `{ pack: [[Platz, Fellfarbe, Zustand]], babies: [Fellfarbe], den }` |
 | `st` | an alle, ~12/s | `[x, y, z, heading, speed, flags, bites, avatar, pack]`, `pack` nur im Kampf: `[Platz, x, z, heading, bites, hp %]` |
-| `bs` | Gastgeber → alle, ~12/s | Nummer und Zustände der sieben Könige inkl. Warnungen, `null` nach Sieg |
+| `bs` | Gastgeber → alle, ~12/s | Nummer und Zustände der sieben Könige inkl. Warnungen, `null` nach Sieg, dazu `open` = Könige, deren Wege offen sind |
 | `hit` | Gast → Gastgeber | Angriff mit Königsnummer, Rudelplatz und Angriffsart |
 | `hurt` | Gastgeber → Gast | Schaden an Spieler oder Rudelmitglied |
-| `win` | Gastgeber → Teilnehmer der Arena | Einmalige Belohnung und Position des Königs |
+| `fd` | an alle | Neue Futterbündel `[Nummer, x, z, vx, vz, Alter]`, bei neuen Mitspielern auch vorhandene |
+| `ft` | Gast → Gastgeber | Möchte dieses Bündel einsammeln |
+| `fx` | Gastgeber → alle | Bündel ist weg, `got` nur beim Empfänger |
+| `win` | Gastgeber → Beteiligte am Kampf | Einmalige Belohnung und Position des Königs |
 | `tm` | Gastgeber → alle, alle 2 s | Tageszeit |
 | `em` | an alle | Emote-Nummer |
 | `full` | Gastgeber → Neuer | Raum ist voll |

@@ -150,7 +150,20 @@ try {
   await pick(a, 'Rubina');
   console.log('✅ Namen begrenzen, abbrechen und im laufenden Koop-Raum für alle ändern');
 
-  // Gastgeber bleibt am Start. Nur der Gast betritt die Arena.
+  // Offene Wege gibt der Gastgeber vor: Rubina hat den ersten König solo besiegt, Luna nicht.
+  await b.waitForFunction(() => __game.isBiomeOpen(1));
+  assert.deepEqual(await b.evaluate(() => [__game.s.bosses[0], __game.isBiomeOpen(2)]), [false, false]);
+  // Ein Gast allein kann keinen Kampf beginnen und den ruhenden König nicht verletzen.
+  await arena(b);
+  await a.waitForFunction(() => { const t = [...__game.coop.peers.values()][0].team.get(-1); return t && __game.bosses[0].inArena(t, 5); });
+  await b.evaluate(() => __game.playerBite());
+  await b.waitForTimeout(1200);
+  assert.deepEqual(await a.evaluate(() => [__game.bosses[0].engaged, __game.bosses[0].hp === __game.bosses[0].maxHp]), [false, true]);
+  // Der Gastgeber beginnt den Kampf und geht. Der Gast kämpft allein weiter.
+  await arena(a);
+  await a.waitForFunction(() => __game.bosses[0].engaged);
+  await a.evaluate(() => { __game.player.pos.set(0, 1, 3); });
+  console.log('✅ Wege vom Gastgeber, nur er beginnt den Kampf');
   await a.evaluate(() => {
     const b = __game.bosses[0];
     b.attacks = ['swipe'];
@@ -191,7 +204,9 @@ try {
   await b.evaluate(() => __game.playerPounceLand(__game.bosses[0]));
   for (const p of [a, b]) {
     await p.waitForFunction(() => __game.s.bosses[0] && __game.s.level === 2);
-    assert.deepEqual(await p.evaluate(() => [__game.isBiomeOpen(1), __game.s.xp, __game.foods.length + __game.s.food]), [true, 73, 4]);
+    assert.deepEqual(await p.evaluate(() => [__game.isBiomeOpen(1), __game.s.xp, __game.foods.length + __game.s.food]), [true, 73, 8]);
+  }
+  for (const p of [a, b]) {
     await p.evaluate(() => {
       for (const f of __game.foods) {
         f.x = __game.player.pos.x;
@@ -201,7 +216,8 @@ try {
     });
     await p.waitForFunction(() => __game.s.food === 4);
   }
-  console.log('✅ Gemeinsamer Sieg durch Sprungangriff, EP und Futter für beide');
+  for (const p of [a, b]) await p.waitForFunction(() => __game.foods.length === 0);
+  console.log('✅ Gemeinsamer Sieg durch Sprungangriff, EP und geteilte Beute');
   // Doppelte Siegesnachrichten und eine fremde Absender-ID dürfen nichts vergeben.
   await b.evaluate(() => {
     const c = __game.coop;
@@ -251,20 +267,21 @@ try {
     await p.click('#btn-continue');
     await pick(p, p === a ? 'Klee' : 'Taps');
     assert.deepEqual(await p.evaluate(() => [__game.s.level, __game.s.food, __game.isBiomeOpen(1),
-      __game.bosses[0].index, __game.s.done.includes('boss0'), __game.meta.done.includes('boss0')]),
-    [p === a ? family[2] : 2, p === a ? 0 : 4, false, 0, false, false]);
+      __game.isBiomeOpen(2), __game.bosses[0].index, __game.s.done.includes('boss0'), __game.meta.done.includes('boss0')]),
+    [p === a ? family[2] : 2, p === a ? 0 : 4, true, p === a, p === a ? 2 : 1, true, true]);
   }
   assert.deepEqual(await a.evaluate(() => [__game.pack[0].name, __game.pack[1].name, __game.s.level]), family);
   assert.equal(await a.evaluate(() => __game.s.stats.raised), 1);
   assert.equal(await b.evaluate(() => __game.pack.length), 0);
   console.log('✅ Im Raum gegründete Familie bleibt zusammen');
+  // Siege aus dem Raum zählen auch solo, aber nur für die Familie, die dabei war.
   // Ein Solo-Sieg darf nur die gerade aktive Familie betreffen.
   await b.evaluate(() => {
     const boss = __game.bosses[0];
     __game.player.pos.copy(boss.pos);
     boss.takeHit(boss.hp, __game.player);
   });
-  assert.equal(await b.evaluate(() => __game.isBiomeOpen(1)), true);
+  assert.equal(await b.evaluate(() => __game.isBiomeOpen(2)), true);
   await b.click('#btn-menu');
   await b.click('#btn-family-switch');
   await pick(b, 'Luna');

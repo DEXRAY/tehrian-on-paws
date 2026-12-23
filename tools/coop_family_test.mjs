@@ -104,6 +104,10 @@ try {
     return [...p.team].filter(([, t]) => !t.down).map(([slot]) => slot).sort();
   });
   await a.waitForFunction(() => [...__game.coop.peers.values()].some((p) => [...p.team.values()].filter((t) => !t.down).length === 3));
+  // Nur der Gastgeber beginnt den Kampf, danach kämpft Lunas Familie allein weiter
+  await a.evaluate(() => { const g = __game, k = g.bosses[0]; g.player.invuln = 1e9; g.player.pos.set(k.pos.x + 9, k.pos.y, k.pos.z); });
+  await a.waitForFunction(() => __game.bosses[0].engaged);
+  await a.evaluate(() => { __game.player.pos.set(0, 1, 3); });
   // Der Partner beißt allein: Schaden gilt für alle, der Biss ist bei allen sichtbar
   const bitesBefore = await c.evaluate(() => [...__game.coop.peers.values()].find((p) => p.info.name === 'Luna').pack.members.get(0).biteCount);
   await a.evaluate(() => { __game.bosses[0].nextAtk = 1e9; });

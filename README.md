@@ -12,6 +12,10 @@ Die ersten fünf Gebiete liegen rund um die Sonnenwiese. Dahinter warten zwei we
 **Kirschblütengarten** (Kirschbäume, Bambushaine, Teiche, rote Holzbrücken, verlassene Tempel) und der
 **Lianendschungel** (Urwaldriesen, Wasserfälle, Höhlen, überwucherte Ruinen).
 
+Jede Familie merkt sich selbst, welche Könige sie besiegt hat. Ein Gebiet öffnet sich, sobald der König davor besiegt ist.
+Hilfst du im Koop außer der Reihe bei einem späteren König, öffnen sich auch sein Gebiet und der Weg dorthin.
+Moospanzer schaltet die Fellfarbe **Rosa** frei, Schattenpranke die Fellfarbe **Grün**, jeweils für alle Tierarten.
+
 Der erste König ist leicht, jeder weitere deutlich schwerer. Ab dem fünften (Frostpranke) erholen sich die
 Könige im Kampf so schnell, dass am besten drei Familien im Koop gemeinsam angreifen.
 
@@ -67,13 +71,18 @@ Bis zu 4 Spieler können gemeinsam durch die Welt laufen. Jeder spielt mit seine
   mit, Babys bleiben in ihrer Höhle. Wer erschöpft ist, verschwindet bei allen, bis er wieder fit ist. Nur
   Mitglieder, die vor Ort sind, kämpfen gegen die Könige mit. Ein Tipp auf den Raum-Code zeigt pro Mitspieler,
   wie viele Tiere gerade dabei sind (z. B. 🐾 2/3, 🍼 1). Die Laufwege können sich leicht unterscheiden.
-- Jeder neue Raum startet auf der Sonnenwiese mit allen sieben Königen. Ihr seht dieselben Könige,
-  Angriffswarnungen und Lebenspunkte. Alle können mit ihrem Rudel angreifen. Die Dornenhecken öffnen
-  sich im Raum für alle, auch für später beigetretene Spieler. Wilde Tiere bleiben lokal.
-- Beim Sieg erhalten die aktiven Spieler in der Arena jeweils EP und eigene Futterbündel zum Einsammeln.
-  EP, Level, eingesammeltes Futter, Partner und die Entwicklung der Jungen bleiben bei der jeweiligen Familie.
-  Die Solo-Könige, Wege und königsgebundenen Freischaltungen bleiben getrennt. Geht der Gastgeber,
-  kehrst du an deinen vorherigen Einzelspielerort zurück.
+- Jeder neue Raum startet auf der Sonnenwiese mit allen sieben Königen, auch mit denen, die der Gastgeber schon
+  besiegt hat. So kann er Freunden helfen. Offen sind für alle die Gebiete, die der Gastgeber sich erspielt hat,
+  dazu jedes Gebiet, das ihr im Raum freikämpft.
+- Position, Zustand und Lebenspunkte der Könige bestimmt der Gastgeber. **Nur er kann einen Kampf beginnen**, indem er
+  die Arena betritt. Danach kämpfen alle mit ihrem Rudel mit, auch wenn der Gastgeber zwischendurch umfällt.
+- Der Sieg (EP, Krone, Fellfarbe, neues Gebiet) zählt für jede Familie, die in diesem Kampf in der Arena war, auch wenn sie
+  vorher erschöpft umgefallen ist. Er gilt auch im Einzelspiel.
+- **Beute gehört allen:** Jedes Futterbündel ist für alle sichtbar, egal wer das Tier oder den König besiegt hat.
+  Wer zuerst da ist, bekommt es. Könige lassen für jede beteiligte Familie eine Portion fallen. Die lebenden wilden Tiere
+  sieht weiterhin jeder für sich.
+- EP, Level, eingesammeltes Futter, Partner und die Entwicklung der Jungen bleiben bei der jeweiligen Familie.
+  Geht der Gastgeber, kehrst du an deinen vorherigen Einzelspielerort zurück.
 
 Die Verbindung läuft direkt von Browser zu Browser (WebRTC mit [Trystero](https://github.com/dmotz/trystero)).
 Zum Finden nutzt das Spiel öffentliche Nostr-Relays, es braucht keinen eigenen Server. In manchen Mobilfunknetzen
@@ -85,6 +94,8 @@ Für die Tests müssen ein lokaler Webserver, Playwright und Chromium verfügbar
 - `node tools/families_coop_test.mjs http://127.0.0.1:8000/` prüft den Bosskampf und die Spielstände in
   zwei Browserprofilen mit lokalem Nachrichtentransport. Optional kann `CHROMIUM` den Pfad zum Browser
   angeben. Mit `RENDER=1` wird auch die 3D-Szene während des Tests gezeichnet.
+- `node tools/loot_coop_test.mjs http://127.0.0.1:8000/` prüft mit drei Spielern geteilte Beute, Siege pro Familie und
+  offene Gebiete.
 - `node tools/coop_family_test.mjs http://127.0.0.1:8000/` prüft mit drei Spielern, dass alle dieselben
   Familien sehen und nur einsatzbereite Mitglieder mitkämpfen.
 
@@ -142,9 +153,9 @@ Alle Bilder und Texturen werden beim Laden im Code erzeugt, es gibt keine Bildda
 
 - **3 spielbare Tiere**: Fuchs (zu Beginn), Luchs und Wolf (werden durch Aufgaben freigeschaltet),
   jeweils mit eigenen Stärken.
-- **21 Fellfarben**: Pro Tier gibt es zwei Startfarben, die übrigen werden durch Aufgaben freigeschaltet
-  (z. B. Silberfuchs, Polarfuchs, Sternenfell, Mondfell, Goldfell).
-- **5 Gebiete**: Die Sonnenwiese mit vereinzelten Bäumen liegt in der Mitte (Startgebiet). Darum herum
+- **27 Fellfarben**: Pro Tier gibt es zwei Startfarben, die übrigen werden durch Aufgaben freigeschaltet
+  (z. B. Silberfuchs, Polarfuchs, Sternenfell, Mondfell, Goldfell, Rosa, Grün).
+- **7 Gebiete**: Die Sonnenwiese mit vereinzelten Bäumen liegt in der Mitte (Startgebiet). Darum herum
   liegen Flüsterwald (2. Gebiet), Nebelsumpf, Glutschlucht und Frostgipfel. Überall gibt es Pflanzen,
   Pilze, Blumen und eigene Tiere.
 - **Könige (Bosse)**: Jedes Gebiet hat einen König mit Krone. Wird er besiegt, verschwindet die

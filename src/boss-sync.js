@@ -33,14 +33,17 @@ export class BossSync {
         round(b.vel.x), round(b.vel.z), round(b.hp), b.state, b.air, b.warning || null,
       ];
     }
-    this.coop.net.send('bs', { seq: ++this.sequence, list }, target);
+    const open = this.game.room.beaten.map(Number);
+    this.coop.net.send('bs', { seq: ++this.sequence, list, open }, target);
   }
 
   receive(d, id) {
     if (!this.coop.fromHost(id) || !Number.isSafeInteger(d?.seq) || d.seq <= this.sequence
-      || !Array.isArray(d.list) || d.list.length !== BOSSES.length) return;
+      || !Array.isArray(d.list) || d.list.length !== BOSSES.length
+      || !Array.isArray(d.open) || d.open.length !== BOSSES.length) return;
     this.sequence = d.seq;
     const g = this.game;
+    d.open.forEach((won, i) => { if (won) g.room.beaten[i] = true; });
     for (const b of g.bosses) {
       if (b.state === 'defeated') continue;
       const snap = d.list[b.index];
@@ -48,7 +51,7 @@ export class BossSync {
         // Auch beim späten Beitritt die Wege öffnen, aber keine Belohnung nachreichen.
         if (this.ready) g.bossDefeated(b);
         else {
-          g.s.bosses[b.index] = true;
+          g.room.down[b.index] = true;
           b.state = 'defeated';
           b.defeatT = 0;
         }
@@ -99,7 +102,7 @@ export class BossSync {
       if (!team.has(slot)) {
         const radius = PLAYABLE[peer.info.species].size * (slot > 0 ? 0.26 : 0.38);
         team.set(slot, {
-          kind: 'remote', pos: {}, radius, alive: true,
+          kind: 'remote', peerId: id, pos: {}, radius, alive: true,
           takeHit: (amount, boss) => this.coop.net.send('hurt', {
             index: boss.index, slot, amount, avatar: peer.info.avatar,
           }, id),
@@ -141,7 +144,7 @@ export class BossSync {
     if (!c.active || !c.isHost || !peer || !c.present(peer) || d?.avatar !== peer.info.avatar) return;
     const b = this.game.bosses.find(b => b.index === d.index);
     const t = peer.team.get(d.slot);
-    if (!b || b.state === 'defeated' || !t || t.down || !this.game.isBiomeOpen(b.index)) return;
+    if (!b || !b.engaged || b.state === 'defeated' || !t || t.down || !this.game.isBiomeOpen(b.index)) return;
     // Etwas Spielraum für die Laufzeit der letzten Positionsnachricht.
     if (b.dist(t) > b.radius + t.radius + 3.2) return;
     const player = d.slot === -1, pounce = player && d.pounce;
@@ -163,14 +166,27 @@ export class BossSync {
     if (b && t && (d.amount === b.dmg || d.amount === Math.round(b.dmg * 1.3))) t.takeHit(d.amount, b);
   }
 
+  // Beteiligte merken: Mitspieler mit der Familie, die gerade kämpft
+  witness(b, players) {
+    for (const t of players) {
+      if (t.down || !b.inArena(t)) continue;
+      if (t.kind !== 'remote') b.witnesses.set('me', this.game.s.id);
+      else b.witnesses.set(t.peerId, this.coop.peers.get(t.peerId)?.info.avatar);
+    }
+  }
+
   victory(b) {
+    const g = this.game, players = g.ui.isBlocking() ? [] : [g.player];
+    this.addGuests(players, [], []);
+    this.witness(b, players);
+    let guests = 0;
     for (const [id, peer] of this.coop.peers) {
-      const t = peer.team.get(-1);
-      if (this.coop.present(peer) && t && !t.down && b.inArena(t)) {
-        this.coop.net.send('win', { index: b.index, avatar: peer.info.avatar, x: b.pos.x, y: b.pos.y, z: b.pos.z }, id);
-      }
+      if (!this.coop.present(peer) || b.witnesses.get(id) !== peer.info.avatar) continue;
+      guests++;
+      this.coop.net.send('win', { index: b.index, avatar: peer.info.avatar, x: b.pos.x, y: b.pos.y, z: b.pos.z }, id);
     }
     this.send();
+    return { me: b.witnesses.get('me') === g.s.id, guests };
   }
 
   receiveVictory(d, id) {
