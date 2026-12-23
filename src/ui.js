@@ -1,6 +1,6 @@
 // Menüs, HUD, Minikarte, Aufgabenbuch.
 import { PLAYABLE, PALETTES, QUESTS, BIOMES, BOSSES, SPECIES_UNLOCK, xpForLevel, kidSlotsForLevel, PARTNER_LEVEL } from './data.js';
-import { families } from './families.js';
+import { families, deleteFamily } from './families.js';
 import { paletteOf } from './game.js';
 import { WORLD_R, forestRadius } from './world.js';
 import { storage } from './storage.js';
@@ -14,6 +14,7 @@ import { normalizeCode, isValidCode } from './net.js';
 const $ = (id) => document.getElementById(id);
 const ICON = { fox: '🦊', lynx: '🐱', wolf: '🐺' };
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
+const furGradient = p => `linear-gradient(135deg, ${hex(p.c.main)} 0 55%, ${hex(p.c.belly)} 55% 75%, ${hex(p.c.dark)} 75%)`;
 // Helligkeit einer Farbe (0 = schwarz, 1 = weiß)
 const lum = (n) => (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
 
@@ -42,9 +43,7 @@ export class UI {
     this.open = name;
     if (name === 'title') {
       this.game.mode = 'title';
-      const count = families().length;
-      $('btn-continue').classList.toggle('hidden', !count);
-      $('btn-continue').textContent = count > 1 ? '▶ Familie wählen' : '▶ Weiterspielen';
+      $('btn-continue').classList.toggle('hidden', !this.game.hasSave());
       this.showHUD(false);
     }
     if (name === 'pause') {
@@ -66,7 +65,7 @@ export class UI {
     const g = this.game;
     $('btn-continue').onclick = () => {
       this.click();
-      this.withUpdateCheck('continue', () => this.chooseSolo());
+      this.withUpdateCheck('continue', () => this.openFamilies('title'));
     };
     $('btn-family-switch').onclick = () => { this.click(); this.openFamilies('pause'); };
     $('btn-coop-family').onclick = () => { this.click(); this.openFamilies('coop'); };
@@ -130,10 +129,66 @@ export class UI {
     $('banner').classList.remove('show');
   }
 
-  chooseSolo() {
-    if (families().length > 1) return this.openFamilies('title');
-    this.showScreen(null);
-    if (!this.game.continueGame()) this.showScreen('title');
+  familyMember(species, member, role, crowns) {
+    const palette = paletteOf(species, member.palette);
+    const row = document.createElement('span');
+    row.className = 'family-member';
+    const swatch = document.createElement('span');
+    swatch.className = 'family-swatch';
+    swatch.style.background = furGradient(palette);
+    const label = document.createElement('span');
+    label.textContent = member.name;
+    if (crowns != null) {
+      const progress = document.createElement('span');
+      progress.className = 'family-crowns';
+      progress.textContent = ` · 👑 ${crowns}/${BOSSES.length} solo`;
+      label.append(progress);
+    }
+    const detail = document.createElement('small');
+    detail.textContent = `${role} · ${palette.name}`;
+    label.append(detail);
+    row.append(swatch, label);
+    return row;
+  }
+
+  familyCard(s, selected) {
+    const btn = document.createElement('button');
+    btn.className = 'family-option' + (selected ? ' current' : '');
+    const role = `${PLAYABLE[s.species].name} · Lv. ${s.level}`;
+    btn.append(this.familyMember(s.species, s, role, s.bosses.filter(Boolean).length));
+    if (s.partner || s.kids.length) {
+      const pack = document.createElement('span');
+      pack.className = 'family-pack';
+      if (s.partner) pack.append(this.familyMember(s.species, s.partner, '💕 Partner'));
+      for (const kid of s.kids) {
+        const role = kid.stage === 'baby' ? `🍼 Baby ${kid.fed}/3` : '🐾 Jungtier';
+        pack.append(this.familyMember(s.species, kid, role));
+      }
+      btn.append(pack);
+    }
+    return btn;
+  }
+
+  confirmDelete(s, from) {
+    const name = `${s.name} (${paletteOf(s.species, s.palette).name}, Level ${s.level})`;
+    const members = [s.partner, ...s.kids].filter(Boolean).map(m => m.name);
+    const pack = members.length ? ` Das betrifft auch ${new Intl.ListFormat('de').format(members)}.` : '';
+    const text = `Den Spielstand von ${name} endgültig löschen?${pack} Freigeschaltete Tiere und Farben bleiben erhalten.`;
+    this.ask('Familie löschen?', text, 'Familie löschen', () => {
+      if (!deleteFamily(s.id)) {
+        this.toast('Familie konnte nicht gelöscht werden.', 'warn');
+        return;
+      }
+      this.game.roomFamilies?.delete(s.id);
+      const all = families();
+      if (!all.length) {
+        if (from === 'coop') this.openCoop();
+        else this.showScreen('title');
+        return;
+      }
+      if (from === 'coop' && s.id === this.coopFamily) this.selectCoopFamily(all[0]);
+      this.openFamilies(from);
+    });
   }
 
   openFamilies(from) {
@@ -146,19 +201,23 @@ export class UI {
       : from === 'coop' ? 'Wer kommt mit in den Raum?'
       : g.coop.active ? 'Du bleibst am selben Ort im Raum. Der Kampf läuft weiter.' : 'Dein bisheriges Abenteuer wird gespeichert.';
     for (const s of all) {
-      const btn = document.createElement('button');
-      btn.className = 'family-option' + (s.id === current ? ' current' : '');
-      const icon = document.createElement('span');
-      icon.className = 'family-icon';
-      icon.style.background = hex(paletteOf(s.species, s.palette).c.main);
-      icon.textContent = ICON[s.species];
-      const label = document.createElement('span');
-      label.textContent = `${s.name} · ${PLAYABLE[s.species].name} · Lv. ${s.level}`;
-      const detail = document.createElement('small');
-      detail.textContent = (s.partner ? `💕 ${s.partner.name} · ${s.kids.length} Junge` : 'Noch ohne Partner')
-        + ` · Solo 👑 ${s.bosses.filter(Boolean).length}/${BOSSES.length}`;
-      label.append(detail);
-      btn.append(icon, label);
+      const card = document.createElement('div');
+      card.className = 'family-card';
+      const btn = this.familyCard(s, s.id === current);
+      card.append(btn);
+      if (from === 'pause' && s.id === g.s.id) {
+        const active = document.createElement('span');
+        active.className = 'family-active';
+        active.textContent = 'Aktiv';
+        card.append(active);
+      } else {
+        const remove = document.createElement('button');
+        remove.className = 'family-delete';
+        remove.textContent = 'Löschen';
+        remove.setAttribute('aria-label', `Familie von ${s.name} löschen`);
+        remove.onclick = () => { this.click(); this.confirmDelete(s, from); };
+        card.append(remove);
+      }
       btn.onclick = () => {
         this.click();
         if (from === 'coop') {
@@ -170,7 +229,7 @@ export class UI {
         if (ok) this.showScreen(null);
         else this.toast('Familienwechsel gerade nicht möglich.', 'warn');
       };
-      box.append(btn);
+      box.append(card);
     }
     $('btn-family-back').onclick = () => { this.click(); this.showScreen(from); };
     this.showScreen('families');
@@ -211,12 +270,13 @@ export class UI {
   }
 
   // Eigener Bestätigungsdialog (confirm() ist nicht überall erlaubt)
-  ask(text, yesLabel, onYes) {
+  ask(title, text, yesLabel, onYes) {
+    $('ask-title').textContent = title;
     $('ask-text').textContent = text;
     $('ask-yes').textContent = yesLabel;
-    $('ask').classList.remove('hidden');
-    $('ask-yes').onclick = () => { this.click(); $('ask').classList.add('hidden'); onYes(); };
-    $('ask-no').onclick = () => { this.click(); $('ask').classList.add('hidden'); };
+    $('ask').showModal();
+    $('ask-yes').onclick = () => { this.click(); $('ask').close(); onYes(); };
+    $('ask-no').onclick = () => { this.click(); $('ask').close(); };
   }
 
   // Auswahl der Grafikstufe (1 = pixelig … 5 = realistisch)
@@ -316,7 +376,7 @@ export class UI {
     $('btn-coop-pause').onclick = async () => {
       this.click();
       if (coop.active) {
-        this.ask('Den gemeinsamen Raum verlassen? Du spielst dann allein in deiner Welt weiter.', 'Verlassen', () => {
+        this.ask('Raum verlassen?', 'Den gemeinsamen Raum verlassen? Du spielst dann allein in deiner Welt weiter.', 'Verlassen', () => {
           coop.leave();
           this.toast('Du spielst jetzt wieder allein.', 'tip');
         });
@@ -432,7 +492,7 @@ export class UI {
       const unlocked = g.isPaletteUnlocked(sp, p.id);
       const el = document.createElement('button');
       el.className = 'swatch' + (p.id === this.sel.palette ? ' selected' : '') + (unlocked ? '' : ' locked');
-      el.style.background = `linear-gradient(135deg, ${hex(p.c.main)} 0 55%, ${hex(p.c.belly)} 55% 75%, ${hex(p.c.dark)} 75%)`;
+      el.style.background = furGradient(p);
       const q = QUESTS.find((qq) => qq.id === p.unlock);
       el.title = unlocked ? p.name : `${p.name} – freischalten durch Aufgabe „${q ? q.title : p.unlock}“`;
       if (!unlocked) el.innerHTML = '<span>🔒</span>';

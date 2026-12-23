@@ -71,7 +71,7 @@
       <div class="logo">🐾 Tehrian <span>on</span> Paws 🐾</div>
       <div class="subtitle">Ein kuscheliges Rudel-Abenteuer</div>
       <div class="menu">
-        <button id="btn-continue" class="big hidden">▶ Weiterspielen</button>
+        <button id="btn-continue" class="big hidden">▶ Familie wählen</button>
         <button id="btn-new" class="big">✨ Neues Abenteuer</button>
         <button id="btn-coop" class="big">🐾 Zusammen spielen</button>
         <button id="btn-gfx-title">🎨 Grafik</button>
@@ -233,13 +233,13 @@
     </div>
   </div>
 
-  <div id="ask" class="hidden">
+  <dialog id="ask" aria-labelledby="ask-title" aria-describedby="ask-text">
     <div class="panel menu-box">
-      <h2>Neues Abenteuer?</h2>
+      <h2 id="ask-title"></h2>
       <p id="ask-text"></p>
-      <div class="row"><button id="ask-no">Abbrechen</button><button id="ask-yes" class="big">Ja</button></div>
+      <div class="row"><button id="ask-no" autofocus>Abbrechen</button><button id="ask-yes" class="big">Ja</button></div>
     </div>
-  </div>
+  </dialog>
 
   <div id="rotate">
     <div class="rot-icon">📱↻</div>

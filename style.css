@@ -63,7 +63,10 @@ body.compact .gfx-opt .n { width: 24px; height: 24px; font-size: 0.85em; }
 body.compact .gfx-opt .d, body.compact .gfx-hint, body.compact .gfx-opt br { display: none; }
 body.compact .gfx-scale { font-size: 0.7em; }
 body.compact #gfx-options { gap: 4px; }
-#ask { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: rgba(40, 30, 60, 0.5); }
+#ask { padding: 0 0 5px; border: 0; background: transparent; color: var(--ink); touch-action: pan-y; }
+#ask::backdrop { background: rgba(40, 30, 60, 0.6); }
+#ask .row { flex-wrap: wrap; justify-content: center; }
+#ask-yes { background: #b42e41; font-size: 1em; }
 #ask p { max-width: 380px; font-weight: 700; margin: 0 auto; }
 
 .title-box { text-align: center; }
@@ -449,11 +452,25 @@ body.compact .floater.emote { font-size: 26px; }
 /* Familienauswahl */
 #screen-families { background: rgba(40, 30, 60, 0.45); }
 .family-box, .coop-box, #screen-pause .menu-box { max-height: 94vh; overflow-y: auto; touch-action: pan-y; }
-.family-box { width: min(460px, 92vw); }
-#family-list { display: grid; gap: 10px; padding: 3px 0 5px; overflow-y: auto; touch-action: pan-y; }
-.family-option { display: flex; align-items: center; gap: 12px; text-align: left; }
+.family-box { width: min(580px, 94vw); }
+#family-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 3px 4px 5px; overflow-y: auto; touch-action: pan-y; }
+.family-card { position: relative; }
+.family-option { width: 100%; text-align: left; padding: 12px 14px; }
 .family-option.current, #btn-coop-family { background: #ffe0a8; border-color: #e0682a; }
-.family-icon { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border: 2px solid var(--ink); border-radius: 50%; font-size: 24px; }
-.family-option small { display: block; font-size: 0.8em; margin-top: 3px; opacity: 0.8; }
+.family-member { display: flex; align-items: center; gap: 9px; overflow-wrap: anywhere; }
+.family-option > .family-member { padding-right: 90px; min-height: 44px; font-size: 1.1em; }
+.family-swatch { flex: none; width: 32px; height: 32px; border: 2px solid var(--ink); border-radius: 50%; }
+.family-option > .family-member .family-swatch { width: 42px; height: 42px; }
+.family-member small { display: block; font-size: 0.82em; margin-top: 2px; font-weight: 700; opacity: 0.85; }
+.family-crowns { font-size: 0.8em; font-weight: 700; white-space: nowrap; }
+.family-pack { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(195px, 100%), 1fr)); gap: 9px;
+  margin-top: 9px; border-top: 1px solid #3a2e3f33; padding-top: 9px; font-size: 0.94em; }
+.family-card .family-delete, .family-active { position: absolute; top: 16px; right: 14px; padding: 7px 10px; font-size: 0.85em;
+  font-weight: 800; border-radius: 10px; }
+.family-card .family-delete { border: 2px solid #be6470; color: #962538; background: #fff6f5; box-shadow: none; }
+.family-card .family-delete:hover { background: #ffd9db; }
+.family-active { background: #fff5dc; }
+body.compact .family-card .family-delete, body.compact .family-active { top: 11px; }
+body.compact .family-pack { gap: 6px; margin-top: 6px; padding-top: 6px; }
 #btn-coop-family { display: block; margin: 10px auto; font-size: 0.95em; }
 #coop-choices .row { flex-wrap: wrap; }

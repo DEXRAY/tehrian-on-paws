@@ -132,6 +132,19 @@ try {
   await create(a, 'Klee');
   await quit(a);
   await a.click('#btn-continue');
+  const rubi = a.locator('.family-card').filter({ hasText: 'Rubi ·' });
+  const pack = rubi.locator('.family-pack .family-member');
+  assert.match(await pack.first().innerText(), /Milo.*Partner · Sandfuchs/s);
+  assert.match(await pack.last().innerText(), /Moos.*Baby 2\/3 · Rotfuchs/s);
+  const colors = await pack.locator('.family-swatch').evaluateAll(els => els.map(el => el.style.backgroundImage));
+  assert.ok(colors.every(color => color.startsWith('linear-gradient(')));
+  assert.notEqual(colors[0], colors[1]);
+  await rubi.locator('.family-delete').click();
+  assert.match(await a.textContent('#ask-text'), /Rubi.*Milo und Moos/);
+  assert.equal(await a.evaluate(() => document.activeElement.id), 'ask-no');
+  await a.click('#ask-no');
+  assert.equal(await a.locator('.family-card').count(), 2);
+  console.log('✅ Fellfarben von Partner und Baby, Fütterungsstand und Abbrechen');
   await pick(a, 'Rubi');
   assert.deepEqual(await a.evaluate(() => [__game.s.level, __game.pack[0].name, __game.babies[0].data.fed,
     __game.s.den, __game.bosses[0].index]), [4, 'Milo', 2, 1, 1]);
@@ -279,8 +292,43 @@ try {
   await a.click('#btn-family-switch');
   await pick(a, 'Rubi');
   assert.deepEqual(await a.evaluate(() => [__game.s.level, __game.isBiomeOpen(1), __game.pack[0].name]), [4, true, 'Milo']);
-  assert.deepEqual(errors, []);
   console.log('✅ Gastgeber-Ausstieg, Neuladen und getrennte Solo-Fortschritte');
+
+  await a.click('#btn-menu');
+  await a.click('#btn-family-switch');
+  assert.equal(await rubi.locator('.family-active').innerText(), 'Aktiv');
+  assert.equal(await rubi.locator('.family-delete').count(), 0);
+  await a.click('.family-delete');
+  await a.keyboard.press('Escape');
+  await a.waitForSelector('#ask', { state: 'hidden' });
+  await a.click('#btn-family-back');
+  await a.click('#btn-quit');
+  await a.click('#btn-coop');
+  await a.click('#btn-coop-family');
+  assert.equal(await a.locator('.family-card').count(), 2);
+  await rubi.locator('.family-delete').click();
+  await a.click('#ask-yes');
+  assert.equal(await a.locator('.family-card').count(), 1);
+  assert.match(await a.locator('.family-pack').innerText(), /Jungtier/);
+  await a.click('#btn-family-back');
+  assert.match(await a.textContent('#btn-coop-family'), /Klee/);
+  console.log('✅ Aktive Familie geschützt, Escape und neue Koop-Auswahl nach dem Löschen');
+
+  await a.reload();
+  await ready(a);
+  await a.click('#btn-continue');
+  await a.waitForSelector('#screen-families:not(.hidden)');
+  assert.equal(await a.locator('.family-card').count(), 1);
+  assert.match(await a.textContent('.family-option'), /Klee/);
+  await a.click('.family-delete');
+  await a.click('#ask-yes');
+  await a.reload();
+  await ready(a);
+  assert.equal(await a.isVisible('#btn-continue'), false);
+  assert.equal(await a.evaluate(() => localStorage.getItem('tehrian_save_v1')), null);
+  assert.deepEqual(await a.evaluate(() => JSON.parse(localStorage.getItem('tehrian_families_v1'))), []);
+  assert.deepEqual(errors, []);
+  console.log('✅ Letzte Familie gelöscht, auch der frühere Einzelspielstand bleibt gelöscht');
 } finally {
   await browser.close();
 }

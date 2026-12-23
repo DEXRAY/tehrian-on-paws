@@ -166,7 +166,7 @@ export class Game {
     this.ui.toast(`Willkommen auf der ${BIOMES[0].name}, ${this.s.name}!`, 'big');
     this.timers.push({ t: 3, fn: () => this.ui.toast('Suche dir eine Höhle als Zuhause. Folge den Pfaden!', 'tip') });
     this.timers.push({ t: 8, fn: () => this.ui.toast('Schleiche dich an ([sneak]) und schnapp zu ([bite]) – oder spring aus dem Schleichen ([jump])!', 'tip') });
-    this.save();
+    this.save({ create: true });
   }
 
   continueGame(id) {
@@ -1451,7 +1451,7 @@ void main() {
   // -------------------------------------------------------------------------
   // Speichern
   // -------------------------------------------------------------------------
-  save() {
+  save(options) {
     if (!this.s || !this.player) return;
     const s = this.s;
     s.x = this.player.pos.x; s.z = this.player.pos.z; s.heading = this.player.heading; s.hp = this.player.hp;
@@ -1467,6 +1467,6 @@ void main() {
         if (s.done.includes('den') && !solo.done.includes('den')) solo.done.push('den');
       }
     }
-    saveFamily(this.solo || s);
+    saveFamily(this.solo || s, options);
   }
 }

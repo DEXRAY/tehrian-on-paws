@@ -32,9 +32,13 @@ erschöpft ist, wacht in der Höhle wieder auf.
 
 - **Neues Abenteuer** legt eine weitere Familie an, auch wenn dein Tier noch allein ist. Der bisherige
   Spielstand bleibt erhalten. Alle Familien werden im aktuellen Browser gespeichert.
-- Bei mehreren Familien öffnet **Familie wählen** die Liste mit Tier, Level, Partner, Jungen und Solo-Kronen.
+- **Familie wählen** zeigt dir alle Spielstände mit Level und Solo-Kronen. Für jedes Familienmitglied
+  siehst du den Namen, ein Farbmuster und die Bezeichnung der Fellfarbe. Bei Babys siehst du auch,
+  wie oft sie schon gefüttert wurden.
   Jede Familie hat ihre eigene Einzelspielerwelt mit eigenem Standort, eigenen Aufgaben, Höhlen und Königen.
-  Freigeschaltete Tierarten und Fellfarben gelten weiterhin für alle Familien.
+- Mit **Löschen** und der Bestätigung **Familie löschen** entfernst du den Spielstand dieser Familie
+  endgültig. Freigeschaltete Tierarten und Fellfarben bleiben erhalten. Um die gerade gespielte Familie
+  zu löschen, kehre zuerst ins Titelmenü zurück.
 - Unter **Zusammen spielen** kannst du vor dem Öffnen oder Betreten eines Raums eine Familie auswählen.
   Über **Pause → Familie wechseln** geht das auch im laufenden Spiel. Im Raum bleibst du am selben Ort,
   deine Mitspieler können weiterkämpfen.

@@ -137,7 +137,7 @@ function start() {
     storage.remove('top_after_update');
     if (after === 'new') ui.openCreate();
     else if (after === 'coop') ui.openCoop();
-    else if (game.hasSave()) ui.chooseSolo();
+    else if (game.hasSave()) ui.openFamilies('title');
     setTimeout(() => ui.toast('✨ Das Spiel wurde auf die neueste Version aktualisiert.', 'big'), 600);
   }
   // Nach einem Grafikwechsel direkt weiterspielen

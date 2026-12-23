@@ -21,7 +21,21 @@ export function families() {
   }
 }
 
-export function saveFamily(s) {
-  const others = families().filter(f => f.id !== s.id);
+export function saveFamily(s, { create = false } = {}) {
+  const all = families();
+  // Ein noch offener Tab darf eine gelöschte Familie nicht per Autosave zurückholen.
+  if (!create && !all.some(f => f.id === s.id)) return;
+  const others = all.filter(f => f.id !== s.id);
   storage.set(KEY, JSON.stringify([s, ...others]));
+}
+
+export function deleteFamily(id) {
+  const all = families();
+  const remaining = all.filter(f => f.id !== id);
+  if (remaining.length === all.length) return false;
+  // Auch eine leere Liste speichern, damit der alte Einzelspielstand nicht erneut importiert wird.
+  storage.set(KEY, JSON.stringify(remaining));
+  if (families().some(f => f.id === id)) return false;
+  if (id === 'legacy') storage.remove(LEGACY_KEY);
+  return true;
 }

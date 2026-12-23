@@ -26,7 +26,7 @@ export class Input {
     this.enabled = true;
 
     window.addEventListener('keydown', (e) => {
-      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+      if (e.target.closest?.('input, textarea, dialog')) return;
       if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
       if (!this.keys.has(e.code)) {
         for (const [a, codes] of Object.entries(ACTIONS)) if (codes.includes(e.code)) this.pressed.add(a);
