@@ -3,6 +3,7 @@
 import { BossSync } from './boss-sync.js';
 import { Creature } from './entities.js';
 import { PLAYABLE } from './data.js';
+import { MAX_NAME_LENGTH } from './families.js';
 import { Net, makeRoomCode } from './net.js';
 import { BUILD } from './version.js';
 import { angleDiff } from './util.js';
@@ -190,7 +191,7 @@ export class Coop {
     if (d.host && (this.isHost || (this.hostId && this.hostId !== id))) return;
     let p = this.peers.get(id);
     if (!p && this.isHost && this.peers.size + 1 >= MAX_PLAYERS) { this.net.send('full', 1, id); return; }
-    const name = String(d.name || PLAYABLE[d.species].name).slice(0, 14);
+    const name = String(d.name || PLAYABLE[d.species].name).slice(0, MAX_NAME_LENGTH);
     if (p && d.avatar < p.info.avatar) return;
     const info = { name, avatar: d.avatar, species: d.species, palette: String(d.palette || ''), level: d.level | 0, host: !!d.host };
     if (info.host && !this.isHost) this.hostId = id;

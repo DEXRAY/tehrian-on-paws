@@ -4,6 +4,7 @@ import { PLAYABLE } from './data.js';
 
 const KEY = 'tehrian_families_v1';
 const LEGACY_KEY = 'tehrian_save_v1';
+export const MAX_NAME_LENGTH = 14;
 
 export function familyId() {
   return Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
@@ -27,6 +28,29 @@ export function saveFamily(s, { create = false } = {}) {
   if (!create && !all.some(f => f.id === s.id)) return;
   const others = all.filter(f => f.id !== s.id);
   storage.set(KEY, JSON.stringify([s, ...others]));
+}
+
+// Die Geburtsreihenfolge bleibt auch beim Heranwachsen der Jungen erhalten.
+export function familyMembers(s) {
+  return [s, s.partner, ...s.kids].filter(Boolean);
+}
+
+export function setFamilyNames(s, names) {
+  const members = familyMembers(s);
+  if (members.length !== names.length) return false;
+  members.forEach((member, i) => { member.name = names[i]; });
+  return true;
+}
+
+export function saveFamilyNames(id, names) {
+  if (names.some(name => !name.trim() || name.length > MAX_NAME_LENGTH)) return false;
+  // Nur die Namen im neuesten Stand ändern. Die zuletzt gespielte Familie bleibt vorn.
+  const all = families();
+  const s = all.find(f => f.id === id);
+  if (!s || !setFamilyNames(s, names)) return false;
+  const value = JSON.stringify(all);
+  storage.set(KEY, value);
+  return storage.get(KEY) === value;
 }
 
 export function deleteFamily(id) {

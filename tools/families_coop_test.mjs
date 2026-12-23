@@ -145,6 +145,16 @@ try {
   await a.click('#ask-no');
   assert.equal(await a.locator('.family-card').count(), 2);
   console.log('✅ Fellfarben von Partner und Baby, Fütterungsstand und Abbrechen');
+  const fields = a.locator('#name-fields input');
+  const saveNames = a.locator('#names-form button[type=submit]');
+  await rubi.locator('.family-edit').click();
+  assert.deepEqual(await fields.evaluateAll(inputs => inputs.map(i => i.maxLength)), [14, 14, 14]);
+  await fields.first().fill('123456789012345');
+  assert.equal(await fields.first().inputValue(), '12345678901234');
+  await fields.last().fill('   ');
+  await saveNames.click();
+  assert.equal(await a.isVisible('#family-names'), true);
+  await a.click('#names-cancel');
   await pick(a, 'Rubi');
   assert.deepEqual(await a.evaluate(() => [__game.s.level, __game.pack[0].name, __game.babies[0].data.fed,
     __game.s.den, __game.bosses[0].index]), [4, 'Milo', 2, 1, 1]);
@@ -168,6 +178,24 @@ try {
   await b.waitForFunction(() => __game.coop.bossSync.ready);
   await a.waitForFunction(() => __game.coop.foxes()[0]?.name === 'Luna');
   console.log('✅ Raum mit ausgewählter Familie betreten');
+
+  await a.click('#btn-menu');
+  await a.click('#btn-family-switch');
+  await rubi.locator('.family-edit').click();
+  assert.deepEqual(await fields.evaluateAll(inputs => inputs.map(i => i.value)), ['Rubi', 'Milo', 'Moos']);
+  await fields.first().fill('  Rubina ');
+  await fields.nth(1).fill('Milo & Flo');
+  await fields.last().fill('<b>Moos</b>');
+  await saveNames.click();
+  const rubina = a.locator('.family-card').filter({ hasText: 'Rubina ·' });
+  assert.equal(await rubina.locator('.family-active').innerText(), 'Aktiv');
+  assert.equal(await a.textContent('#hud-name'), 'Rubina');
+  assert.equal(await a.locator('.pk-name').nth(2).textContent(), '<b>Moos</b>');
+  assert.deepEqual(await a.evaluate(() => [__game.solo.name, __game.pack[0].name, __game.babies[0].name,
+    __game.babies[0].data.fed]), ['Rubina', 'Milo & Flo', '<b>Moos</b>', 2]);
+  await b.waitForFunction(() => __game.coop.foxes()[0]?.tag.el.textContent === 'Rubina');
+  await pick(a, 'Rubina');
+  console.log('✅ Namen begrenzen, abbrechen und im laufenden Koop-Raum für alle ändern');
 
   // Gastgeber bleibt am Start. Nur der Gast betritt die Arena.
   await a.evaluate(() => {
@@ -290,14 +318,15 @@ try {
   assert.equal(await b.evaluate(() => __game.isBiomeOpen(1)), false);
   await a.click('#btn-menu');
   await a.click('#btn-family-switch');
-  await pick(a, 'Rubi');
-  assert.deepEqual(await a.evaluate(() => [__game.s.level, __game.isBiomeOpen(1), __game.pack[0].name]), [4, true, 'Milo']);
+  await pick(a, 'Rubina');
+  assert.deepEqual(await a.evaluate(() => [__game.s.level, __game.isBiomeOpen(1), __game.pack[0].name,
+    __game.babies[0].name]), [4, true, 'Milo & Flo', '<b>Moos</b>']);
   console.log('✅ Gastgeber-Ausstieg, Neuladen und getrennte Solo-Fortschritte');
 
   await a.click('#btn-menu');
   await a.click('#btn-family-switch');
-  assert.equal(await rubi.locator('.family-active').innerText(), 'Aktiv');
-  assert.equal(await rubi.locator('.family-delete').count(), 0);
+  assert.equal(await rubina.locator('.family-active').innerText(), 'Aktiv');
+  assert.equal(await rubina.locator('.family-delete').count(), 0);
   await a.click('.family-delete');
   await a.keyboard.press('Escape');
   await a.waitForSelector('#ask', { state: 'hidden' });
@@ -306,12 +335,16 @@ try {
   await a.click('#btn-coop');
   await a.click('#btn-coop-family');
   assert.equal(await a.locator('.family-card').count(), 2);
-  await rubi.locator('.family-delete').click();
+  await rubina.locator('.family-delete').click();
   await a.click('#ask-yes');
   assert.equal(await a.locator('.family-card').count(), 1);
   assert.match(await a.locator('.family-pack').innerText(), /Jungtier/);
+  await a.click('.family-edit');
+  await fields.first().fill('Kleeblatt');
+  await fields.last().fill('Fünkchen');
+  await saveNames.click();
   await a.click('#btn-family-back');
-  assert.match(await a.textContent('#btn-coop-family'), /Klee/);
+  assert.match(await a.textContent('#btn-coop-family'), /Kleeblatt/);
   console.log('✅ Aktive Familie geschützt, Escape und neue Koop-Auswahl nach dem Löschen');
 
   await a.reload();
@@ -319,7 +352,7 @@ try {
   await a.click('#btn-continue');
   await a.waitForSelector('#screen-families:not(.hidden)');
   assert.equal(await a.locator('.family-card').count(), 1);
-  assert.match(await a.textContent('.family-option'), /Klee/);
+  assert.match(await a.textContent('.family-option'), /Kleeblatt.*Fünkchen/s);
   await a.click('.family-delete');
   await a.click('#ask-yes');
   await a.reload();

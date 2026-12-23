@@ -36,11 +36,14 @@ erschöpft ist, wacht in der Höhle wieder auf.
   siehst du den Namen, ein Farbmuster und die Bezeichnung der Fellfarbe. Bei Babys siehst du auch,
   wie oft sie schon gefüttert wurden.
   Jede Familie hat ihre eigene Einzelspielerwelt mit eigenem Standort, eigenen Aufgaben, Höhlen und Königen.
+- Mit **Namen ändern** kannst du dein Tier, den Partner und alle Jungen umbenennen. Jeder Name darf
+  1 bis 14 Zeichen lang sein. **Speichern** übernimmt alle Änderungen zusammen. Im Koop-Raum sehen
+  die Mitspieler den neuen Namen deines Tiers sofort.
 - Mit **Löschen** und der Bestätigung **Familie löschen** entfernst du den Spielstand dieser Familie
   endgültig. Freigeschaltete Tierarten und Fellfarben bleiben erhalten. Um die gerade gespielte Familie
   zu löschen, kehre zuerst ins Titelmenü zurück.
 - Unter **Zusammen spielen** kannst du vor dem Öffnen oder Betreten eines Raums eine Familie auswählen.
-  Über **Pause → Familie wechseln** geht das auch im laufenden Spiel. Im Raum bleibst du am selben Ort,
+  Über **Pause → Familien verwalten** geht das auch im laufenden Spiel. Im Raum bleibst du am selben Ort,
   deine Mitspieler können weiterkämpfen.
 
 ### Zusammen spielen

@@ -1,6 +1,7 @@
 // Menüs, HUD, Minikarte, Aufgabenbuch.
 import { PLAYABLE, PALETTES, QUESTS, BIOMES, BOSSES, SPECIES_UNLOCK, xpForLevel, kidSlotsForLevel, PARTNER_LEVEL } from './data.js';
-import { families, deleteFamily } from './families.js';
+import { families, deleteFamily, familyMembers, MAX_NAME_LENGTH } from './families.js';
+import { escapeText } from './util.js';
 import { paletteOf } from './game.js';
 import { WORLD_R, forestRadius } from './world.js';
 import { storage } from './storage.js';
@@ -16,6 +17,13 @@ const $ = (id) => document.getElementById(id);
 const ICON = { fox: '🦊', lynx: '🐱', wolf: '🐺' };
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
 const furGradient = p => `linear-gradient(135deg, ${hex(p.c.main)} 0 55%, ${hex(p.c.belly)} 55% 75%, ${hex(p.c.dark)} 75%)`;
+function furSwatch(palette) {
+  const swatch = document.createElement('span');
+  swatch.className = 'family-swatch';
+  swatch.style.background = furGradient(palette);
+  return swatch;
+}
+
 // Helligkeit einer Farbe (0 = schwarz, 1 = weiß)
 const lum = (n) => (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
 
@@ -49,10 +57,7 @@ export class UI {
       this.refreshVersion();
       this.showHUD(false);
     }
-    if (name === 'pause') {
-      this.refreshCoop();
-      $('btn-family-switch').classList.toggle('hidden', families().length < 2);
-    }
+    if (name === 'pause') this.refreshCoop();
   }
 
   isBlocking() {
@@ -66,6 +71,9 @@ export class UI {
 
   bindButtons() {
     const g = this.game;
+    $('inp-name').maxLength = MAX_NAME_LENGTH;
+    $('names-hint').textContent = `1 bis ${MAX_NAME_LENGTH} Zeichen pro Name`;
+    $('names-cancel').onclick = () => { this.click(); $('family-names').close(); };
     $('btn-continue').onclick = () => {
       this.click();
       this.withUpdateCheck('continue', () => this.openFamilies('title'));
@@ -136,9 +144,6 @@ export class UI {
     const palette = paletteOf(species, member.palette);
     const row = document.createElement('span');
     row.className = 'family-member';
-    const swatch = document.createElement('span');
-    swatch.className = 'family-swatch';
-    swatch.style.background = furGradient(palette);
     const label = document.createElement('span');
     label.textContent = member.name;
     if (crowns != null) {
@@ -150,7 +155,7 @@ export class UI {
     const detail = document.createElement('small');
     detail.textContent = `${role} · ${palette.name}`;
     label.append(detail);
-    row.append(swatch, label);
+    row.append(furSwatch(palette), label);
     return row;
   }
 
@@ -170,6 +175,48 @@ export class UI {
       btn.append(pack);
     }
     return btn;
+  }
+
+  editNames(s, from) {
+    const dialog = $('family-names'), fields = $('name-fields'), error = $('names-error');
+    fields.replaceChildren();
+    error.classList.add('hidden');
+    const inputs = familyMembers(s).map(member => {
+      const palette = paletteOf(s.species, member.palette);
+      const row = document.createElement('label');
+      const role = document.createElement('span');
+      role.textContent = member === s ? 'Dein Tier' : member === s.partner ? 'Partner'
+        : `${member.stage === 'baby' ? 'Baby' : 'Jungtier'} ${s.kids.indexOf(member) + 1}`;
+      const color = document.createElement('small');
+      color.textContent = palette.name;
+      role.append(color);
+      const input = document.createElement('input');
+      input.value = member.name;
+      input.maxLength = MAX_NAME_LENGTH;
+      input.required = true;
+      input.oninput = () => input.setCustomValidity(input.value.trim() ? '' : 'Bitte gib einen Namen ein.');
+      row.append(furSwatch(palette), role, input);
+      fields.append(row);
+      return input;
+    });
+    $('names-form').onsubmit = e => {
+      e.preventDefault();
+      this.click();
+      const names = inputs.map(input => input.value.trim());
+      if (!this.game.renameFamily(s.id, names)) {
+        error.textContent = 'Die Namen konnten nicht gespeichert werden. Öffne die Familie erneut.';
+        error.classList.remove('hidden');
+        return;
+      }
+      dialog.close();
+      if (from === 'coop' && s.id === this.coopFamily) this.selectCoopFamily({ ...s, name: names[0] });
+      const scroll = $('family-list').scrollTop;
+      this.openFamilies(from);
+      $('family-list').scrollTop = scroll;
+    };
+    dialog.showModal();
+    fields.scrollTop = 0;
+    if (!IS_TOUCH) inputs[0].select();
   }
 
   confirmDelete(s, from) {
@@ -207,19 +254,27 @@ export class UI {
       const card = document.createElement('div');
       card.className = 'family-card';
       const btn = this.familyCard(s, s.id === current);
-      card.append(btn);
+      const actions = document.createElement('div');
+      actions.className = 'family-actions';
+      const edit = document.createElement('button');
+      edit.className = 'family-edit';
+      edit.textContent = 'Namen ändern';
+      edit.setAttribute('aria-label', `Namen ändern – Familie von ${s.name}`);
+      edit.onclick = () => { this.click(); this.editNames(s, from); };
+      actions.append(edit);
+      card.append(btn, actions);
       if (from === 'pause' && s.id === g.s.id) {
         const active = document.createElement('span');
         active.className = 'family-active';
         active.textContent = 'Aktiv';
-        card.append(active);
+        actions.append(active);
       } else {
         const remove = document.createElement('button');
         remove.className = 'family-delete';
         remove.textContent = 'Löschen';
         remove.setAttribute('aria-label', `Familie von ${s.name} löschen`);
         remove.onclick = () => { this.click(); this.confirmDelete(s, from); };
-        card.append(remove);
+        actions.append(remove);
       }
       btn.onclick = () => {
         this.click();
@@ -597,7 +652,7 @@ export class UI {
     const g = this.game, s = g.s;
     const slots = kidSlotsForLevel(s.level);
     const html = [];
-    const dot = (pal, cls, inner, label, sub) => `<div class="pk ${cls}"><div class="pk-dot" style="background:${hex(paletteOf(s.species, pal).c.main)}">${inner}</div><div class="pk-name">${label}</div>${sub ? `<div class="pk-sub">${sub}</div>` : ''}</div>`;
+    const dot = (pal, cls, inner, label, sub) => `<div class="pk ${cls}"><div class="pk-dot" style="background:${hex(paletteOf(s.species, pal).c.main)}">${inner}</div><div class="pk-name">${escapeText(label)}</div>${sub ? `<div class="pk-sub">${sub}</div>` : ''}</div>`;
     html.push(dot(s.palette, 'me', ICON[s.species], 'Du', ''));
     if (s.partner) {
       const m = g.pack.find((x) => x.kind === 'partner');

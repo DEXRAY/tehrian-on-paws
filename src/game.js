@@ -10,7 +10,7 @@ import {
 } from './data.js';
 import { makeFoodGeometry } from './decor.js';
 import { sharedMaterial, focusUniform } from './models.js';
-import { weightedPick, angleDiff, clamp, smoothstep } from './util.js';
+import { weightedPick, angleDiff, clamp, smoothstep, escapeText } from './util.js';
 import { storage } from './storage.js';
 import { LOW_DETAIL, IS_TOUCH } from './device.js';
 import { GFX } from './gfx.js';
@@ -20,7 +20,7 @@ import { RealGrass } from './realgrass.js';
 import { K } from './keys.js';
 import { SeeThrough, blocksView } from './seethrough.js';
 import { RealSky } from './realism.js';
-import { families, familyId, saveFamily } from './families.js';
+import { families, familyId, saveFamily, saveFamilyNames, setFamilyNames } from './families.js';
 import { Coop } from './coop.js';
 
 const WORLD_SEED = 4242;
@@ -208,6 +208,21 @@ export class Game {
     return this.roomFamilies.get(solo.id);
   }
 
+  renameFamily(id, names) {
+    if (!saveFamilyNames(id, names)) return false;
+    // Im Raum bleiben auch die bereits gespielten Familien im Speicher.
+    const room = this.roomFamilies?.get(id);
+    if (room) setFamilyNames(room, names);
+    if (this.player && this.s.id === id) {
+      setFamilyNames(this.solo || this.s, names);
+      this.player.name = this.s.name;
+      for (const m of [...this.pack, ...this.babies]) m.name = m.data.name;
+      this.ui.refreshAll();
+      this.coop.sendHello();
+    }
+    return true;
+  }
+
   switchFamily(id) {
     if (this.mode !== 'play' || !this.player || this.player.down) return false;
     if (id === this.s.id) return true;
@@ -256,7 +271,7 @@ export class Game {
 
   startSession(keepRoom = false) {
     const s = this.s;
-    this.player = new Player(this, { species: s.species, colors: paletteOf(s.species, s.palette).c, x: s.x, z: s.z, heading: s.heading });
+    this.player = new Player(this, { name: s.name, species: s.species, colors: paletteOf(s.species, s.palette).c, x: s.x, z: s.z, heading: s.heading });
     this.player.applyLevel(s.level);
     this.camYaw = s.heading + Math.PI;
     this.camTarget.set(s.x, this.world.groundAt(s.x, s.z) + 1, s.z);
@@ -726,7 +741,10 @@ export class Game {
       case 'den': {
         const hungry = this.hungryBaby();
         const parts = [];
-        if (hungry) parts.push(s.food > 0 ? act(`${hungry.name} füttern (${hungry.data.fed}/3)`) : `${hungry.name} hat Hunger – bring Futter!`);
+        if (hungry) {
+          const name = escapeText(hungry.name);
+          parts.push(s.food > 0 ? act(`${name} füttern (${hungry.data.fed}/3)`) : `${name} hat Hunger – bring Futter!`);
+        }
         else if (this.wantsToEat()) parts.push(act('Futter fressen'));
         parts.push(act('Schlafen 💤', K.hold));
         return '🏠 ' + parts.join(' · ');

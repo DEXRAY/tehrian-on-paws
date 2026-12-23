@@ -1,4 +1,8 @@
-// Kleine Hilfsfunktionen: Zufall, Rauschen, Mathe.
+// Kleine Hilfsfunktionen für Text, Zufall, Rauschen und Mathe.
+
+export function escapeText(text) {
+  return String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+}
 
 export function mulberry32(seed) {
   let a = seed >>> 0;
