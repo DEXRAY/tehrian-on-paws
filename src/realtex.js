@@ -283,11 +283,13 @@ const CELL = 512;
 // Bereiche als [u, v, breite, höhe] in 0..1 (v von unten, wie bei Texturen)
 const cell = (cx, cy, w = 1, h = 1) => [(cx * CELL + 4) / ATLAS_SIZE, 1 - ((cy + h) * CELL - 4) / ATLAS_SIZE, (w * CELL - 8) / ATLAS_SIZE, (h * CELL - 8) / ATLAS_SIZE];
 const half = (cx, cy, k) => [(cx * CELL + k * 256 + 4) / ATLAS_SIZE, 1 - ((cy + 1) * CELL - 4) / ATLAS_SIZE, 248 / ATLAS_SIZE, (CELL - 8) / ATLAS_SIZE];
+// Quadrat in der Mitte einer halben Zelle, damit runde Bilder rund bleiben
+const halfSquare = (cx, cy, k) => [(cx * CELL + k * 256 + 4) / ATLAS_SIZE, 1 - (cy * CELL + 380) / ATLAS_SIZE, 248 / ATLAS_SIZE, 248 / ATLAS_SIZE];
 const flowerCell = (k) => [(k * 256 + 3) / ATLAS_SIZE, 1 - (2048 - 3) / ATLAS_SIZE, 250 / ATLAS_SIZE, 250 / ATLAS_SIZE];
 export const REG = {
   barkOak: cell(0, 0), barkBirch: cell(1, 0), barkPine: cell(2, 0), cactus: cell(3, 0),
   leafOak: cell(0, 1), leafBirch: cell(1, 1), needles: cell(2, 1), leafBush: cell(3, 1),
-  fern: cell(0, 2), bramble: cell(1, 2), grassCard: half(2, 2, 0), reedCard: half(2, 2, 1), rings: half(3, 2, 0), lily: half(3, 2, 1),
+  fern: cell(0, 2), bramble: cell(1, 2), grassCard: half(2, 2, 0), reedCard: half(2, 2, 1), rings: halfSquare(3, 2, 0), lily: halfSquare(3, 2, 1),
   daisy: flowerCell(0), buttercup: flowerCell(1), poppy: flowerCell(2), cornflower: flowerCell(3),
   violet: flowerCell(4), clover: flowerCell(5), twigs: flowerCell(6), berry: flowerCell(7),
   white: [32 / ATLAS_SIZE, 1 - 1600 / ATLAS_SIZE, 32 / ATLAS_SIZE, 32 / ATLAS_SIZE],
@@ -490,6 +492,9 @@ function paintBlades(ctx, x0, y0, reed) {
 
 function paintRings(ctx, x0, y0) {
   const cx = x0 + 128, cy = y0 + 256;
+  // Rinde bis in die Ecken, sonst wird der Rand aus der Ferne durchsichtig
+  ctx.fillStyle = '#5a4030';
+  ctx.fillRect(x0, y0 + 128, 256, 256);
   for (let rr = 120; rr > 0; rr -= 1) {
     const k = 0.75 + 0.25 * Math.sin(rr * 0.9 + Math.sin(rr * 0.2) * 2);
     ctx.fillStyle = rr > 112 ? '#5a4030' : `rgb(${190 * k},${150 * k},${100 * k})`;

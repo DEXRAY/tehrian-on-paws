@@ -85,6 +85,19 @@ class GB {
       const last = rings[N - 1];
       for (let j = 0; j < seg; j++) this.i.push(last[j], ci, last[j + 1]);
     }
+    return rings;
+  }
+  // Schnittfläche genau auf dem Rand einer Röhre (ring aus tube), ohne Lücke zur Rinde
+  cutFace(ring, n, rect) {
+    const at = (k) => new V3().fromArray(this.p, k * 3);
+    const seg = ring.length - 1, mid = new V3();
+    for (let j = 0; j < seg; j++) mid.addScaledVector(at(ring[j]), 1 / seg);
+    const ci = this.v(mid, n, 0.5, 0.5, rect, WHITE, still());
+    const rim = ring.map((k, j) => {
+      const t = (j / seg) * Math.PI * 2;
+      return this.v(at(k), n, 0.5 + Math.cos(t) * 0.47, 0.5 + Math.sin(t) * 0.47, rect, WHITE, still());
+    });
+    for (let j = 0; j < seg; j++) this.i.push(ci, rim[j], rim[j + 1]);
   }
   // Rechteckige Karte (Blätter, Blüten): Mitte c, Achsen ax/ay (Länge = halbe Größe), Normale n
   card(c, ax, ay, rect, cl, fx, n) {
@@ -414,17 +427,17 @@ function makeRock(kind, seed) {
 function makeLog(seed, stump) {
   const r = rng(seed), g = new GB();
   if (stump) {
-    g.tube([new V3(0, -0.2, 0), new V3(0, 0.3, 0.01), new V3(0, 0.62, 0)], [0.46, 0.43, 0.42], 12, REG.barkOak, [1, 1, 1], still, 2);
+    const trunk = g.tube([new V3(0, -0.2, 0), new V3(0, 0.3, 0.01), new V3(0, 0.62, 0)], [0.46, 0.43, 0.42], 12, REG.barkOak, [1, 1, 1], still, 2);
     for (let k = 0; k < 5; k++) {
       const a = k * 1.26 + r() * 0.5;
       g.tube([new V3(Math.cos(a) * 0.3, 0.25, Math.sin(a) * 0.3), new V3(Math.cos(a) * 0.62, -0.02, Math.sin(a) * 0.62), new V3(Math.cos(a) * 0.9, -0.2, Math.sin(a) * 0.9)], [0.16, 0.09, 0.03], 5, REG.barkOak, [1, 1, 1], still, 1);
     }
-    discCap(g, new V3(0, 0.62, 0), new V3(0, 1, 0), 0.42, REG.rings);
+    g.cutFace(trunk[2], new V3(0, 1, 0), REG.rings);
   } else {
     const L = 1.55;
-    g.tube([new V3(-L, 0.34, 0), new V3(0, 0.37, 0.02), new V3(L, 0.33, 0)], [0.36, 0.37, 0.34], 12, REG.barkOak, col(0xd8d0c4), still, 2);
-    discCap(g, new V3(L, 0.33, 0), new V3(1, 0, 0), 0.34, REG.rings);
-    discCap(g, new V3(-L, 0.34, 0), new V3(-1, 0, 0), 0.36, REG.rings);
+    const trunk = g.tube([new V3(-L, 0.34, 0), new V3(0, 0.37, 0.02), new V3(L, 0.33, 0)], [0.36, 0.37, 0.34], 12, REG.barkOak, col(0xd8d0c4), still, 2);
+    g.cutFace(trunk[2], new V3(1, 0, 0), REG.rings);
+    g.cutFace(trunk[0], new V3(-1, 0, 0), REG.rings);
   }
   return g.geometry();
 }
