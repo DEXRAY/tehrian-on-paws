@@ -141,6 +141,7 @@ class RemoteMember extends Creature {
     let speed = 0;
     if (d > 6) speed = Math.max(run, fox.speedNow) * 1.15;
     else if (d > 1) speed = Math.max(fox.speedNow * 1.05, Math.min(walk, d * 2.2));
+    if (speed > 0) this.leap(dx, dz);
     this.steer(dx, dz, speed, dt, 8);
     this.physics(dt);
     this.stuckT = d > 3 && this.speedNow < 0.3 || this.blocked && d > 3 ? this.stuckT + dt : 0;

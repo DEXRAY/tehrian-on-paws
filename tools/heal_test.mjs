@@ -20,7 +20,8 @@ try {
   });
   await page.goto(process.argv[2] || 'http://127.0.0.1:3000/');
   await page.waitForFunction(() => window.__game?.world?.minimap, null, { timeout: 60000, polling: 200 });
-  const r = await page.evaluate(() => {
+  const r = await page.evaluate(async () => {
+    const { biomeAt, edgeDist } = await import('/src/world.js');
     const g = __game;
     g.renderer.render = () => {};
     step(1);
@@ -81,8 +82,70 @@ try {
       return hits / (6 * pack.length);
     };
     out.hits = ['stomp', 'slam'].map((k) => [share(k, true), share(k, false)]);
+    // Schwer verletzte greifen nicht an, bleiben beim Spieler und kämpfen nach dem Heilen wieder mit
+    boss.clearWarning();
+    Object.assign(boss, { air: false, state: 'chase', nextAtk: 1e9, hp: boss.maxHp });
+    boss.pos.set(a.x - 8, a.h, a.z);
+    boss.def = { ...boss.def, walk: 0 };
+    p.pos.set(a.x + 4, a.h, a.z);
+    run = [0, 0];
+    for (const m of pack) { m.down = false; m.resting = 0; m.hp = m.maxHp; m.pos.copy(p.pos); }
+    pack[1].hp = pack[1].maxHp * 0.4;
+    g.packTarget = boss;
+    let bites = pack[1].biteCount;
+    const others = pack[0].biteCount;
+    step(240);
+    out.hurt = { bites: pack[1].biteCount - bites, others: pack[0].biteCount - others, dist: pack[1].dist(p) };
+    g.s.food = 1; g.s.hunger = 100; p.hp = p.maxHp; g.eatT = 0;
+    for (const m of pack) if (m !== pack[1]) m.hp = m.maxHp;
+    g.eat();
+    bites = pack[1].biteCount;
+    g.packTarget = boss;
+    step(240);
+    out.healed = pack[1].biteCount - bites;
+
+    // Erschöpfte kommen nacheinander mit 49 % zurück, Schlafen macht alle auf einmal gesund
+    boss.engaged = false; boss.state = 'idle'; g.packTarget = null; g.engagedBoss = null;
+    p.pos.set(0, g.world.groundAt(0, 3), 3);
+    for (const m of pack.slice(0, 3)) { m.hp = 0; g.packDown(m); }
+    out.back = [];
+    for (let f = 0, seen = 0; f < 60 * 45 && seen < 3; f++) {
+      const before = pack.map((m) => m.down);
+      step(1);
+      pack.forEach((m, i) => { if (before[i] && !m.down) { seen++; out.back.push([i, Math.round(f / 60), Math.round(100 * m.hp / m.maxHp)]); } });
+    }
+    for (const m of pack) { m.hp = 0; g.packDown(m); }
+    step(200);
+    g.sleep();
+    step(240);
+    out.slept = pack.every((m) => !m.down && !m.resting && m.hp === m.maxHp && m.root.visible);
+
+    // Steile Kanten: Spieler steht oben, das Rudel unten
+    const w = g.world;
+    let seed = 7, spots = 0, up = 0, warped = 0;
+    const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    const warp = g.teleportNearPlayer;
+    g.teleportNearPlayer = function (m) { warped++; warp.call(this, m); };
+    for (let i = 0; i < 300000 && spots < 12; i++) {
+      const x = (rnd() * 2 - 1) * 170, z = (rnd() * 2 - 1) * 170, an = rnd() * 6.283, ux = Math.cos(an), uz = Math.sin(an);
+      const h = (k) => w.heightAt(x + ux * k, z + uz * k);
+      const rise = h(2) - h(0);
+      if (rise < 1.6 || rise > 5 || h(0) < 1 || Math.abs(h(-3) - h(0)) > 1 || Math.abs(h(7) - h(2)) > 1) continue;
+      if ([-4, 0, 4, 8].some((k) => edgeDist(x + ux * k, z + uz * k) < 4 || !g.isBiomeOpen(biomeAt(x + ux * k, z + uz * k)))) continue;
+      spots++;
+      p.pos.set(x + ux * 7, h(7), z + uz * 7);
+      p.heading = Math.atan2(ux, uz);
+      p.air = false;
+      for (const m of pack) { m.pos.set(x - ux * 3, h(-3), z - uz * 3); m.air = false; m.stuckT = 0; m.bestD = Infinity; }
+      for (let f = 0; f < 240; f++) { g.packTarget = null; step(1); }
+      up += pack.filter((m) => m.dist(p) < 7).length / pack.length;
+    }
+    g.teleportNearPlayer = warp;
+    out.climb = { spots, up: up / spots, warped: warped / spots / pack.length };
+
     // Der König folgt niemandem aus seinem Steinkreis
-    boss.nextAtk = 1e9; boss.state = 'chase'; boss.air = false; boss.clearWarning(); run = [0, 0];
+    boss.def = { ...boss.def, walk: 2 };
+    boss.engaged = true; boss.nextAtk = 1e9; boss.state = 'chase'; boss.air = false; boss.clearWarning(); run = [0, 0];
     p.pos.set(a.x, a.h, a.z + 20);
     for (const m of pack) m.resting = 1e9;
     step(900);
@@ -93,11 +156,20 @@ try {
   assert.ok(r.bushes > 20 && r.bushes < 90, `${r.bushes} Beerensträucher`);
   assert.deepEqual(r.marks, [false, false, true, false, true, false, false]);
   assert.match(r.prompt, /Rudel heilen \(2 verletzt/);
-  assert.deepEqual([r.first, r.tooFast, r.second], [[100, 35, 40], 4, [100, 60, 40]]);
-  assert.deepEqual(r.after, [false, false, false, false, true, false, false]);
+  assert.deepEqual([r.first, r.tooFast, r.second], [[100, 65, 40], 4, [100, 80, 100]]);
+  assert.ok(r.after.every((on) => !on));
   console.log('✅ Verletzt-Symbol, Heilung erst für den Spieler, dann für das schwächste Tier');
   for (const [away, stay] of r.hits) assert.ok(away <= 0.1 && stay >= 0.9, JSON.stringify(r.hits));
   console.log('✅ Rudel folgt dem Spieler aus dem Rundumangriff und wird sonst getroffen');
+  assert.ok(r.hurt.bites === 0 && r.hurt.others > 0 && r.hurt.dist < 7 && r.healed > 0, JSON.stringify([r.hurt, r.healed]));
+  console.log('✅ Schwer verletzte bleiben beim Spieler und kämpfen nach dem Heilen weiter');
+  assert.deepEqual(r.back.map(([i, , hp]) => [i, hp]), [[0, 49], [1, 49], [2, 49]]);
+  const gaps = r.back.map(([, t], i) => t - (i ? r.back[i - 1][1] : 0));
+  assert.ok(gaps.every((t) => t >= 11 && t <= 15), JSON.stringify(r.back));
+  assert.ok(r.slept);
+  console.log('✅ Erschöpfte kommen nacheinander mit 49 % zurück, Schlafen macht alle gesund');
+  assert.ok(r.climb.spots >= 8 && r.climb.up > 0.97 && r.climb.warped < 0.1, JSON.stringify(r.climb));
+  console.log('✅ Rudel springt steile Kanten hinauf');
   assert.ok(r.leash <= 14, `König ${r.leash} entfernt`);
   assert.deepEqual(errors, []);
   console.log('✅ König bleibt in seinem Steinkreis');

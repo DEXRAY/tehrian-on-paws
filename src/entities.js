@@ -472,8 +472,7 @@ export class Creature {
 
   thinkPack(dt) {
     const g = this.game, p = g.player;
-    const dp = this.dist(p);
-    if (dp > 42 && !p.down) {
+    if (this.dist(p) > 42 && !p.down) {
       g.teleportNearPlayer(this);
       return;
     }
@@ -483,35 +482,77 @@ export class Creature {
       if (area && leadsAway(p, area)) {
         this.windup = 0;
         this.retreat(dt, area, p);
-        return;
+      } else if (isHurt(this)) {
+        // Schwer verletzt: nicht mehr angreifen, sondern hinter dem Spieler auf Futter warten
+        this.windup = 0;
+        const [x, z] = this.behind(T.pos, p, 2.4);
+        this.follow(dt, x, z, p);
+      } else {
+        this.fightStep(dt, T, this.dmg, this.kind === 'kid' ? 1.3 : 1.05, this.chaseSpeed);
+        this.leap(T.pos.x - this.pos.x, T.pos.z - this.pos.z);
       }
-      this.fightStep(dt, T, this.dmg, this.kind === 'kid' ? 1.3 : 1.05, this.chaseSpeed);
       return;
     }
     this.windup = 0;
     const slot = g.slotPosition(this);
-    const dx = slot.x - this.pos.x, dz = slot.z - this.pos.z;
-    const d = Math.hypot(dx, dz);
+    this.follow(dt, slot.x, slot.z, p);
+    this.crouch = p.crouch;
+    if (p.happy > 0 && this.dist(p) < 8) this.happy = 0.3;
+  }
+
+  // Dem Spieler folgen, auch Kanten hinauf
+  follow(dt, x, z, p) {
+    const dx = x - this.pos.x, dz = z - this.pos.z, d = Math.hypot(dx, dz);
     let speed = 0;
     if (d > 6) speed = p.runSpeed * 1.08;
     else if (d > 1.0) speed = Math.max(p.speedNow * 1.05, Math.min(p.walkSpeed, d * 2.2));
     if (speed > 0) {
-      if (this.blocked) { this.blockT = 0.5; this.blockTurn = Math.random() < 0.5 ? 1 : -1; }
+      const leapt = this.leap(dx, dz);
+      // Baumstämme und Felsen schieben nur weg, darum zählt auch die wirklich gelaufene Strecke
+      const moved = Math.hypot(this.pos.x - (this.lastX ?? x), this.pos.z - (this.lastZ ?? z));
+      const held = this.blocked || moved < this.speedNow * dt * 0.4;
+      this.lastX = this.pos.x; this.lastZ = this.pos.z;
+      if (held && !leapt && !(this.blockT > 0)) { this.blockT = 0.5; this.blockTurn = Math.random() < 0.5 ? 1 : -1; }
       let ax = dx, az = dz;
-      if (this.blockT > 0) {
+      if (this.air) this.blockT = 0;
+      else if (this.blockT > 0) {
         this.blockT -= dt;
         const c = Math.cos(this.blockTurn), s = Math.sin(this.blockTurn);
         [ax, az] = [ax * c - az * s, ax * s + az * c];
       }
-      this.steer(ax, az, speed, dt, 8);
-      this.stuckT = (this.speedNow < 0.3 && d > 3) ? (this.stuckT || 0) + dt : 0;
-      if (this.stuckT > 3) { g.teleportNearPlayer(this); this.stuckT = 0; }
+      this.steer(ax, az, speed, dt, 10);
+      // Kommt es trotzdem nicht näher, holt es der Spieler zu sich
+      if (d < (this.bestD ?? Infinity) - 0.4 || d < 3) { this.bestD = d; this.stuckT = 0; }
+      else if (held || this.blockT > 0) this.stuckT = (this.stuckT || 0) + dt;
+      else this.bestD = Math.max(this.bestD, d - 2);
+      if (this.stuckT > 1.2) { this.game.teleportNearPlayer(this); this.stuckT = 0; this.bestD = Infinity; }
     } else {
       this.steer(0, 0, 0, dt);
       this.heading = turnTowards(this.heading, p.heading, dt * 3);
     }
-    this.crouch = p.crouch;
-    if (p.happy > 0 && dp < 8) this.happy = 0.3;
+  }
+
+  // Versperrt eine Kante den Weg in diese Richtung, darüberspringen. Gibt zurück, ob das Tier springt.
+  leap(dx, dz) {
+    if (this.air) return true;
+    if (!this.blocked) return false;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.5) return false;
+    const w = this.game.world, here = w.heightAt(this.pos.x, this.pos.z);
+    let top = here;
+    for (const s of [0.5, 1]) top = Math.max(top, w.heightAt(this.pos.x + dx / d * s, this.pos.z + dz / d * s));
+    if (top - here <= 1.01 || top - here > LEAP) return false;
+    if (!this.game.isBiomeOpen(biomeAt(this.pos.x + dx / d * 1.6, this.pos.z + dz / d * 1.6))) return false;
+    this.vy = Math.sqrt(2 * 28 * (top - this.pos.y + 0.7));
+    this.air = true;
+    return true;
+  }
+
+  // Platz neben dem Spieler auf der von `from` abgewandten Seite, für jedes Mitglied ein anderer
+  behind(from, p, dist) {
+    const px = p.pos.x - from.x, pz = p.pos.z - from.z, pd = Math.hypot(px, pz) || 0.01;
+    const side = ((this.slot || 0) - 3) * 0.7;
+    return [p.pos.x + (px / pd) * dist - (pz / pd) * side, p.pos.z + (pz / pd) * dist + (px / pd) * side];
   }
 
   // Rundumangriff: zum Spieler in Sicherheit laufen, aber nicht quer durch die Gefahrenzone
@@ -519,9 +560,7 @@ export class Creature {
     const ox = this.pos.x - area.x, oz = this.pos.z - area.z, d = Math.hypot(ox, oz) || 0.01;
     const nx = ox / d, nz = oz / d; // weg von der Mitte
     // Sammelplatz neben dem Spieler, auf der vom König abgewandten Seite
-    const px = p.pos.x - area.x, pz = p.pos.z - area.z, pd = Math.hypot(px, pz) || 0.01;
-    const side = ((this.slot || 0) - 3) * 0.7;
-    const tx = p.pos.x + (px / pd) * 0.8 - (pz / pd) * side, tz = p.pos.z + (pz / pd) * 0.8 + (px / pd) * side;
+    const [tx, tz] = this.behind(area, p, 0.8);
     let dx = tx - this.pos.x, dz = tz - this.pos.z;
     const far = Math.hypot(dx, dz);
     if (far < 0.8) { this.steer(0, 0, 0, dt); this.face(area.boss, dt, 8); return; }
@@ -571,6 +610,7 @@ export class Creature {
 
 // So viele Radien muss der Spieler von einem Rundumangriff weg sein, damit ihm das Rudel folgt
 const SAFE = 1.5;
+const LEAP = 5; // so hohe Kanten überspringen Familienmitglieder, um dem Spieler zu folgen
 const LEASH = 13; // so weit entfernt sich ein König von der Mitte seiner Arena
 // Der Spieler ist weit genug weg oder rennt gerade deutlich aus der Gefahrenzone heraus.
 // Bleibt er am König stehen, greift das Rudel weiter an und wird mit getroffen.

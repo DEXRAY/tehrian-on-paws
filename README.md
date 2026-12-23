@@ -94,7 +94,7 @@ Für die Tests müssen ein lokaler Webserver, Playwright und Chromium verfügbar
 - `node tools/families_coop_test.mjs http://127.0.0.1:8000/` prüft den Bosskampf und die Spielstände in
   zwei Browserprofilen mit lokalem Nachrichtentransport. Optional kann `CHROMIUM` den Pfad zum Browser
   angeben. Mit `RENDER=1` wird auch die 3D-Szene während des Tests gezeichnet.
-- `node tools/heal_test.mjs http://127.0.0.1:8000/` prüft Heilung, Verletzt-Symbol und das Ausweichen des Rudels.
+- `node tools/heal_test.mjs http://127.0.0.1:8000/` prüft Heilung, Verletzt-Symbol, Ausweichen, Rückkehr und Klettern des Rudels.
 - `node tools/loot_coop_test.mjs http://127.0.0.1:8000/` prüft mit drei Spielern geteilte Beute, Siege pro Familie und
   offene Gebiete.
 - `node tools/coop_family_test.mjs http://127.0.0.1:8000/` prüft mit drei Spielern, dass alle dieselben
@@ -168,7 +168,11 @@ Alle Bilder und Texturen werden beim Laden im Code erzeugt, es gibt keine Bildda
   Schlafen geboren und müssen 3x gefüttert werden, dann jagen sie mit.
 - **Rudel heilen**: Ein 💔 über dem Tier zeigt, dass es weniger als die Hälfte seiner Lebenspunkte hat. Fressen (E bzw. ✋)
   heilt zuerst dein eigenes Tier, der Rest geht an das am schlimmsten verletzte Familienmitglied. Sammelt also vor einem
-  König genug Futter: Auf Level 1 passen 8 Bündel in die Pfoten, auf Level 11 schon 20.
+  König genug Futter. Beim Rudel wirkt Futter dreimal so stark (75 % statt 25 %): Auf Level 1 passen 8 Bündel in die Pfoten, auf Level 11 schon 20.
+- **Verletzte** Familienmitglieder (unter 50 %) greifen nicht mehr an und bleiben in deiner Nähe, bis sie geheilt sind.
+- **Erschöpfte** Familienmitglieder kommen nacheinander zurück, alle 12 Sekunden eines, mit 49 % Gesundheit. Schlafen in
+  der Höhle macht alle auf einmal wieder ganz gesund.
+- **Klettern**: Dein Rudel springt dir auch steile Kanten hinauf nach.
 - **Rundumangriffe**: Stampft ein König auf oder springt er, erscheint ein Warnkreis. Läufst du heraus, folgt dir dein Rudel
   in Sicherheit. Bleibst du am König stehen, greift es weiter an und wird mit getroffen.
 - **Aufgaben**, Glückspilze zum Sammeln, vereinzelte Beerensträucher, ein Tag-Nacht-Wechsel mit Glühwürmchen

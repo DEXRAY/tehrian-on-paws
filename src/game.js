@@ -28,6 +28,9 @@ const WORLD_SEED = 4242;
 const META_KEY = 'tehrian_meta_v1';
 const DAY_LEN = 480; // Sekunden pro Tag
 const SLEEP_HOLD = 3; // Sekunden Aktionstaste halten zum Schlafen
+const REST_TIME = 12; // Sekunden, bis das nächste erschöpfte Familienmitglied zurückkommt
+const REST_HEALTH = 0.49; // mit so viel Gesundheit, also noch verletzt
+
 const SLOTS = [[-1.8, -0.4], [1.8, -0.4], [-1.4, -2.3], [1.4, -2.3], [-3.0, -1.3], [3.0, -1.3], [0, -3.4]];
 
 const C = (hex) => new THREE.Color(hex);
@@ -115,6 +118,7 @@ export class Game {
     this.ui = null;
     this.dayLen = DAY_LEN;
     this.coop = new Coop(this);
+    this.restNo = 0; // Reihenfolge, in der sich Erschöpfte erholen
 
     for (let b = 0; b < BIOMES.length; b++) for (let i = 0; i < BIOMES[b].pop; i++) this.spawnWild(b);
     this.updateDayNight(0, 0.33);
@@ -618,12 +622,14 @@ export class Game {
   }
 
   packDown(m) {
+    const no = m.restNo = ++this.restNo;
     m.down = true;
     m.vel.set(0, 0, 0);
     this.ui.toast(`${m.name} ist erschöpft und ruht sich aus.`, 'warn');
     this.timers.push({ t: 2, fn: () => {
+      if (!m.down || m.restNo !== no) return; // inzwischen ausgeschlafen
       this.fx.poof(m.pos.x, m.pos.y + 0.5, m.pos.z, 0.6);
-      m.resting = 35;
+      m.resting = REST_TIME;
       m.root.visible = false;
     } });
   }
@@ -920,7 +926,7 @@ export class Game {
       s.day++;
       p.hp = p.maxHp;
       s.hunger = Math.max(15, s.hunger - 15);
-      for (const m of this.pack) { m.hp = m.maxHp; if (m.resting) this.recoverMember(m); }
+      for (const m of this.pack) { m.hp = m.maxHp; if (m.down) this.recoverMember(m); }
       let born = null;
       const slots = kidSlotsForLevel(s.level);
       if (s.partner && s.kids.length < slots) {
@@ -950,10 +956,10 @@ export class Game {
     } });
   }
 
-  recoverMember(m) {
+  recoverMember(m, health = 1) {
     m.resting = 0;
     m.down = false;
-    m.hp = m.maxHp;
+    m.hp = m.maxHp * health;
     m.root.visible = true;
     this.teleportNearPlayer(m);
   }
@@ -1182,10 +1188,13 @@ export class Game {
     for (const m of this.pack) if (!m.resting && !m.down) this.threats.push(m);
 
     // Rudel
+    const recovering = this.pack.reduce((a, m) => (m.resting && (!a || m.restNo < a.restNo) ? m : a), null);
     for (const m of this.pack) {
       if (m.resting) {
+        // Immer nur eines erholt sich, das nächste danach. In der Höhle macht Schlafen alle auf einmal fit.
+        if (m !== recovering) continue;
         m.resting -= dt;
-        if (m.resting <= 0) { this.recoverMember(m); this.ui.toast(`${m.name} ist wieder fit!`, 'tip'); }
+        if (m.resting <= 0) { this.recoverMember(m, REST_HEALTH); this.ui.toast(`${m.name} ist wieder da, aber noch verletzt. Gib ihm Futter!`, 'tip'); }
         continue;
       }
       if (!m.down) m.think(dt, this.time);
