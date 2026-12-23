@@ -6,7 +6,7 @@ import { paletteOf } from './game.js';
 import { WORLD_R, forestRadius } from './world.js';
 import { storage } from './storage.js';
 import { IS_TOUCH, IS_IOS, IS_STANDALONE } from './device.js';
-import { GFX_LEVELS, GFX_LEVEL, DEFAULT_GFX, setGfxLevel } from './gfx.js';
+import { GFX_LEVELS, GFX_LEVEL, DEFAULT_GFX, setGfxLevel, fpsLimit, nextFpsLimit } from './gfx.js';
 import { K, keys } from './keys.js';
 import { BUILD } from './version.js';
 import { getPublishedVersion, checkForUpdate, applyUpdate } from './update.js';
@@ -124,6 +124,7 @@ export class UI {
       this.click();
       this.refreshSettings();
     };
+    $('btn-fps-limit').onclick = () => { nextFpsLimit(); this.click(); this.refreshSettings(); };
     $('btn-quests-close').onclick = () => { this.click(); this.showScreen(null); };
     $('btn-map-close').onclick = () => { this.click(); this.showScreen(null); };
     $('btn-menu').onclick = () => { this.click(); this.togglePause(); };
@@ -400,6 +401,7 @@ export class UI {
     $('btn-gfx-title').textContent = gfxLabel;
     $('btn-shadows').textContent = 'Schatten: ' + (storage.get('top_shadows') === 'off' ? 'Aus' : 'An');
     $('btn-fps').textContent = '📈 Bildrate: ' + (storage.get('top_fps') === 'on' ? 'An' : 'Aus');
+    $('btn-fps-limit').textContent = '🌡️ ' + (fpsLimit() ? `Max. ${fpsLimit()} Bilder/s` : 'Ohne Grenze');
     const snd = 'Ton: ' + (this.audio.muted ? 'Aus' : 'An');
     $('btn-sound').textContent = snd;
     $('btn-sound-title').textContent = '🔊 ' + snd;

@@ -5,14 +5,14 @@ import { UI } from './ui.js';
 import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { storage } from './storage.js';
-import { GFX } from './gfx.js';
+import { GFX, POST, fpsLimit } from './gfx.js';
 import { RealPost } from './realism.js';
 import { PerfGovernor } from './perf.js';
 
 const canvas = document.getElementById('game');
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: GFX.aa, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: GFX.aa && !POST /* dort glättet die Nachbearbeitung */, powerPreference: 'high-performance' });
 } catch (e) {
   document.getElementById('loading-text').textContent = 'Dein Browser unterstützt leider kein WebGL. 😿';
   throw e;
@@ -63,9 +63,9 @@ function start() {
   game = new Game(renderer, audio, input);
   const ui = new UI(game, input, audio, applyDisplay);
   game.ui = ui;
-  if (GFX.real && !GFX.lite) post = new RealPost(renderer, game.scene, game.camera);
+  if (POST) post = new RealPost(renderer, game.scene, game.camera);
   // Leistungsregler: erst Auflösung, dann nacheinander teure Effekte
-  const grassScale = (k) => { if (!game.grass) return false; const g = game.grass.mesh.geometry; const n = Math.floor(g.instanceCount * k); if (n < 2000) return false; g.instanceCount = n; return true; };
+  const grassScale = (k) => !!game.grass && game.grass.thin(k);
   const perf = new PerfGovernor((s) => { if (GFX.pixelLines > 0) return; perfScale = s; applyDisplay(); }, [
     () => { if (post && post.gtao && post.gtao.enabled) { post.gtao.enabled = false; return true; } return false; },
     () => { if (post && post.bloom.enabled) { post.bloom.enabled = false; return true; } return false; },
@@ -97,12 +97,28 @@ function start() {
   window.__post = post;
 
   let last = performance.now();
+  let next = 0; // frühester Zeitpunkt für das nächste Bild
+  let shadowAt = 0;
+  let menu = false;
+  if (GFX.real) renderer.shadowMap.autoUpdate = false;
   function frame(now) {
+    requestAnimationFrame(frame);
+    // Etwas mehr als die Grenze erlauben, damit 60-Hz-Monitore kein Bild auslassen.
+    // In Menüs steht das Bild oder bewegt sich kaum, dort reichen weniger Bilder.
+    const wasMenu = menu;
+    const limit = fpsLimit();
+    const cap = !menu ? limit : ui.isBlocking() && !game.coop.active ? 15 : 30;
+    if (cap) {
+      if (now < next - 1) return;
+      next = Math.max(next + 1000 / (cap + 2), now);
+    }
     const rawDt = (now - last) / 1000;
     const dt = Math.min(0.05, rawDt);
     last = now;
-    requestAnimationFrame(frame);
-    perf.frame(rawDt);
+    perf.target = limit || 60;
+    if (!wasMenu) perf.frame(rawDt);
+    // Schatten mit halber Bildrate, höchstens 33 ms alt
+    if (now - shadowAt > 24) { shadowAt = now; renderer.shadowMap.needsUpdate = true; }
     if (storage.get('top_fps') === 'on') {
       fpsAcc += rawDt; fpsN++;
       if (fpsAcc >= 0.5) {
@@ -113,6 +129,7 @@ function start() {
     } else if (!fpsEl.classList.contains('hidden')) fpsEl.classList.add('hidden');
     try {
       ui.handleInput();
+      menu = game.mode === 'title' || game.mode === 'create' || ui.isBlocking();
       if (ui.isBlocking()) {
         // Im gemeinsamen Spiel laufen Mitspieler und Verbindung auch im Menü weiter
         if (game.coop.active) {

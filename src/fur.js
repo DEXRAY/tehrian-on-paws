@@ -36,7 +36,6 @@ export function furShells(geo, mat, shells) {
   const im = new THREE.InstancedMesh(geo, mat, shells);
   const id = new THREE.Matrix4();
   for (let i = 0; i < shells; i++) im.setMatrixAt(i, id);
-  im.frustumCulled = false;
   im.castShadow = false;
   im.receiveShadow = true;
   im.visible = false;

@@ -27,9 +27,9 @@ export const GFX_LEVELS = [
   },
   {
     name: 'Realistisch', desc: 'Hyperrealistisch: Umgebungsverdeckung, dichtes Fell und das dichteste Gras. Braucht einen starken Computer.',
-    smooth: true, real: true, animalStep: 0.42, decorStep: 0.62, pixelLines: 0, dprMax: 2, aa: true, pbr: true, tone: true,
-    shadow: 'pcf', shadowSize: 4096, shadowRadius: 3.5, grass: 90000, grassR: 34, wind: true, sky: true, fur: true, detail: 1.2,
-    furShells: 12, ao: true,
+    smooth: true, real: true, animalStep: 0.42, decorStep: 0.62, pixelLines: 0, dprMax: 1.5, aa: true, pbr: true, tone: true,
+    shadow: 'pcf', shadowSize: 3072, shadowRadius: 2.6, grass: 75000, grassR: 34, wind: true, sky: true, fur: true, detail: 1.2,
+    furShells: 9, ao: true,
   },
 ];
 
@@ -67,6 +67,20 @@ export const GFX = (() => {
   }
   return g;
 })();
+
+// Nachbearbeitung (Umgebungsverdeckung, Lichtschein, Farbkorrektur) nur am Computer
+export const POST = !!GFX.real && !GFX.lite;
+
+// Höchstens so viele Bilder pro Sekunde zeichnen (0 = ohne Grenze). Ohne Grenze rechnet die Grafikkarte
+// auf schnellen Monitoren (120 oder 144 Hz) mehr als doppelt so viel.
+export const FPS_LIMITS = [60, 30, 0];
+export function fpsLimit() {
+  const v = parseInt(storage.get('top_fps_limit') || '', 10);
+  return FPS_LIMITS.includes(v) ? v : FPS_LIMITS[0];
+}
+export function nextFpsLimit() {
+  storage.set('top_fps_limit', String(FPS_LIMITS[(FPS_LIMITS.indexOf(fpsLimit()) + 1) % FPS_LIMITS.length]));
+}
 
 export function setGfxLevel(level) {
   storage.set('top_gfx', String(level));

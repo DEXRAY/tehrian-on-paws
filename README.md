@@ -92,6 +92,7 @@ python3 -m http.server 8000
 
 Danach im Browser `http://localhost:8000` öffnen.
 
+`node tools/fps_limit_test.mjs http://127.0.0.1:8000/` prüft die Bildratengrenze.
 Mit Playwright und Chromium prüft `node tools/version_test.mjs http://127.0.0.1:8000/` die
 Versionsanzeige, den Offline-Fall und die Aktualisierung beim Spielstart.
 
@@ -235,5 +236,9 @@ Auf Tablets und Handys erscheinen automatisch ein Joystick und Touch-Knöpfe.
 - **Leistungsregler:** Das Spiel misst laufend die Bildrate. Ist sie zu niedrig, wird zuerst die Auflösung leicht
   abgesenkt, danach werden nacheinander Umgebungsverdeckung, Lichtschein, ein Teil des Grases, Fell,
   Schattenqualität und Sichtweite vereinfacht. Im Pausenmenü unter 🎨 **Grafik** kann man die Bildrate anzeigen lassen.
+- **Bildratengrenze:** Das Spiel zeichnet höchstens 60 Bilder pro Sekunde, im Titelmenü 30 und in der Pause 15.
+  Unter 🎨 **Grafik** kann man mit 🌡️ auf 30 umstellen (kühler und leiser) oder die Grenze aufheben.
+- **Sparsame Stufen 4 und 5:** Gras wird nur im Blickfeld berechnet, der Himmel nur dort, wo nichts davor steht.
+  Schatten werden bei jedem zweiten Bild erneuert, und die Umgebungsverdeckung rechnet mit halber Auflösung.
 - Auf Handys nutzen die Stufen 4 und 5 automatisch eine schlanke Variante (ohne Nachbearbeitung, weniger Gras,
   schlankere Bäume, weniger Fellschichten).

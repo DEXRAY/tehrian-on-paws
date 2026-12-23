@@ -48,6 +48,7 @@ export class GrassField {
     }
     geo.setAttribute('aOff', new THREE.InstancedBufferAttribute(offs, 4));
     geo.instanceCount = count;
+    this.count = count;
 
     const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
     mat.onBeforeCompile = (shader) => {
@@ -127,5 +128,13 @@ const float NT = ${N.toFixed(1)};`)
   update(center, pushPos) {
     this.uniforms.uCenter.value.copy(center);
     if (pushPos) this.uniforms.uPush.value.copy(pushPos);
+  }
+
+  // Halme verringern (Leistungsregler). false = nichts mehr zu sparen
+  thin(k) {
+    const n = Math.floor(this.count * k);
+    if (n < 2000) return false;
+    this.count = this.mesh.geometry.instanceCount = n;
+    return true;
   }
 }

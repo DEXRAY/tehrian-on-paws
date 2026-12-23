@@ -1425,7 +1425,7 @@ void main() {
     }
     cam.lookAt(this.camTarget);
     if (this.sky) this.sky.position.copy(cam.position);
-    if (this.grass) this.grass.update(this.camTarget, this.player ? this.player.pos : this.camTarget);
+    if (this.grass) this.grass.update(this.camTarget, this.player ? this.player.pos : this.camTarget, cam);
     cam.updateMatrixWorld();
     const f = focusUniform.value;
     if (this.mode === 'title') f.set(0, 0, 1);

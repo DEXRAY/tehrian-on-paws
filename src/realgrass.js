@@ -1,6 +1,7 @@
 // Realistisches Gras (Grafikstufen 4 und 5): Büschel aus drei schmalen, gebogenen Halmen,
 // natürliche Farben mit trockenen Halmen, Wind in Böen, Durchscheinen im Gegenlicht.
 // Die Büschel liegen in einem Raster, das mit dem Spieler mitwandert (wie beim einfachen Gras).
+// Es ist in Kacheln geteilt, damit nur das Gras im Blickfeld berechnet wird.
 import * as THREE from '../vendor/three.module.js';
 import { EXT, N } from './world.js';
 import { timeUniform } from './materials.js';
@@ -8,9 +9,15 @@ import { timeUniform } from './materials.js';
 // Grundfarben je Gebiet (Wiese, Wald, Sumpf, Wüste, Schnee) und Dichte
 const PAL = [0x5a7a2a, 0x46622a, 0x5a6230, 0x9c8a52, 0xa8b098];
 const DENS = [1.0, 0.55, 0.85, 0.12, 0.0];
+const CELLS = 8; // Kacheln pro Seite
+const REACH = 1.2; // Halme ragen so weit über ihre Kachel und den Boden hinaus
+
+const frustum = new THREE.Frustum(), viewProj = new THREE.Matrix4();
 
 export class RealGrass {
   constructor(scene, world, count, radius) {
+    this.world = world;
+    this.radius = radius;
     this.uniforms = {
       uTime: timeUniform,
       uCenter: { value: new THREE.Vector3() },
@@ -34,19 +41,30 @@ export class RealGrass {
       for (let i = 0; i < SEG - 1; i++) { const a = base + i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
       const a = base + (SEG - 1) * 2; idx.push(a, a + 1, a + 2);
     }
-    const geo = new THREE.InstancedBufferGeometry();
-    geo.setIndex(idx);
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('bi', new THREE.Float32BufferAttribute(bi, 1));
-    const offs = new Float32Array(count * 4);
-    for (let i = 0; i < count; i++) {
-      offs[i * 4] = (Math.random() * 2 - 1) * radius;
-      offs[i * 4 + 1] = (Math.random() * 2 - 1) * radius;
-      offs[i * 4 + 2] = Math.random();
-      offs[i * 4 + 3] = Math.random() * Math.PI * 2;
+    const position = new THREE.Float32BufferAttribute(pos, 3), blade = new THREE.Float32BufferAttribute(bi, 1);
+    const index = new THREE.Uint16BufferAttribute(idx, 1);
+    this.count = count;
+    this.cells = [];
+    const per = Math.ceil(count / (CELLS * CELLS)), size = radius * 2 / CELLS;
+    for (let cz = 0; cz < CELLS; cz++) for (let cx = 0; cx < CELLS; cx++) {
+      const x = (cx + 0.5) * size - radius, z = (cz + 0.5) * size - radius;
+      const geo = new THREE.InstancedBufferGeometry();
+      geo.setIndex(index);
+      geo.setAttribute('position', position);
+      geo.setAttribute('bi', blade);
+      const offs = new Float32Array(per * 4);
+      for (let i = 0; i < per; i++) {
+        offs[i * 4] = x + (Math.random() - 0.5) * size;
+        offs[i * 4 + 1] = z + (Math.random() - 0.5) * size;
+        offs[i * 4 + 2] = Math.random();
+        offs[i * 4 + 3] = Math.random() * Math.PI * 2;
+      }
+      geo.setAttribute('aOff', new THREE.InstancedBufferAttribute(offs, 4));
+      geo.instanceCount = per;
+      this.cells.push({ x, z, geo, mesh: null });
     }
-    geo.setAttribute('aOff', new THREE.InstancedBufferAttribute(offs, 4));
-    geo.instanceCount = count;
+    this.half = size / 2;
+    this.boxes = new Map(); // Höhenbereich je Kachel in der Welt
 
     const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.62, metalness: 0 });
     mat.onBeforeCompile = (shader) => {
@@ -117,10 +135,12 @@ vec3 objectNormal = normalize(vec3(gn.x * ca + gn.z * sa, gn.y, -gn.x * sa + gn.
 #endif`);
     };
     mat.customProgramCacheKey = () => 'realgrass';
-    this.mesh = new THREE.Mesh(geo, mat);
-    this.mesh.frustumCulled = false;
-    this.mesh.receiveShadow = true;
-    scene.add(this.mesh);
+    for (const cell of this.cells) {
+      cell.mesh = new THREE.Mesh(cell.geo, mat);
+      cell.mesh.frustumCulled = false; // siehe update()
+      cell.mesh.receiveShadow = true;
+      scene.add(cell.mesh);
+    }
   }
 
   _makeTextures(world) {
@@ -153,8 +173,52 @@ vec3 objectNormal = normalize(vec3(gn.x * ca + gn.z * sa, gn.y, -gn.x * sa + gn.
     this.uniforms.uColor.value = ct;
   }
 
-  update(center, pushPos) {
+  update(center, pushPos, camera) {
     this.uniforms.uCenter.value.copy(center);
     if (pushPos) this.uniforms.uPush.value.copy(pushPos);
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const c of this.cells) c.mesh.visible = this._inView(c, center);
+  }
+
+  // Eine Kachel am Rand des Rasters liegt teils auf der einen, teils auf der anderen Seite.
+  // Deshalb alle Stellen prüfen, an denen sie gerade stehen kann.
+  _inView(cell, center) {
+    const R = this.radius, h = this.half;
+    const spots = (o, c) => {
+      const p = c + THREE.MathUtils.euclideanModulo(o - c + R, 2 * R) - R;
+      return p - c + h > R ? [p, p - 2 * R] : p - c - h < -R ? [p, p + 2 * R] : [p];
+    };
+    const zs = spots(cell.z, center.z);
+    for (const x of spots(cell.x, center.x)) for (const z of zs) {
+      const dx = Math.max(0, Math.abs(x - center.x) - h), dz = Math.max(0, Math.abs(z - center.z) - h);
+      if (dx * dx + dz * dz < R * R && frustum.intersectsBox(this._box(x, z))) return true;
+    }
+    return false;
+  }
+
+  _box(x, z) {
+    const key = Math.round(x * 4) + ',' + Math.round(z * 4);
+    let box = this.boxes.get(key);
+    if (!box) {
+      const h = this.half;
+      let lo = Infinity, hi = -Infinity;
+      for (let i = -h - 1; i <= h + 1; i++) for (let j = -h - 1; j <= h + 1; j++) {
+        const y = this.world.heightAt(x + i, z + j);
+        lo = Math.min(lo, y); hi = Math.max(hi, y);
+      }
+      box = new THREE.Box3(new THREE.Vector3(x - h - REACH, lo - REACH, z - h - REACH), new THREE.Vector3(x + h + REACH, hi + REACH, z + h + REACH));
+      this.boxes.set(key, box);
+    }
+    return box;
+  }
+
+  // Gras verringern (Leistungsregler). false = nichts mehr zu sparen
+  thin(k) {
+    const n = Math.floor(this.count * k);
+    if (n < 2000) return false;
+    this.count = n;
+    for (const c of this.cells) c.geo.instanceCount = Math.ceil(n / this.cells.length);
+    return true;
   }
 }

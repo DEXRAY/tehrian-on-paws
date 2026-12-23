@@ -15,6 +15,7 @@ export class PerfGovernor {
     this.cool = 0;
     this.grace = 4; // Sekunden nach dem Start ignorieren (Shader werden übersetzt)
     this.fps = 60;
+    this.target = 60; // angestrebte Bildrate
     this.onDegrade = opts.onDegrade || null;
   }
 
@@ -30,10 +31,10 @@ export class PerfGovernor {
     if (this.grace > 0) { this.grace -= 1; return; }
     if (this.cool > 0) { this.cool--; return; }
     if (this.noUp > 0) this.noUp--;
-    if (this.fps < 47) {
+    if (this.fps < this.target * 0.78) {
       this.high = 0;
       if (++this.low >= 2) { this.low = 0; this.cool = 2; this.degrade(); }
-    } else if (this.fps > 57.5) {
+    } else if (this.fps > this.target * 0.95) {
       this.low = 0;
       if (++this.high >= 8 && this.scale < 1 && !(this.noUp > 0)) {
         this.high = 0;

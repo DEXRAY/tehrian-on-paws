@@ -4,11 +4,11 @@
 import * as THREE from '../vendor/three.module.js';
 import { Sky } from '../vendor/jsm/objects/Sky.js';
 import { EffectComposer } from '../vendor/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from '../vendor/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from '../vendor/jsm/postprocessing/ShaderPass.js';
-import { Pass } from '../vendor/jsm/postprocessing/Pass.js';
+import { Pass, FullScreenQuad } from '../vendor/jsm/postprocessing/Pass.js';
 import { GTAOPass } from '../vendor/jsm/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from '../vendor/jsm/postprocessing/UnrealBloomPass.js';
+import { CopyShader } from '../vendor/jsm/shaders/CopyShader.js';
 import { OutputPass } from '../vendor/jsm/postprocessing/OutputPass.js';
 import { GFX } from './gfx.js';
 
@@ -17,7 +17,7 @@ function patchSkyShader(mat) {
   mat.uniforms.moonDir = { value: new THREE.Vector3(0, 1, 0) };
   mat.uniforms.night = { value: 0 };
   // Himmel knapp vor der Fernebene, damit er nicht am Rand abgeschnitten wird
-  mat.vertexShader = mat.vertexShader.replace('gl_Position.z = gl_Position.w;', 'gl_Position.z = gl_Position.w * 0.99995;');
+  mat.vertexShader = mat.vertexShader.replace('gl_Position.z = gl_Position.w;', 'gl_Position.z = gl_Position.w * 0.999999;');
   mat.fragmentShader = mat.fragmentShader
     .replace('uniform float time;', `uniform float time;
 uniform vec3 moonDir;
@@ -90,12 +90,12 @@ export class RealSky {
   constructor(renderer, scene, camera) {
     this.renderer = renderer;
     this.camera = camera;
-    // sichtbarer Himmel: folgt der Kamera, wird zuerst und ohne Tiefe gezeichnet
+    // sichtbarer Himmel: folgt der Kamera. Er wird zuletzt gezeichnet, damit die aufwendigen Wolken
+    // nur dort berechnet werden, wo nichts davor steht.
     this.sky = makeSky();
     this.sky.scale.setScalar(120);
-    this.sky.renderOrder = -1000;
+    this.sky.renderOrder = 1000;
     this.sky.frustumCulled = false;
-    this.sky.material.depthTest = false;
     scene.add(this.sky);
     // eigener Himmel für das Umgebungslicht
     this.envScene = new THREE.Scene();
@@ -182,18 +182,38 @@ void main() {
 }`,
 };
 
-// Übernimmt nach dem Szenenbild dessen Tiefe für die Umgebungsverdeckung
-class DepthHandoff extends Pass {
-  constructor(gtao) {
+// Zeichnet die Szene mit Kantenglättung und legt die Umgebungsverdeckung darüber.
+// Nur dieses eine Bild ist geglättet. Die weiteren Schritte sind Vollbilder ohne Kanten.
+class ScenePass extends Pass {
+  constructor(scene, camera, target, gtao) {
     super();
+    this.scene = scene;
+    this.camera = camera;
+    this.target = target;
     this.gtao = gtao;
-    this.needsSwap = false;
+    this.copy = new FullScreenQuad(new THREE.ShaderMaterial({
+      uniforms: { tDiffuse: { value: target.texture }, opacity: { value: 1 } },
+      vertexShader: CopyShader.vertexShader, fragmentShader: CopyShader.fragmentShader,
+      blending: THREE.NoBlending, depthTest: false, depthWrite: false,
+    }));
   }
-  render(renderer, writeBuffer, readBuffer) {
-    const d = readBuffer.depthTexture;
-    this.gtao.gtaoMaterial.uniforms.tDepth.value = d;
-    this.gtao.pdMaterial.uniforms.tDepth.value = d;
-    this.gtao.depthTexture = d;
+
+  setSize(w, h) {
+    this.target.setSize(w, h);
+    // Weiche Schatten in Ecken brauchen nur die halbe Auflösung (ein Viertel der Bildpunkte)
+    if (this.gtao) this.gtao.setSize(Math.ceil(w / 2), Math.ceil(h / 2));
+  }
+
+  render(renderer, writeBuffer) {
+    renderer.setRenderTarget(this.target);
+    renderer.clear();
+    renderer.render(this.scene, this.camera);
+    if (this.gtao && this.gtao.enabled) {
+      this.gtao.render(renderer, writeBuffer, this.target);
+    } else {
+      renderer.setRenderTarget(writeBuffer);
+      this.copy.render(renderer);
+    }
   }
 }
 
@@ -201,21 +221,19 @@ export class RealPost {
   constructor(renderer, scene, camera) {
     this.renderer = renderer;
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-    const rt = new THREE.WebGLRenderTarget(size.x, size.y, {
+    const target = new THREE.WebGLRenderTarget(size.x, size.y, {
       type: THREE.HalfFloatType,
       samples: 4,
       depthTexture: new THREE.DepthTexture(size.x, size.y),
     });
-    this.composer = new EffectComposer(renderer, rt);
-    this.composer.addPass(new RenderPass(scene, camera));
     if (GFX.ao) {
-      this.gtao = new GTAOPass(scene, camera, size.x, size.y, { depthTexture: rt.depthTexture });
+      this.gtao = new GTAOPass(scene, camera, size.x, size.y, { depthTexture: target.depthTexture });
       this.gtao.updateGtaoMaterial({ radius: 0.9, distanceExponent: 1.4, thickness: 1.2, scale: 1.0, samples: 12, distanceFallOff: 1.0 });
-      this.gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
+      this.gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 3, rings: 2, samples: 12 });
       this.gtao.blendIntensity = 0.85;
-      this.composer.addPass(new DepthHandoff(this.gtao));
-      this.composer.addPass(this.gtao);
     }
+    this.composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, depthBuffer: false }));
+    this.composer.addPass(new ScenePass(scene, camera, target, this.gtao));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.09, 0.35, 4.5);
     this.composer.addPass(this.bloom);
     this.grade = new ShaderPass(GradeShader);
