@@ -12,8 +12,13 @@ import { terrainMaterial, baseMaterial, patchMaterial, timeUniform } from './mat
 import { OccluderGrid } from './seethrough.js';
 import { realTerrainMaterial } from './realmat.js';
 import { makeRealDecor, makeRealBerries, realMaterials, makeRealLuckyShroom } from './realdecor.js';
+import {
+  GARDEN, JUNGLE, FAR_CAVES, FAR_ARENAS, PATHS, bridges, structures, lanterns, waterfalls, Decks,
+  shoreDist, cliffHeight, farReserved, structureDist, buildStructure, bridgeGeometry, makeWaterfall, polar,
+} from './farlands.js';
 
-export const WORLD_R = 150;
+export const INNER_R = 150; // Rand der ersten fünf Gebiete
+export const WORLD_R = 206; // Rand der beiden fernen Gebiete
 export const FOREST_R = 56;
 export const WATER_Y = 0.35;
 export const EXT = WORLD_R + 16;
@@ -27,18 +32,34 @@ export function forestRadius(th) {
 function sectorWobble(r) {
   return 0.09 * Math.sin(r * 0.05 + 1.3) + 0.04 * Math.sin(r * 0.13);
 }
+// Innere Grenze der fernen Gebiete (Hecke)
+export function ringRadius(th) {
+  return INNER_R + 1.4 * Math.sin(th * 9 + 1);
+}
+// Die fernen Gebiete liegen im Norden und Osten: Abstand zu den Enden dieses Halbkreises (negativ = dahinter)
+const ringArc = (a, r) => (2 * Q - Math.abs(angleDiff(a, Q))) * r;
 function normAngle(a) {
   while (a > Math.PI) a -= Math.PI * 2;
   while (a <= -Math.PI) a += Math.PI * 2;
   return a;
 }
 
-// Welches Biom liegt an Position x/z? (0 Wiese in der Mitte, 1 Wald, 2 Sumpf, 3 Wüste, 4 Schnee)
+// Abstand zum Rand der begehbaren Welt (negativ = in der Steilwand)
+export function edgeDist(x, z) {
+  const r = Math.hypot(x, z);
+  if (r < INNER_R - 40) return INNER_R - r;
+  const a = normAngle(Math.atan2(-z, x) - sectorWobble(r));
+  return Math.max(INNER_R - r, Math.min(WORLD_R - r, ringArc(a, r)));
+}
+
+// Welches Biom liegt an Position x/z?
+// (0 Wiese in der Mitte, 1 Wald, 2 Sumpf, 3 Wüste, 4 Schnee, außen: 5 Kirschblütengarten, 6 Dschungel)
 export function biomeAt(x, z) {
   const r = Math.hypot(x, z);
   const th = Math.atan2(-z, x);
   if (r < forestRadius(th)) return 0;
   const a = normAngle(th - sectorWobble(r));
+  if (r > ringRadius(th) && ringArc(a, r) > 0) return a >= Q ? GARDEN : JUNGLE;
   if (a >= -Q && a < Q) return 1;
   if (a >= -3 * Q && a < -Q) return 2;
   if (a >= Q && a < 3 * Q) return 4;
@@ -61,9 +82,22 @@ function biomeWeights(x, z, out) {
     sum += w;
   }
   out[0] = wf;
-  for (let k = 1; k <= 4; k++) out[k] = sum > 0 ? (out[k] / sum) * (1 - wf) : 0;
+  let wr = 0;
+  if (r > INNER_R - 12) {
+    const rr = ringRadius(th);
+    wr = smoothstep(rr - 8, rr + 6, r) * smoothstep(-6, 6, ringArc(a, r));
+  }
+  for (let k = 1; k <= 4; k++) out[k] = sum > 0 ? (out[k] / sum) * (1 - wf) * (1 - wr) : 0;
+  const g = wr > 0 ? smoothstep(-6, 6, angleDiff(Q, a) * r) : 0;
+  out[GARDEN] = wr * g;
+  out[JUNGLE] = wr * (1 - g);
   return out;
 }
+
+const noWeights = () => BIOMES.map(() => 0);
+// Realistischer Boden: Anteile der fünf Bodenarten (Wiese, Wald, Sumpf, Sand, Schnee) je Gebiet
+const SURF = [[1, 0, 0, 0, 0], [0, 1, 0, 0, 0], [0, 0, 1, 0, 0], [0, 0, 0, 1, 0], [0, 0, 0, 0, 1], [0.75, 0.25, 0, 0, 0], [0.1, 0.5, 0.4, 0, 0]];
+const GRASS_DENS = [1.0, 0.8, 0.85, 0.14, 0, 0.9, 0.85];
 
 const tmpC = new THREE.Color();
 
@@ -87,6 +121,9 @@ export class World {
     scene.add(this.group);
     this.flatZones = [];
     this.berryBushes = [];
+    this.waterfalls = waterfalls;
+    this.farPath = new Uint8Array(N * N); // Pfade der fernen Gebiete
+    this.land = new Uint8Array(N * N); // 1 = Gelände, 0 = außerhalb der Welt
     this.gates = [];
     this.caves = [];
     this.arenas = [];
@@ -96,9 +133,11 @@ export class World {
 
     const rnd = mulberry32(seed * 13 + 5);
     this._planLandmarks(rnd);
+    this._planPaths();
     this._buildHeights();
     this._buildTerrainMeshes();
     this._buildWater();
+    this._buildFarlands();
     this._placeDecor(mulberry32(seed * 7 + 1));
     this._buildCaves();
     this._buildArenas();
@@ -140,9 +179,19 @@ export class World {
     // Startlichtung flach halten
     const c = 1 - smoothstep(6, 18, r);
     h = h * (1 - c) + 1.5 * c;
+    const wf = w[GARDEN] + w[JUNGLE];
+    if (wf > 0.001) {
+      // Garten: sanft gewellt. Dschungel: buckliges Gelände. Dazu angelegte Teiche und Bäche.
+      let hf = 0;
+      if (w[GARDEN] > 0.001) hf += w[GARDEN] * Math.max(0.95, 1.6 + (fbm(x * 0.03, z * 0.03) - 0.5) * 3);
+      if (w[JUNGLE] > 0.001) hf += w[JUNGLE] * Math.max(0.95, 2.2 + (fbm(x * 0.045, z * 0.045) - 0.5) * 6);
+      const t = 1 - smoothstep(-0.8, 3, shoreDist(x, z));
+      h += hf + (wf * (WATER_Y - 0.75) - hf) * t;
+    }
     // Steilwand am Weltrand
-    if (r > WORLD_R - 3) h += (r - (WORLD_R - 3)) * 1.3;
-    return h;
+    const e = edgeDist(x, z);
+    if (e < 3) h += (3 - e) * 1.3;
+    return wf > 0.5 ? Math.max(h, cliffHeight(x, z)) : h;
   }
 
   _planLandmarks(rnd) {
@@ -159,15 +208,35 @@ export class World {
       const rot = Math.atan2(-x, -z) + (rnd() - 0.5) * 0.6;
       this.caves.push({ id: i, x, z, rot, fwdX: Math.sin(rot), fwdZ: Math.cos(rot), biome: biomeAt(x, z) });
     });
+    // Ferne Gebiete: hinten anhängen, damit die Nummern in alten Spielständen gültig bleiben
+    for (const [r, th] of FAR_CAVES) {
+      const [x, z] = polar(r, th);
+      const rot = Math.atan2(-x, -z) + (rnd() - 0.5) * 0.8;
+      this.caves.push({ id: this.caves.length, x, z, rot, fwdX: Math.sin(rot), fwdZ: Math.cos(rot), biome: biomeAt(x, z) });
+    }
     // Boss-Arenen
     const arenaSpots = [[40, 0.3], [108, -0.12], [106, -Math.PI / 2 + 0.25], [108, Math.PI - 0.2], [112, Math.PI / 2 + 0.1]];
     arenaSpots.forEach(([r, th], i) => {
       this.arenas.push({ biome: i, x: Math.cos(th) * r, z: -Math.sin(th) * r });
     });
+    FAR_ARENAS.forEach(([r, th], i) => {
+      const [x, z] = polar(r, th);
+      this.arenas.push({ biome: GARDEN + i, x, z });
+    });
+  }
+
+  _planPaths() {
+    for (const { pts } of PATHS) {
+      for (const [x, z] of pts) {
+        for (let j = Math.floor(z - 1.5); j <= z + 1.5; j++) for (let i = Math.floor(x - 1.5); i <= x + 1.5; i++) {
+          if (Math.hypot(i + 0.5 - x, j + 0.5 - z) < 1.45) this.farPath[(j + EXT) * N + i + EXT] = 1;
+        }
+      }
+    }
   }
 
   _buildHeights() {
-    const w = [0, 0, 0, 0, 0];
+    const w = noWeights();
     // Höhe in Arenen und vor Höhlen glätten
     for (const a of this.arenas) {
       biomeWeights(a.x, a.z, w);
@@ -181,9 +250,16 @@ export class World {
       c.denZ = c.z + c.fwdZ * 3.2;
       this.flatZones.push({ x: c.x + c.fwdX * 1.5, z: c.z + c.fwdZ * 1.5, r0: 5.5, r1: 9, h: c.h });
     }
+    for (const s of structures) {
+      biomeWeights(s.x, s.z, w);
+      s.h = Math.max(WATER_Y + 0.65, Math.round(this._rawHeight(s.x, s.z, w) * 2) / 2);
+      this.flatZones.push({ x: s.x, z: s.z, r0: s.clear - 0.5, r1: s.clear + 4, h: s.h });
+    }
     for (let j = 0; j < N; j++) {
       for (let i = 0; i < N; i++) {
         const x = i - EXT + 0.5, z = j - EXT + 0.5;
+        if (edgeDist(x, z) < -14.5) { this.raw[j * N + i] = this.heights[j * N + i] = 22; continue; }
+        this.land[j * N + i] = 1;
         biomeWeights(x, z, w);
         let h = this._rawHeight(x, z, w);
         for (const f of this.flatZones) {
@@ -202,13 +278,13 @@ export class World {
         this.dom[j * N + i] = dom;
         if (this.real) {
           const o = (j * N + i) * 8, rw = this.raw[j * N + i];
-          for (let k = 0; k < 5; k++) this.surf[o + k] = w[k];
+          for (let k = 0; k < 7; k++) if (w[k] > 0) for (let q = 0; q < 5; q++) this.surf[o + q] += w[k] * SURF[k][q];
           this.surf[o + 5] = this.onPath(x, z) ? 1 : 0;
           this.surf[o + 6] = rw <= WATER_Y + 0.28 ? 1 : 0;
           this.surf[o + 7] = dom === 3 && h > 5 ? 1 : 0;
         }
-        let dn = [1.0, 0.8, 0.85, 0.14, 0][dom];
-        if (h <= WATER_Y + 0.15 || (dom === 3 && h > 5)) dn = 0;
+        let dn = GRASS_DENS[dom];
+        if (h <= WATER_Y + 0.15 || (dom === 3 && h > 5) || (dom >= GARDEN && edgeDist(x, z) < 1.5)) dn = 0;
         else if (this.onPath(x, z)) dn *= 0.08;
         this.dens[j * N + i] = Math.round(dn * 255);
       }
@@ -234,9 +310,13 @@ export class World {
     for (let k = 0; k < M * M; k++) this.cornerH[k] /= cnt[k];
   }
 
-  // Sichtbare Bodenhöhe (bei weicher Grafik zwischen den Ecken interpoliert)
+  // Sichtbare Bodenhöhe (bei weicher Grafik zwischen den Ecken interpoliert), auch auf Brücken und Sockeln
   groundAt(x, z) {
-    if (!this.smooth) return this.heightAt(x, z);
+    return this.decks ? Math.max(this._terrainAt(x, z), this.decks.heightAt(x, z)) : this._terrainAt(x, z);
+  }
+
+  _terrainAt(x, z) {
+    if (!this.smooth) return this._stepAt(x, z);
     const u = x + EXT, v = z + EXT;
     const M = N + 1;
     if (u < 0 || v < 0 || u >= N || v >= N) return 60;
@@ -247,6 +327,10 @@ export class World {
   }
 
   onPath(x, z) {
+    return this._innerPath(x, z) || this.farPath[Math.floor(z + EXT) * N + Math.floor(x + EXT)] === 1;
+  }
+
+  _innerPath(x, z) {
     const r = Math.hypot(x, z);
     if (r < 7 || r > FOREST_R + 34) return false;
     const th = Math.atan2(-z, x);
@@ -261,7 +345,7 @@ export class World {
   _tileColor(x, z, h, w, i, j) {
     const rh = hash2(i, j, this.seed);
     let r = 0, g = 0, b = 0;
-    for (let k = 0; k < 5; k++) {
+    for (let k = 0; k < w.length; k++) {
       if (w[k] < 0.001) continue;
       const pal = BIOMES[k].ground;
       tmpC.setHex(pal[Math.floor(rh * pal.length) % pal.length]);
@@ -275,7 +359,7 @@ export class World {
     } else if (dom === 3 && h > 5) {
       tmpC.setHex(rh < 0.5 ? 0xd88a52 : 0xe09a5e);
     } else if (this.onPath(x, z)) {
-      tmpC.setHex(dom === 4 ? (rh < 0.5 ? 0xd6dce8 : 0xcad2e0) : dom === 3 ? 0xe4b878 : (rh < 0.5 ? 0xc8a070 : 0xbc9464));
+      tmpC.setHex(dom === 4 ? (rh < 0.5 ? 0xd6dce8 : 0xcad2e0) : dom === 3 ? 0xe4b878 : dom === GARDEN ? (rh < 0.5 ? 0xc4baa4 : 0xb8ae98) : dom === JUNGLE ? (rh < 0.5 ? 0x8a6a48 : 0x7e6040) : (rh < 0.5 ? 0xc8a070 : 0xbc9464));
     } else if (dom === 0 && rh > 0.93) {
       tmpC.multiplyScalar(0.9);
     }
@@ -285,6 +369,10 @@ export class World {
   }
 
   heightAt(x, z) {
+    return this.decks ? Math.max(this._stepAt(x, z), this.decks.heightAt(x, z)) : this._stepAt(x, z);
+  }
+
+  _stepAt(x, z) {
     const i = Math.floor(x + EXT), j = Math.floor(z + EXT);
     if (i < 0 || j < 0 || i >= N || j >= N) return 60;
     return this.heights[j * N + i];
@@ -303,7 +391,7 @@ export class World {
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
     this.terrainMaterial = mat;
     const sideCols = BIOMES.map((bi) => new THREE.Color(bi.side));
-    const w = [0, 0, 0, 0, 0];
+    const w = noWeights();
     for (let cj = 0; cj < N; cj += CH) {
       for (let ci = 0; ci < N; ci += CH) {
         const pos = [], col = [], nor = [], idx = [];
@@ -319,8 +407,7 @@ export class World {
         for (let j = cj; j < Math.min(N, cj + CH); j++) {
           for (let i = ci; i < Math.min(N, ci + CH); i++) {
             const x0 = i - EXT, z0 = j - EXT, x1 = x0 + 1, z1 = z0 + 1;
-            const r = Math.hypot(x0 + 0.5, z0 + 0.5);
-            if (r > WORLD_R + 14) continue;
+            if (!this.land[j * N + i]) continue;
             any = true;
             const h = this.heights[j * N + i];
             top.setHex(this.colors[j * N + i]);
@@ -423,6 +510,9 @@ export class World {
     for (let cj = 0; cj < N; cj += CH) {
       for (let ci = 0; ci < N; ci += CH) {
         const w = Math.min(CH, N - ci), d = Math.min(CH, N - cj);
+        let any = false;
+        for (let b = 0; b < d && !any; b++) for (let a = 0; a < w && !any; a++) any = !!this.land[(cj + b) * N + ci + a];
+        if (!any) continue;
         const pos = new Float32Array((w + 1) * (d + 1) * 3), col = new Float32Array(pos.length), nor = new Float32Array(pos.length);
         const aw1 = cs ? new Float32Array((w + 1) * (d + 1) * 4) : null, aw2 = cs ? new Float32Array((w + 1) * (d + 1) * 4) : null;
         let v = 0;
@@ -438,8 +528,7 @@ export class World {
         const idx = [];
         for (let b = 0; b < d; b++) {
           for (let a = 0; a < w; a++) {
-            const x = ci + a - EXT + 0.5, z = cj + b - EXT + 0.5;
-            if (Math.hypot(x, z) > WORLD_R + 14) continue;
+            if (!this.land[(cj + b) * N + ci + a]) continue;
             const i0 = b * (w + 1) + a, i1 = i0 + 1, i2 = i0 + w + 1, i3 = i2 + 1;
             idx.push(i0, i2, i1, i1, i2, i3);
           }
@@ -566,6 +655,16 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
   }
 
   _reserved(x, z) {
+    return this._innerReserved(x, z) || this._farReserved(x, z);
+  }
+
+  _farReserved(x, z) {
+    const r = Math.hypot(x, z);
+    if (r < 85) return false;
+    return Math.abs(r - ringRadius(Math.atan2(-z, x))) < 2.4 || this.onPath(x, z) || farReserved(x, z);
+  }
+
+  _innerReserved(x, z) {
     const r = Math.hypot(x, z);
     if (r < 7.5) return true;
     for (const c of this.caves) if ((x - c.x) ** 2 + (z - c.z) ** 2 < 49) return true;
@@ -577,8 +676,7 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
       const a = normAngle(th - sectorWobble(r));
       for (const b of [Q, 3 * Q, -Q, -3 * Q]) if (Math.abs(angleDiff(a, b)) * r < 2.4) return true;
     }
-    if (this.onPath(x, z)) return true;
-    return false;
+    return this._innerPath(x, z);
   }
 
   // -------------------------------------------------------------------------
@@ -598,45 +696,72 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
         smalls: [['smallcactus', 2], ['drybush', 3], ['rock', 1.2], ['boulder', 0.4], ['bones', 0.3], ['mesa', 0.12]] },
       4: { treeP: (n) => 0.02 + 0.08 * n, trees: [['snowpine', 4]], smallP: 0.25,
         smalls: [['snowbush', 2], ['icerock', 1], ['rock', 1], ['boulder', 0.4], ['snowman', 0.03]] },
+      // Kirschblütengarten: lockere Kirschbäume, dazwischen dichte Bambushaine
+      [GARDEN]: { treeP: (n) => (n > 0.61 ? 0.3 : 0.045 + 0.05 * n), trees: [['cherry', 3], ['pine', 0.25]], grove: (n) => (n > 0.61 ? 'bamboo' : null), smallP: 0.5,
+        smalls: [['petals', 3], ['grass', 3], ['tallgrass', 1.4], ['azalea', 1.5], ['flowerPink', 1.4], ['flowerWhite', 1.4], ['flowerPurple', 0.7], ['fern', 1], ['berrybush', 0.5], ['mossrock', 0.7], ['rock', 0.25], ['mushroomBrown', 0.4]] },
+      // Dschungel: Urwaldriesen über einem dichten Unterholz
+      [JUNGLE]: { treeP: () => 0.115, trees: [['jungletree', 0.9], ['palm', 1.5], ['banana', 2.6]], smallP: 0.7,
+        smalls: [['bigleaf', 3.6], ['fern', 3.6], ['grass', 2], ['bush', 1.1], ['orchid', 1.7], ['tallgrass', 0.9], ['berrybush', 0.45], ['mossrock', 0.8], ['log', 0.35], ['ruinblock', 0.16], ['glowshroom', 0.4], ['mushroomRed', 0.4]] },
     };
     const lists = {};
-    const TREES = new Set(['oak', 'oak2', 'pine', 'snowpine', 'birch', 'deadtree', 'cactus']);
+    const TREES = new Set(['oak', 'oak2', 'pine', 'snowpine', 'birch', 'deadtree', 'cactus', 'cherry', 'bamboo', 'jungletree', 'palm']);
     const add = (type, x, z, y, rot, s) => {
       if (GFX.grass > 0 && type === 'grass') return; // Grasbüschel ersetzt das Grasmeer
+      // Neue Pfade und Hecken dürfen in den alten Gebieten Platz schaffen
+      if (biomeAt(x, z) < GARDEN && this._farReserved(x, z)) return;
       if (this.smooth && y !== WATER_Y - 0.05) y = this.groundAt(x, z);
       // Auf dem Handy etwa jede zweite kleine Pflanze weglassen (spart Grafikleistung)
       if (this.low && !TREES.has(type) && !((DECOR_INFO[type] || {}).r > 0) && hash2(Math.floor(x * 7), Math.floor(z * 7), 991) < 0.45) return;
       (lists[type] || (lists[type] = [])).push([x, y, z, rot, s]);
     };
     const STEP = 2;
-    for (let gz = -WORLD_R; gz < WORLD_R; gz += STEP) {
-      for (let gx = -WORLD_R; gx < WORLD_R; gx += STEP) {
-        const x = gx + rnd() * STEP, z = gz + rnd() * STEP;
-        const r = Math.hypot(x, z);
-        if (r > WORLD_R - 2.5) continue;
+    // Eine Stelle bepflanzen. far = fernes Gebiet
+    const plant = (x, z, rnd, far) => {
         const h = this.heightAt(x, z);
         const b = biomeAt(x, z);
         const rr = rnd();
         if (h < WATER_Y) {
-          if (b <= 2) {
+          if (b <= 2 || far) {
             if (rr < 0.06) add('lily', x, z, WATER_Y - 0.05, rnd() * 6.28, 0.8 + rnd() * 0.5);
             else if (rr < 0.1 && h > WATER_Y - 0.6) add('reed', x, z, h, rnd() * 6.28, 0.9 + rnd() * 0.3);
           }
-          continue;
+          return;
         }
-        if (this._reserved(x, z)) continue;
+        if (far ? this._reserved(x, z) : this._innerReserved(x, z)) return;
         const t = TABLE[b];
         const n = this.noise2.fbm(x * 0.05, z * 0.05, 3);
         const rot = Math.floor(rnd() * 4) * (Math.PI / 2);
-        if (rr < t.treeP(n)) {
-          const type = weightedPick(t.trees, rnd());
-          add(type, x, z, h, rot, 0.85 + rnd() * 0.4);
+        if (rr < t.treeP(n) && !(t.grove && t.grove(n) && structureDist(x, z) < 7)) {
+          const type = (t.grove && t.grove(n)) || weightedPick(t.trees, rnd());
+          add(type, x, z, h, far ? rnd() * 6.28 : rot, 0.85 + rnd() * 0.4);
         } else if (rr < t.treeP(n) + t.smallP) {
           const type = weightedPick(t.smalls, rnd());
-          add(type, x, z, h, type.startsWith('flower') || type === 'grass' ? rnd() * 6.28 : rot, 0.8 + rnd() * 0.45);
+          add(type, x, z, h, far || type.startsWith('flower') || type === 'grass' ? rnd() * 6.28 : rot, 0.8 + rnd() * 0.45);
         }
+    };
+    for (let gz = -INNER_R; gz < INNER_R; gz += STEP) {
+      for (let gx = -INNER_R; gx < INNER_R; gx += STEP) {
+        const x = gx + rnd() * STEP, z = gz + rnd() * STEP;
+        if (Math.hypot(x, z) <= INNER_R - 2.5) plant(x, z, rnd, false);
       }
     }
+    // Ferne Gebiete mit eigener Zufallsfolge, damit die alten Gebiete genau so bleiben, wie sie waren
+    const rf = mulberry32(this.seed + 31);
+    for (let gz = -WORLD_R; gz < INNER_R; gz += STEP) {
+      for (let gx = -INNER_R; gx < WORLD_R; gx += STEP) {
+        const x = gx + rf() * STEP, z = gz + rf() * STEP;
+        if (edgeDist(x, z) > 2.5 && biomeAt(x, z) >= GARDEN) plant(x, z, rf, true);
+      }
+    }
+    // Trittsteine auf den Gartenpfaden und alte Steinlaternen
+    for (const { stones, pts } of PATHS) {
+      if (!stones) continue;
+      for (let i = 0; i < pts.length; i += 2) {
+        const x = pts[i][0] + (rf() - 0.5) * 0.5, z = pts[i][1] + (rf() - 0.5) * 0.5;
+        if (this.decks.heightAt(x, z) < 0 && this.heightAt(x, z) > WATER_Y) add('pathstone', x, z, this.groundAt(x, z), rf() * 6.28, 0.85 + rf() * 0.4);
+      }
+    }
+    lanterns.forEach((l, i) => add(i % 4 === 3 ? 'fallenlantern' : 'lantern', l.x, l.z, this.groundAt(l.x, l.z), l.rot, 1));
     // Ein paar Blumen und Pilze rund um die Startlichtung
     for (let i = 0; i < 26; i++) {
       const a = rnd() * Math.PI * 2, r = 3 + rnd() * 4.5;
@@ -692,13 +817,13 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
         }
         if (type === 'berrybush') this.berryBushes.push({ x, z, y, rot, s, idx: i, has: true, regrow: 0 });
       });
-      im.castShadow = !!info.shadow || (this.real && (type === 'fern' || type === 'tallgrass' || type.startsWith('flower') || type === 'reed'));
+      im.castShadow = !!info.shadow || (this.real && (type === 'fern' || type === 'tallgrass' || type.startsWith('flower') || type === 'reed' || type === 'bigleaf' || type === 'orchid'));
       im.computeBoundingSphere();
       this.group.add(im);
       (this.decorMeshes[type] || (this.decorMeshes[type] = [])).push(im);
       // Kleine Pflanzen und Steine nur in der Nähe zeichnen, alles andere bis zum Nebel
       const [, cx, cz] = key.split('|').map(Number);
-      const small = !TREES.has(type) && type !== 'mesa' && type !== 'boulder';
+      const small = !TREES.has(type) && type !== 'mesa' && type !== 'boulder' && type !== 'banana';
       this.chunks.push({ mesh: im, small, x: (cx + 0.5) * CELL, z: (cz + 0.5) * CELL, half: CELL * 0.71 });
     }
     // Beeren als eigene Instanzen (damit sie verschwinden können)
@@ -729,7 +854,7 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
   // Höhlen, Arenen, Dornenhecken, Glückspilze, Wolken
   // -------------------------------------------------------------------------
   _buildCaves() {
-    const rockCols = { 0: [0x9a9a9a, 0x7ac04a], 1: [0x8a8a96, 0x5aa040], 2: [0x6e7066, 0x4a7a3a], 3: [0xc8864e, 0xe0b070], 4: [0x9aa4b8, 0xf4f8ff] };
+    const rockCols = { 0: [0x9a9a9a, 0x7ac04a], 1: [0x8a8a96, 0x5aa040], 2: [0x6e7066, 0x4a7a3a], 3: [0xc8864e, 0xe0b070], 4: [0x9aa4b8, 0xf4f8ff], [GARDEN]: [0x8c8a84, 0x6fae4c], [JUNGLE]: [0x6c6e5e, 0x3f8a3a] };
     this.nestGeo = makeNestGeometry();
     for (const c of this.caves) {
       const [rc, mc] = rockCols[c.biome];
@@ -770,25 +895,67 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
   }
 
   _buildArenas() {
-    const rs = this.real ? makeRealDecor('standingstone', 4) : null;
-    const geo = rs ? rs.geo : makeDecorGeometry('standingstone', 4);
-    const count = this.arenas.length * 8;
-    const im = new THREE.InstancedMesh(geo, rs ? rs.mat : sharedMaterial, count);
+    // Steinkreis, im Garten aus alten Laternen und im Dschungel aus überwucherten Pfeilern
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-    let n = 0;
-    for (const a of this.arenas) {
-      for (let i = 0; i < 8; i++) {
-        const ang = (i / 8) * Math.PI * 2 + 0.2;
-        const x = a.x + Math.cos(ang) * 11.5, z = a.z + Math.sin(ang) * 11.5;
-        q.setFromAxisAngle(up, -ang + Math.PI / 2);
-        m4.compose(new THREE.Vector3(x, this.groundAt(x, z) - 0.1, z), q, new THREE.Vector3(1.1, 1.1, 1.1));
-        this.occ.add(im, n, m4);
-        im.setMatrixAt(n++, m4);
-        this._addCollider(x, z, 0.45);
+    for (const [type, arenas] of [['standingstone', this.arenas.slice(0, GARDEN)], ['lantern', [this.arenas[GARDEN]]], ['ruinpillar', [this.arenas[JUNGLE]]]]) {
+      const rs = this.real ? makeRealDecor(type, 4) : null;
+      const im = new THREE.InstancedMesh(rs ? rs.geo : makeDecorGeometry(type, 4), rs ? rs.mat : sharedMaterial, arenas.length * 8);
+      let n = 0;
+      for (const a of arenas) {
+        for (let i = 0; i < 8; i++) {
+          const ang = (i / 8) * Math.PI * 2 + 0.2;
+          const x = a.x + Math.cos(ang) * 11.5, z = a.z + Math.sin(ang) * 11.5;
+          q.setFromAxisAngle(up, -ang + Math.PI / 2);
+          m4.compose(new THREE.Vector3(x, this.groundAt(x, z) - 0.1, z), q, new THREE.Vector3(1.1, 1.1, 1.1));
+          this.occ.add(im, n, m4);
+          im.setMatrixAt(n++, m4);
+          this._addCollider(x, z, 0.45);
+        }
+      }
+      im.castShadow = true;
+      this.group.add(im);
+    }
+  }
+
+  // Brücken, verlassene Bauwerke und Wasserfälle der fernen Gebiete
+  _buildFarlands() {
+    const decks = new Decks();
+    const mat = this.real ? realMaterials().rock : sharedMaterial;
+    const place = (geo, x, y, z, rot) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      m.rotation.y = rot;
+      m.castShadow = m.receiveShadow = true;
+      m.updateMatrixWorld();
+      this.group.add(m);
+      this.occ.add(m, -1, m.matrixWorld);
+      return m;
+    };
+    bridges.forEach((b, i) => {
+      const end = (s) => this._terrainAt(b.x + b.dx * b.half * s, b.z + b.dz * b.half * s);
+      const y0 = end(-1), y1 = end(1), lift = Math.max(b.rise, WATER_Y + 0.75 - (y0 + y1) / 2);
+      const deck = (t) => (y0 * (1 - t) + y1 * (1 + t)) / 2 + lift * (1 - t * t) + 0.12;
+      place(bridgeGeometry(b, deck, 60 + i), b.x, 0, b.z, Math.atan2(b.dx, b.dz));
+      decks.add(b.x, b.z, b.dx, b.dz, b.half, b.w, deck);
+      // Geländer: seitlich kommt man nicht hinunter
+      for (let u = -b.half; u <= b.half; u += 0.5) for (const s of [-1, 1]) {
+        this._addCollider(b.x + b.dx * u + b.dz * s * (b.w + 0.1), b.z + b.dz * u - b.dx * s * (b.w + 0.1), 0.16);
+      }
+    });
+    for (const s of structures) {
+      const { geo, solid, decks: floors } = buildStructure(s.type);
+      place(geo, s.x, s.h, s.z, s.rot);
+      const c = Math.cos(s.rot), d = Math.sin(s.rot);
+      const at = (x, z) => [s.x + x * c + z * d, s.z - x * d + z * c];
+      for (const [x, z, r] of solid) this._addCollider(...at(x, z), r);
+      for (const [x, z, hw, hd, h] of floors) decks.add(...at(x, z), c, -d, hw, hd, () => s.h + h);
+      // kein Gras durch die Fußböden
+      for (let j = Math.floor(s.z - s.clear); j < s.z + s.clear; j++) for (let i = Math.floor(s.x - s.clear); i < s.x + s.clear; i++) {
+        if (decks.heightAt(i + 0.5, j + 0.5) > 0) this.dens[(j + EXT) * N + i + EXT] = 0;
       }
     }
-    im.castShadow = true;
-    this.group.add(im);
+    this.decks = decks;
+    for (const w of waterfalls) this.group.add(makeWaterfall(w, WATER_Y - 0.06));
   }
 
   _buildGates() {
@@ -812,10 +979,22 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
     // Strahlen zwischen den äußeren Biomen
     const pairs = [[Q, 1, 4], [3 * Q, 4, 3], [-3 * Q, 3, 2], [-Q, 2, 1]];
     for (const [a0, A, B] of pairs) {
-      for (let r = forestRadius(a0) + 1; r < WORLD_R; r += 1.7) {
+      for (let r = forestRadius(a0) + 1; r < INNER_R; r += 1.7) {
         const th = a0 + sectorWobble(r);
         addPiece('rad' + A + B, [A, B], Math.cos(th) * r, -Math.sin(th) * r);
       }
+    }
+    // Bogen zu den fernen Gebieten (in Stücken, damit nur Sichtbares gezeichnet wird) und Hecke dazwischen
+    let n = 0;
+    for (let th = -Math.PI; th < Math.PI; th += 1.7 / INNER_R) {
+      const r = ringRadius(th) + 0.3;
+      const x = Math.cos(th) * r, z = -Math.sin(th) * r;
+      const out = biomeAt(x, z), inn = biomeAt(Math.cos(th) * (r - 3), -Math.sin(th) * (r - 3));
+      if (out >= GARDEN) addPiece('ring' + inn + out + Math.floor(n++ / 24), [inn, out], x, z);
+    }
+    for (let r = INNER_R + 2; r < WORLD_R; r += 1.7) {
+      const th = Q + sectorWobble(r);
+      addPiece('rad56', [GARDEN, JUNGLE], Math.cos(th) * r, -Math.sin(th) * r);
     }
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     const rnd = mulberry32(this.seed + 5);
@@ -857,7 +1036,7 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
     const geo = this.real ? makeRealLuckyShroom() : makeLuckyShroomGeometry();
     this.shroomMaterial = patchMaterial(baseMaterial({ emissive: 0x6a5000, emissiveIntensity: 0.6 }), { gloss: GFX.smooth });
     let id = 0;
-    for (let b = 0; b < 5; b++) {
+    for (let b = 0; b < BIOMES.length; b++) {
       let placed = 0, tries = 0;
       while (placed < 3 && tries < 2000) {
         tries++;
@@ -880,9 +1059,9 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
   _buildClouds(rnd) {
     const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.35, transparent: true, opacity: 0.92 });
     this.cloudMaterial = mat;
-    for (let i = 0; i < 26; i++) {
+    for (let i = 0; i < 38; i++) {
       const m = new THREE.Mesh(makeCloudGeometry(i * 31 + 7), mat);
-      m.position.set((rnd() - 0.5) * 360, 48 + rnd() * 14, (rnd() - 0.5) * 360);
+      m.position.set((rnd() - 0.5) * 440 + 25, 48 + rnd() * 14, (rnd() - 0.5) * 440 - 25);
       m.scale.setScalar(0.6 + rnd() * 0.6);
       this.group.add(m);
       this.clouds.push(m);
@@ -897,7 +1076,7 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
     }
     for (const c of this.clouds) {
       c.position.x += dt * 1.6;
-      if (c.position.x > 200) c.position.x = -200;
+      if (c.position.x > 250) c.position.x = -200;
     }
     for (const s of this.shrooms) {
       if (s.taken) continue;
@@ -912,10 +1091,14 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
       if (b === 0) {
         const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * (FOREST_R - 3);
         x = Math.cos(a) * r; z = Math.sin(a) * r;
+      } else if (b >= GARDEN) {
+        const a = b === GARDEN ? 2 * Q : 0;
+        const th = a + (rnd() - 0.5) * 2 * Q, r = INNER_R + 4 + rnd() * (WORLD_R - INNER_R - 9);
+        x = Math.cos(th) * r; z = -Math.sin(th) * r;
       } else {
         const c = SECTOR_CENTER[b];
         const a = c + (rnd() - 0.5) * (Math.PI / 2) * 0.9;
-        const r = FOREST_R + 8 + rnd() * (WORLD_R - FOREST_R - 14);
+        const r = FOREST_R + 8 + rnd() * (INNER_R - FOREST_R - 14);
         x = Math.cos(a) * r; z = -Math.sin(a) * r;
       }
       if (biomeAt(x, z) !== b) continue;
@@ -934,7 +1117,7 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
   // Minikarte (einmal vorrendern)
   // -------------------------------------------------------------------------
   _buildMinimap() {
-    const S = 256;
+    const S = 340;
     const cv = document.createElement('canvas');
     cv.width = S; cv.height = S;
     const ctx = cv.getContext('2d');
@@ -943,13 +1126,13 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
       for (let px = 0; px < S; px++) {
         const x = (px / S) * 2 * EXT - EXT, z = (py / S) * 2 * EXT - EXT;
         const o = (py * S + px) * 4;
-        const r = Math.hypot(x, z);
-        if (r > WORLD_R + 2) { img.data[o + 3] = 0; continue; }
+        const e = edgeDist(x, z);
+        if (e < -2) { img.data[o + 3] = 0; continue; }
         const i = Math.floor(x + EXT), j = Math.floor(z + EXT);
         let hex = this.colors[j * N + i];
         const h = this.heights[j * N + i];
         if (h < WATER_Y) hex = 0x5ab8ee;
-        if (r > WORLD_R - 3) hex = 0x8a7a6a;
+        if (e < 3) hex = 0x8a7a6a;
         const shade = 0.85 + Math.min(0.3, h * 0.03);
         img.data[o] = Math.min(255, ((hex >> 16) & 255) * shade);
         img.data[o + 1] = Math.min(255, ((hex >> 8) & 255) * shade);

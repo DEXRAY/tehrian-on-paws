@@ -5,6 +5,7 @@ import * as THREE from '../vendor/three.module.js';
 import { decorAtlas, REG, groundTextures } from './realtex.js';
 import { timeUniform, focusUniform } from './materials.js';
 import { GFX } from './gfx.js';
+import { makeDecorGeometry } from './decor.js';
 
 // Handy: schlankere Modelle (weniger Blätter und Ringe)
 const LITE = !!GFX.lite;
@@ -186,6 +187,8 @@ const TREES = {
   oak2: { H: 2.6, r0: 0.28, bark: REG.barkOak, barkC: [1, 1, 1], leaf: REG.leafOak, leafC: col(0xe0ecc8), levels: 3, kids: [5, 4, 3], lenK: [0.6, 0.55, 0.6], len0: 3.4, tilt: [1.05, 0.8, 0.7], up: 0.1, leafN: 4, leafS: 1.15, startAt: [0.45, 0.3, 0.3] },
   birch: { H: 4.4, r0: 0.19, bark: REG.barkBirch, barkC: [1, 1, 1], leaf: REG.leafBirch, leafC: col(0xe8f0d0), levels: 3, kids: [7, 3, 3], lenK: [0.42, 0.55, 0.55], len0: 4.4, tilt: [0.6, 0.6, 0.6], up: 0.2, leafN: 3, leafS: 1.0, startAt: [0.45, 0.3, 0.3], droop: 0.6 },
   deadtree: { H: 2.6, r0: 0.24, bark: REG.barkOak, barkC: col(0xb8b4ac), leaf: null, levels: 3, kids: [4, 3, 2], lenK: [0.6, 0.55, 0.5], len0: 2.6, tilt: [0.9, 0.8, 0.7], up: 0.05, startAt: [0.5, 0.3, 0.3] },
+  cherry: { r0: 0.3, bark: REG.barkOak, barkC: col(0xb09a98), leaf: REG.sakura, leafC: [1, 0.8, 0.88], levels: 3, kids: [6, 4, 3], lenK: [0.72, 0.6, 0.6], len0: 3.3, tilt: [1.05, 0.75, 0.7], up: 0.07, leafN: 4, leafS: 1.05, startAt: [0.42, 0.3, 0.3], droop: 0.15 },
+  jungletree: { r0: 0.85, bark: REG.barkOak, barkC: col(0xd0c8b4), leaf: REG.leafBush, leafC: col(0xc8e4b0), levels: 3, kids: [8, 4, 3], lenK: [0.42, 0.55, 0.6], len0: 11.5, tilt: [1.2, 0.8, 0.7], up: 0.1, leafN: 3, leafS: 2.7, startAt: [0.6, 0.3, 0.3] },
 };
 
 function growBranch(g, r, P, start, dir, len, rad, lvl, tips, ground) {
@@ -234,8 +237,113 @@ function makeTree(kind, seed, snow = 0) {
     crown.divideScalar(tips.length);
     for (const t of tips) {
       if (r() < (LITE ? 0.55 : 0.35)) continue;
-      leafCards(g, r, t, P.leafN, P.leafS * (LITE ? 1.2 : 1), P.leaf, crown, P.leafC, Math.max(0, t.y - 1.5) * 0.06, snow, P.droop || 0);
+      leafCards(g, r, t, P.leafN, P.leafS * (LITE ? 1.2 : 1), P.leaf, crown, P.leafC, Math.min(0.35, Math.max(0, t.y - 1.5) * 0.06), snow, P.droop || 0);
     }
+    if (kind === 'jungletree') jungleExtras(g, r, tips, P);
+  }
+  return g.geometry();
+}
+
+// Brettwurzeln und Lianen der Urwaldriesen
+function jungleExtras(g, r, tips, P) {
+  for (let k = 0; k < 5; k++) {
+    const a = k * 1.257 + r() * 0.5, d = new V3(Math.cos(a), 0, Math.sin(a));
+    g.tube([d.clone().multiplyScalar(0.35).setY(3.4), d.clone().multiplyScalar(0.95).setY(1.5), d.clone().multiplyScalar(1.8).setY(0.35), d.clone().multiplyScalar(2.7).setY(-0.3)], [0.25, 0.32, 0.26, 0.08], 6, P.bark, P.barkC, still, 1);
+  }
+  const n = LITE ? 6 : 11;
+  for (let k = 0; k < n; k++) {
+    const t = tips[Math.floor((k + r() * 0.8) / n * tips.length)];
+    const len = Math.min(t.y - 1.4, 3.5 + r() * 5), sag = (r() - 0.5) * 0.8;
+    const at = (q) => new V3(t.x + Math.sin(q * 3) * sag, t.y - len * q, t.z + Math.cos(q * 2.4) * sag * 0.6);
+    g.tube([0, 0.25, 0.5, 0.75, 1].map(at), [0.05, 0.045, 0.04, 0.035, 0.015], 4, REG.barkOak, col(0x7a9a4a), (q) => [Math.min(0.3, (t.y - q.y) * 0.05), 0, 0, 0], 1);
+    for (let q = 0.1; q < 1; q += LITE ? 0.22 : 0.12) {
+      const a = r() * 6.28, s = 0.22 + r() * 0.14;
+      g.card(at(q), new V3(Math.cos(a) * s, -s * 0.5, Math.sin(a) * s), new V3(-Math.sin(a) * s * 0.7, s * 0.4, Math.cos(a) * s * 0.7), REG.leafBush, [0.85, 1, 0.75], [q * len * 0.05, 1, 0, 0]);
+    }
+  }
+}
+
+// Gebogenes Blattband vom Stiel zur Spitze (Palmwedel, Bananenblatt, Dschungelblatt)
+function frond(g, base, dir, L, w, lift, drop, rect, cl, segs, sway) {
+  const side = new V3(-dir.z, 0, dir.x), ids = [];
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs;
+    const c = base.clone().addScaledVector(dir, t * L * (1 - 0.18 * t * drop)).add(new V3(0, lift * L * t - drop * L * t * t, 0));
+    const nn = new V3(0, 1, 0).addScaledVector(dir, -(lift - 2 * drop * t)).normalize(), fx = [sway * t, 0.7, 0, 0];
+    ids.push([g.v(c.clone().addScaledVector(side, -w), nn, t, 0, rect, cl, fx), g.v(c.clone().addScaledVector(side, w), nn, t, 1, rect, cl, fx)]);
+  }
+  for (let i = 0; i < segs; i++) g.i.push(ids[i][0], ids[i + 1][0], ids[i + 1][1], ids[i][0], ids[i + 1][1], ids[i][1]);
+}
+
+function makeBamboo(seed) {
+  const r = rng(seed), g = new GB();
+  const n = LITE ? 5 : 8, crown = new V3(0, 5, 0);
+  for (let k = 0; k < n; k++) {
+    const a = k * 2.399, q = 0.16 + 0.24 * Math.sqrt(k), bx = Math.cos(a) * q, bz = Math.sin(a) * q;
+    const H = 6 + r() * 2.6, la = r() * 6.28, lean = 0.3 + r() * 1.1, rad = 0.055 + r() * 0.035;
+    const at = (t) => new V3(bx + Math.cos(la) * lean * t * t, H * t - 0.15, bz + Math.sin(la) * lean * t * t);
+    const ts = [0, 0.2, 0.4, 0.6, 0.8, 1], shade = 0.85 + r() * 0.3;
+    g.tube(ts.map(at), ts.map((t) => rad * (1 - 0.75 * t)), LITE ? 5 : 7, REG.bamboo, [shade, shade, shade * 0.9], (p) => [Math.max(0, p.y - 1) * 0.03, 0, 0, 0], 1);
+    const twigs = LITE ? 5 : 9;
+    for (let i = 0; i < twigs; i++) {
+      const p = at(0.42 + 0.58 * (i + r() * 0.6) / twigs);
+      leafCards(g, r, p.add(new V3((r() - 0.5) * 0.5, 0, (r() - 0.5) * 0.5)), 2, 1.1, REG.bambooLeaf, crown, [0.95, 1, 0.8], p.y * 0.035, 0, 0.5);
+    }
+  }
+  return g.geometry();
+}
+
+function makePalm(seed) {
+  const r = rng(seed), g = new GB();
+  const pts = [0, 0.25, 0.5, 0.75, 1].map((t) => new V3(1.2 * t * t, 5.6 * t - 0.2, 0.2 * t));
+  g.tube(pts, [0.24, 0.17, 0.15, 0.14, 0.13], 8, REG.barkPine, col(0xe8dcc0), (p) => [Math.max(0, p.y - 1) * 0.015, 0, 0, 0], 2);
+  const top = pts[4], n = LITE ? 9 : 13;
+  for (let k = 0; k < n; k++) {
+    const a = k * 2.399 + r() * 0.2, up = k / n, s = 0.85 + r() * 0.3;
+    frond(g, top, new V3(Math.cos(a), 0, Math.sin(a)), 2.6 + r() * 0.5, 0.5, 0.25 + up * 0.75, 0.75 - up * 0.15, REG.palmLeaf, [s, s, s * 0.9], LITE ? 4 : 6, 0.25);
+  }
+  for (let k = 0; k < 4; k++) g.blob(top.clone().add(new V3(Math.cos(k * 1.7) * 0.2, -0.2, Math.sin(k * 1.7) * 0.2)), 0.13, 0.16, 0.13, 1, REG.white, () => ({ d: 0, c: col(0x6a4a2a) }), [0.05, 0, 0, 0]);
+  return g.geometry();
+}
+
+function makeBanana(seed) {
+  const r = rng(seed), g = new GB();
+  g.tube([new V3(0, -0.1, 0), new V3(0.03, 0.9, 0), new V3(0, 1.8, 0.03)], [0.16, 0.13, 0.08], 8, REG.bamboo, [1, 1, 0.8], still, 1);
+  const n = LITE ? 6 : 9;
+  for (let k = 0; k < n; k++) {
+    const a = k * 2.399, s = 0.8 + r() * 0.35;
+    frond(g, new V3(0, 1.5 + k * 0.05, 0), new V3(Math.cos(a), 0, Math.sin(a)), 1.7 + r() * 0.6, 0.36, 0.7 + k / n * 0.6, 0.85, REG.broad, [s, s, s * 0.9], 5, 0.12);
+  }
+  for (let k = 0; k < 10; k++) { const a = k * 1.1, y = 1.55 - Math.floor(k / 5) * 0.14; g.tube([new V3(Math.cos(a) * 0.1 + 0.15, y, Math.sin(a) * 0.1), new V3(Math.cos(a) * 0.18 + 0.15, y + 0.06, Math.sin(a) * 0.18), new V3(Math.cos(a) * 0.17 + 0.15, y + 0.16, Math.sin(a) * 0.17)], [0.02, 0.03, 0.01], 4, REG.white, col(0xc8b830), still, 1); }
+  return g.geometry();
+}
+
+function makeBigleaf(seed) {
+  const r = rng(seed), g = new GB(), n = LITE ? 7 : 11;
+  for (let k = 0; k < n; k++) {
+    const a = k * 2.399 + r() * 0.3, h = 0.25 + r() * 0.6, d = new V3(Math.cos(a), 0, Math.sin(a)), s = 0.7 + r() * 0.4;
+    const base = d.clone().multiplyScalar(0.12 + r() * 0.15).setY(h);
+    g.tube([new V3(0, 0, 0), d.clone().multiplyScalar(0.06).setY(h * 0.6), base], [0.018, 0.014, 0.01], 3, REG.white, col(0x4a6a28), still, 1);
+    frond(g, base, d, 0.6 + r() * 0.35, 0.22 + r() * 0.08, 0.5, 0.75, REG.broad, [s * 0.75, s, s * 0.8], 4, 0.06);
+  }
+  return g.geometry();
+}
+
+function makePetals(seed) {
+  const r = rng(seed), g = new GB();
+  for (let k = 0; k < 3; k++) {
+    const a = r() * 6.28, s = 0.75 + r() * 0.35;
+    g.card(new V3((r() - 0.5) * 1.1, 0.035 + k * 0.012, (r() - 0.5) * 1.1), new V3(Math.cos(a) * s, 0, Math.sin(a) * s), new V3(Math.sin(a) * s, 0, -Math.cos(a) * s), REG.petals, WHITE, still(), new V3(0, 1, 0));
+  }
+  return g.geometry();
+}
+
+function makeAzalea(seed) {
+  const r = rng(seed), g = new GB(), crown = new V3(0, 0.45, 0);
+  for (let k = 0; k < (LITE ? 26 : 46); k++) {
+    const a = r() * 6.28, el = r() * 1.4, p = new V3(Math.cos(a) * Math.cos(el) * 0.7, 0.2 + Math.sin(el) * 0.65, Math.sin(a) * Math.cos(el) * 0.7);
+    leafCards(g, r, p, 1, 0.62, REG.leafBush, crown, [0.85, 1, 0.8], 0.02);
+    if (k % 2) leafCards(g, r, p.clone().sub(crown).multiplyScalar(1.12).add(crown), 1, 0.3, REG.orchid, crown, k % 4 === 1 ? [1, 0.85, 1] : [1, 1, 1], 0.02);
   }
   return g.geometry();
 }
@@ -305,7 +413,7 @@ function makeBush(seed, rect, cl, size, snow = 0, canes = false) {
 // ---------------------------------------------------------------------------
 const FLOWER_HEADS = {
   flowerPink: [REG.poppy, REG.clover], flowerYellow: [REG.buttercup], flowerBlue: [REG.cornflower],
-  flowerWhite: [REG.daisy], flowerPurple: [REG.violet],
+  flowerWhite: [REG.daisy], flowerPurple: [REG.violet], orchid: [REG.orchid],
 };
 function makeFlowers(type, seed) {
   const r = rng(seed), g = new GB();
@@ -315,7 +423,7 @@ function makeFlowers(type, seed) {
     const bx = (r() - 0.5) * 0.4, bz = (r() - 0.5) * 0.4, h = 0.32 + r() * 0.28;
     const top = new V3(bx + (r() - 0.5) * 0.1, h, bz + (r() - 0.5) * 0.1);
     g.tube([new V3(bx, 0, bz), new V3(bx, h * 0.5, bz), top], [0.008, 0.007, 0.006], 3, REG.white, col(0x4a6a28), (q) => [q.y * 0.25, 0, 0, 0], 1);
-    const hs = 0.06 + r() * 0.035;
+    const hs = (0.06 + r() * 0.035) * (type === 'orchid' ? 1.8 : 1);
     const tilt = new V3((r() - 0.5) * 0.8, 1, (r() - 0.5) * 0.8).normalize();
     const ax = new V3(1, 0, 0).sub(tilt.clone().multiplyScalar(tilt.x)).normalize();
     const ay = new V3().crossVectors(tilt, ax).normalize();
@@ -717,7 +825,17 @@ export function makeRealDecor(type, seed = 1) {
   const M = realMaterials();
   let geo = null;
   switch (type) {
-    case 'oak': case 'oak2': case 'birch': case 'deadtree': geo = makeTree(type, seed); break;
+    case 'oak': case 'oak2': case 'birch': case 'deadtree': case 'cherry': case 'jungletree': geo = makeTree(type, seed); break;
+    case 'bamboo': geo = makeBamboo(seed); break;
+    case 'palm': geo = makePalm(seed); break;
+    case 'banana': geo = makeBanana(seed); break;
+    case 'bigleaf': geo = makeBigleaf(seed); break;
+    case 'petals': geo = makePetals(seed); break;
+    case 'azalea': geo = makeAzalea(seed); break;
+    case 'orchid': geo = makeFlowers(type, seed); break;
+    // behauene Steine: Grundform wie in der Pixel-Grafik, aber mit Steinstruktur
+    case 'pathstone': case 'lantern': case 'fallenlantern': case 'ruinblock': case 'ruinpillar':
+      return { geo: makeDecorGeometry(type, seed), mat: M.rock };
     case 'pine': geo = makePine(seed); break;
     case 'snowpine': geo = makePine(seed, 0.85); break;
     case 'bush': case 'berrybush': geo = makeBush(seed, REG.leafBush, [0.9, 1, 0.9], 1.1); break;

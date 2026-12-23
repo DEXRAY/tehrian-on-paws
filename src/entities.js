@@ -3,7 +3,7 @@ import * as THREE from '../vendor/three.module.js';
 import { createRig, animateRig } from './models.js';
 import { creatureMaterial } from './materials.js';
 import { GFX } from './gfx.js';
-import { biomeAt, WORLD_R, WATER_Y } from './world.js';
+import { biomeAt, edgeDist, WATER_Y } from './world.js';
 import { LOW_DETAIL } from './device.js';
 import { turnTowards, angleDiff } from './util.js';
 
@@ -82,8 +82,7 @@ export class Creature {
   }
 
   canEnter(x, z) {
-    const lim = WORLD_R - 2.5;
-    if (x * x + z * z > lim * lim) return false;
+    if (edgeDist(x, z) < 2.5) return false;
     const w = this.game.world;
     const h = w.heightAt(x, z);
     const cur = this.air ? this.pos.y : w.heightAt(this.pos.x, this.pos.z);
@@ -540,6 +539,7 @@ export class Boss extends Creature {
     this.engaged = false;
     this.attacks = o.def.attacks;
     this.recover = 0;
+    this.tempo = o.def.tempo || 1; // > 1 = kürzere Pausen zwischen den Angriffen
     this.hitSet = new Set();
     this.radius = Math.max(0.6, this.rig.length * 0.22);
   }
@@ -581,6 +581,8 @@ export class Boss extends Creature {
       this.vel.set(0, 0, 0);
       return;
     }
+    // Starke Könige erholen sich im Kampf: Wer zu wenig austeilt, kommt nicht dagegen an
+    if (this.def.regen) this.hp = Math.min(this.maxHp, this.hp + this.def.regen * dt);
     // Ziel: Spieler oder nahes Rudelmitglied
     let t = p;
     const near = this.nearestThreat(() => 4, threats);
@@ -670,7 +672,7 @@ export class Boss extends Creature {
         this.stateT -= dt;
         this.steer(0, 0, 0, dt);
         if (Math.random() < dt * 6) g.fx.spawn(this.pos.x, this.pos.y + this.rig.height, this.pos.z, { color: 0xfff3a0, spread: 1.5, up: 1, gravity: 0, size: 0.16, life: 0.6 });
-        if (this.stateT <= 0) { this.state = 'chase'; this.nextAtk = 0.9 + Math.random() * 1.4; }
+        if (this.stateT <= 0) { this.state = 'chase'; this.nextAtk = (0.9 + Math.random() * 1.4) / this.tempo; }
         break;
       }
       default: this.state = 'chase';

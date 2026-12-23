@@ -510,6 +510,17 @@ function buildTurtle(p, c, opt) {
   bm(bb, -3.8, 2, -4.2, 3.8, 3.4, 4.2, c.main);
   bm(bb, -2.4, 3.4, -2.8, 2.4, 4.2, 2.8, darken(c.main, 1.15));
   for (const [x, z] of [[-2.4, -2.6], [2.4, -2.6], [-2.4, 2.4], [2.4, 2.4], [0, 0]]) bm(bb, x - 0.9, 3.38, z - 0.9, x + 0.9, 3.5, z + 0.9, c.dark);
+  if (p.garden) {
+    // Auf dem uralten Panzer wächst ein kleiner Garten: Moos, Farn und ein Kirschbäumchen
+    bm(bb, -3.4, 3.3, -3.6, -0.4, 4.1, 0.6, c.moss);
+    bm(bb, -1.6, 4.0, -2.2, 2.0, 4.7, 1.8, c.moss);
+    bm(bb, 1.2, 3.2, 0.8, 3.6, 3.9, 3.6, darken(c.moss, 0.85));
+    bm(bb, 0.2, 4.4, -1.2, 1.1, 7.6, -0.3, 0x5a3e34);
+    bm(bb, -1.4, 6.8, -2.8, 2.8, 9.0, 1.2, c.bloom);
+    bm(bb, -0.6, 8.8, -2.0, 1.9, 10.0, 0.5, darken(c.bloom, 1.12));
+    bm(bb, -3.4, 7.2, -1.4, -1.2, 8.4, 0.6, darken(c.bloom, 0.9));
+    for (const [x, z] of [[-2.8, -2.6], [2.6, 2.6], [-1, 1.4]]) bm(bb, x - 0.35, 4, z - 0.35, x + 0.35, 5.2, z + 0.35, 0xfff0a0);
+  }
   const hb = new VoxBuilder('animal');
   bm(hb, -1.6, -0.6, -0.6, 1.6, 2.0, 3.0, c.skin);
   addEyes(hb, 0.95, 0.7, 3.0, 1.2, { noBlush: true, iris: IRIS_AMBER });
@@ -530,7 +541,7 @@ function buildTurtle(p, c, opt) {
       { geo: lg, pos: [-3.4, lh, -3.4] }, { geo: lg, pos: [3.4, lh, -3.4] },
     ],
     wings: [],
-    height: lh + 4.6,
+    height: lh + (p.garden ? 10 : 4.6),
     length: 13,
   };
 }

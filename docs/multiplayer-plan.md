@@ -53,7 +53,7 @@ auf GitHub Pages. Es gibt keinen eigenen Server und kein Konto.
 - Treffer durch grummelige Tiere an Gästen werden als Ereignis geschickt.
 
 ### Phase 3: „Könige gemeinsam besiegen“ ✅
-- Der Gastgeber simuliert alle fünf Arenen, auch bei geöffnetem Menü und außerhalb der eigenen Sicht.
+- Der Gastgeber simuliert alle sieben Arenen, auch bei geöffnetem Menü und außerhalb der eigenen Sicht.
   Gäste schicken Angriffe und die Positionen ihrer kämpfenden Rudelmitglieder. Der Gastgeber prüft
   Reichweite und Abklingzeit und berechnet den Schaden aus Tierart, Level und Angriff.
 - Aktive Spieler innerhalb von 24 Einheiten um die Arena bekommen bei einem Sieg einmalig EP und
@@ -77,7 +77,7 @@ auf GitHub Pages. Es gibt keinen eigenen Server und kein Konto.
 |---|---|---|
 | `hi` | an alle | `{ v, rev, host, name, species, palette, level, avatar, family }` (`v` = Spielversion, `rev` = laufende Nummer), erneut bei jeder Änderung von Level oder Familie. `family` = `{ pack: [[Platz, Fellfarbe, Zustand]], babies: [Fellfarbe], den }` |
 | `st` | an alle, ~12/s | `[x, y, z, heading, speed, flags, bites, avatar, pack]`, `pack` nur im Kampf: `[Platz, x, z, heading, bites, hp %]` |
-| `bs` | Gastgeber → alle, ~12/s | Nummer und Zustände der fünf Könige inkl. Warnungen, `null` nach Sieg |
+| `bs` | Gastgeber → alle, ~12/s | Nummer und Zustände der sieben Könige inkl. Warnungen, `null` nach Sieg |
 | `hit` | Gast → Gastgeber | Angriff mit Königsnummer, Rudelplatz und Angriffsart |
 | `hurt` | Gastgeber → Gast | Schaden an Spieler oder Rudelmitglied |
 | `win` | Gastgeber → Teilnehmer der Arena | Einmalige Belohnung und Position des Königs |

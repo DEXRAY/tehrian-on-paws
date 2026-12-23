@@ -286,12 +286,15 @@ const half = (cx, cy, k) => [(cx * CELL + k * 256 + 4) / ATLAS_SIZE, 1 - ((cy + 
 // Quadrat in der Mitte einer halben Zelle, damit runde Bilder rund bleiben
 const halfSquare = (cx, cy, k) => [(cx * CELL + k * 256 + 4) / ATLAS_SIZE, 1 - (cy * CELL + 380) / ATLAS_SIZE, 248 / ATLAS_SIZE, 248 / ATLAS_SIZE];
 const flowerCell = (k) => [(k * 256 + 3) / ATLAS_SIZE, 1 - (2048 - 3) / ATLAS_SIZE, 250 / ATLAS_SIZE, 250 / ATLAS_SIZE];
+const spare = (k) => [(k * 256 + 3) / ATLAS_SIZE, 1 - (1792 - 3) / ATLAS_SIZE, 250 / ATLAS_SIZE, 250 / ATLAS_SIZE];
 export const REG = {
   barkOak: cell(0, 0), barkBirch: cell(1, 0), barkPine: cell(2, 0), cactus: cell(3, 0),
   leafOak: cell(0, 1), leafBirch: cell(1, 1), needles: cell(2, 1), leafBush: cell(3, 1),
   fern: cell(0, 2), bramble: cell(1, 2), grassCard: half(2, 2, 0), reedCard: half(2, 2, 1), rings: halfSquare(3, 2, 0), lily: halfSquare(3, 2, 1),
   daisy: flowerCell(0), buttercup: flowerCell(1), poppy: flowerCell(2), cornflower: flowerCell(3),
   violet: flowerCell(4), clover: flowerCell(5), twigs: flowerCell(6), berry: flowerCell(7),
+  // freie Zeile über den Blüten: Kirschblüten, Bambuslaub, großes Blatt, Orchidee, Blütenteppich, Bambusrohr
+  sakura: spare(1), bambooLeaf: spare(2), broad: spare(3), orchid: spare(4), petals: spare(5), bamboo: spare(6), palmLeaf: spare(7),
   white: [32 / ATLAS_SIZE, 1 - 1600 / ATLAS_SIZE, 32 / ATLAS_SIZE, 32 / ATLAS_SIZE],
 };
 
@@ -546,6 +549,61 @@ function paintFlower(ctx, k) {
   ctx.restore();
 }
 
+// Pflanzen der fernen Gebiete (Felder zu je 256 px)
+function paintFar(ctx) {
+  const y0 = 1536;
+  const field = (k, fn) => {
+    ctx.save(); ctx.beginPath(); ctx.rect(k * 256, y0, 256, 256); ctx.clip();
+    fn(k * 256, rng(700 + k)); ctx.restore();
+  };
+  const blossom = (r, x, y, R) => {
+    const l = 84 + r() * 8;
+    for (let i = 0; i < 5; i++) leaf(ctx, x, y, R, R * 0.42, (i / 5) * 6.28 + r() * 0.2, [hsl(340, 90, l + 6), hsl(342, 82, l), hsl(338, 66, l - 9)]);
+    ctx.fillStyle = '#d8486e'; ctx.beginPath(); ctx.arc(x, y, R * 0.14, 0, 6.3); ctx.fill();
+  };
+  field(1, (x0, r) => {
+    ctx.strokeStyle = '#4a3230';
+    for (let k = 0; k < 5; k++) { ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x0 + 128, y0 + 250); ctx.quadraticCurveTo(x0 + 60 + r() * 136, y0 + 150, x0 + 30 + r() * 196, y0 + 25 + r() * 90); ctx.stroke(); }
+    for (let i = 0; i < 46; i++) { const a = r() * 6.28, q = Math.sqrt(r()) * 98; blossom(r, x0 + 128 + Math.cos(a) * q, y0 + 128 + Math.sin(a) * q, 19 + r() * 9); }
+  });
+  field(2, (x0, r) => {
+    for (let k = 0; k < 7; k++) {
+      const x = x0 + 128 + (r() - 0.5) * 90, y = y0 + 40 + r() * 120;
+      ctx.strokeStyle = '#7a8a3a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x0 + 128, y0 + 128); ctx.lineTo(x, y); ctx.stroke();
+      for (let i = 0; i < 6; i++) leaf(ctx, x, y, 62 + r() * 34, 8 + r() * 4, Math.PI / 2 + (r() - 0.5) * 2.6, leafColors(r, 88, 46, 36));
+    }
+  });
+  field(3, (x0, r) => {
+    // ein großes Blatt von links (Stiel) nach rechts (Spitze), am Rand eingerissen
+    const g = ctx.createLinearGradient(0, y0 + 40, 0, y0 + 216);
+    g.addColorStop(0, '#3e8a34'); g.addColorStop(0.5, '#6ab04a'); g.addColorStop(1, '#347a30');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x0, y0 + 128);
+    ctx.bezierCurveTo(x0 + 50, y0 + 6, x0 + 190, y0 + 14, x0 + 254, y0 + 128); ctx.bezierCurveTo(x0 + 190, y0 + 242, x0 + 50, y0 + 250, x0, y0 + 128); ctx.fill();
+    ctx.strokeStyle = 'rgba(20,60,20,0.45)'; ctx.lineWidth = 2;
+    for (let t = 0.08; t < 0.95; t += 0.055) for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(x0 + t * 256, y0 + 128); ctx.lineTo(x0 + t * 256 + 34, y0 + 128 + s * 110); ctx.stroke(); }
+    ctx.globalCompositeOperation = 'destination-out'; ctx.lineWidth = 5; ctx.strokeStyle = '#000';
+    for (let i = 0; i < 7; i++) { const s = r() < 0.5 ? -1 : 1, x = x0 + 40 + r() * 170; ctx.beginPath(); ctx.moveTo(x, y0 + 128 + s * (28 + r() * 30)); ctx.lineTo(x + 34, y0 + 128 + s * 124); ctx.stroke(); }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.strokeStyle = '#c8e08a'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(x0, y0 + 128); ctx.lineTo(x0 + 246, y0 + 128); ctx.stroke();
+  });
+  field(4, (x0, r) => {
+    for (let i = 0; i < 5; i++) leaf(ctx, x0 + 128, y0 + 128, 118, 40, (i / 5) * 6.28 + 0.3, ['#ff9ac0', '#f0407a', '#a81850']);
+    for (let i = 0; i < 3; i++) leaf(ctx, x0 + 128, y0 + 128, 56, 20, (i / 3) * 6.28 + r(), ['#fff0b0', '#ffc83a', '#e08a20']);
+  });
+  field(5, (x0, r) => {
+    for (let i = 0; i < 95; i++) { const a = r() * 6.28, q = Math.pow(r(), 0.6) * 116; leaf(ctx, x0 + 128 + Math.cos(a) * q, y0 + 128 + Math.sin(a) * q, 13 + r() * 6, 5, r() * 6.28, ['#fff0f6', '#ffc6dc', '#e89ab8']); }
+  });
+  field(6, (x0, r) => {
+    for (let x = 0; x < 256; x++) { const k = 0.82 + 0.18 * Math.sin(x * 0.12) + (r() - 0.5) * 0.08; ctx.fillStyle = `rgb(${138 * k},${168 * k},${74 * k})`; ctx.fillRect(x0 + x, y0, 1, 256); }
+    ctx.fillStyle = '#d6dca0'; ctx.fillRect(x0, y0 + 6, 256, 9); ctx.fillStyle = '#4e6a2c'; ctx.fillRect(x0, y0 + 15, 256, 6);
+  });
+  field(7, (x0, r) => {
+    // Palmwedel von links nach rechts
+    for (let i = 0; i < 44; i++) { const t = i / 44, L = (0.35 + Math.sin(Math.min(1, t * 1.25) * Math.PI * 0.8)) * 86; for (const s of [-1, 1]) leaf(ctx, x0 + 4 + t * 226, y0 + 128, L * (0.9 + r() * 0.2), 6, s * (1.15 - t * 0.6), leafColors(r, 95, 46, 32)); }
+    ctx.strokeStyle = '#a8b060'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(x0, y0 + 128); ctx.lineTo(x0 + 236, y0 + 128); ctx.stroke();
+  });
+}
+
 let atlasCache = null;
 export function decorAtlas() {
   if (atlasCache) return atlasCache;
@@ -570,6 +628,7 @@ export function decorAtlas() {
   paintRings(ctx, CELL * 3, CELL * 2);
   paintLily(ctx, CELL * 3 + 256, CELL * 2);
   for (let k = 0; k < 8; k++) paintFlower(ctx, k);
+  paintFar(ctx);
   // Normalen aus der Helligkeit
   const src = ctx.getImageData(0, 0, ATLAS_SIZE, ATLAS_SIZE).data;
   const Sz = ATLAS_SIZE, nd = new Uint8Array(Sz * Sz * 4);

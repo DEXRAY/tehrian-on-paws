@@ -64,6 +64,31 @@ export class Audio {
     src.start();
   }
 
+  // Dauerrauschen eines Wasserfalls, k = Nähe 0..1
+  waterfall(k) {
+    if (this.muted) k = 0;
+    if (!this.ctx || (!k && !this.fall)) return;
+    const c = this.ctx;
+    if (!this.fall) {
+      const len = c.sampleRate * 3, buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+      let low = 0;
+      for (let i = 0; i < len; i++) { low = low * 0.96 + (Math.random() * 2 - 1) * 0.04; d[i] = low * 5 + (Math.random() * 2 - 1) * 0.12; }
+      // Anfang und Ende überblenden, damit die Schleife nicht knackt
+      const n = 4000;
+      for (let i = 0; i < n; i++) d[i] = d[i] * (i / n) + d[len - n + i] * (1 - i / n);
+      const src = c.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      src.loopEnd = (len - n) / c.sampleRate;
+      this.fall = c.createGain();
+      this.fall.gain.value = 0;
+      src.connect(this.fall);
+      this.fall.connect(this.master);
+      src.start();
+    }
+    this.fall.gain.setTargetAtTime(k * k * 0.5, c.currentTime, 0.3);
+  }
+
   play(name) {
     if (this.muted || !this.ctx) return;
     const now = performance.now();

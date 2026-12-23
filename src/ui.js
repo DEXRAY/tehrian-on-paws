@@ -3,7 +3,7 @@ import { PLAYABLE, PALETTES, QUESTS, BIOMES, BOSSES, SPECIES_UNLOCK, xpForLevel,
 import { families, deleteFamily, familyMembers, MAX_NAME_LENGTH } from './families.js';
 import { escapeText } from './util.js';
 import { paletteOf } from './game.js';
-import { WORLD_R, forestRadius } from './world.js';
+import { WORLD_R, INNER_R, forestRadius, ringRadius } from './world.js';
 import { storage } from './storage.js';
 import { IS_TOUCH, IS_IOS, IS_STANDALONE } from './device.js';
 import { GFX_LEVELS, GFX_LEVEL, DEFAULT_GFX, setGfxLevel, fpsLimit, nextFpsLimit } from './gfx.js';
@@ -716,7 +716,7 @@ export class UI {
     const sp = Object.keys(PLAYABLE).map((k) => `<span class="unl ${g.isSpeciesUnlocked(k) ? '' : 'no'}">${g.isSpeciesUnlocked(k) ? ICON[k] : '🔒'} ${PLAYABLE[k].name}</span>`).join('');
     const total = Object.values(PALETTES).reduce((a, l) => a + l.length, 0);
     const have = Object.entries(PALETTES).reduce((a, [k, l]) => a + l.filter((p) => g.isPaletteUnlocked(k, p.id)).length, 0);
-    $('unlock-summary').innerHTML = `<b>Freigeschaltet:</b> ${sp} <span class="unl">🎨 ${have}/${total} Fellfarben</span> <span class="unl">✨ ${s.shrooms.length}/15 Glückspilze</span>`;
+    $('unlock-summary').innerHTML = `<b>Freigeschaltet:</b> ${sp} <span class="unl">🎨 ${have}/${total} Fellfarben</span> <span class="unl">✨ ${s.shrooms.length}/${g.world.shrooms.length} Glückspilze</span>`;
   }
 
   openMap() {
@@ -726,7 +726,7 @@ export class UI {
     const size = Math.min(window.innerWidth * 0.8, window.innerHeight * (compact ? 0.66 : 0.72), 640);
     cv.width = Math.round(size);
     cv.height = Math.round(size);
-    this.drawMap(cv.getContext('2d'), cv.width, 0, 0, WORLD_R + 4, true);
+    this.drawMap(cv.getContext('2d'), cv.width, (WORLD_R - INNER_R) / 2, -(WORLD_R - INNER_R) / 2, (WORLD_R + INNER_R) / 2 + 4, true);
   }
 
   drawMap(ctx, size, cx, cz, R, full) {
@@ -739,48 +739,55 @@ export class UI {
     ctx.clearRect(0, 0, size, size);
     ctx.save();
     ctx.beginPath();
-    ctx.arc(size / 2, size / 2, size / 2 - 1, 0, Math.PI * 2);
+    const frame = (inset) => (full ? ctx.roundRect(inset, inset, size - inset * 2, size - inset * 2, 18) : ctx.arc(size / 2, size / 2, size / 2 - inset, 0, Math.PI * 2));
+    frame(1);
     ctx.clip();
     ctx.fillStyle = '#2a3a4a';
     ctx.fillRect(0, 0, size, size);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(img, (cx - R + EXT) * ppu, (cz - R + EXT) * ppu, 2 * R * ppu, 2 * R * ppu, 0, 0, size, size);
     // Gesperrte Gebiete abdunkeln
-    const centers = { 1: 0, 4: Math.PI / 2, 3: Math.PI, 2: -Math.PI / 2 };
-    for (let b = 1; b <= 4; b++) {
+    const centers = [0, 0, -Math.PI / 2, Math.PI, Math.PI / 2, Math.PI / 2, 0];
+    for (let b = 1; b < centers.length; b++) {
       if (g.isBiomeOpen(b)) continue;
+      const c = centers[b], far = b > 4;
       ctx.beginPath();
-      const c = centers[b];
-      for (let i = 0; i <= 24; i++) {
-        const th = c - Math.PI / 4 + (i / 24) * Math.PI / 2;
-        const [x, y] = toC(Math.cos(th) * (WORLD_R + 5), -Math.sin(th) * (WORLD_R + 5));
-        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
-      }
-      for (let i = 24; i >= 0; i--) {
-        const th = c - Math.PI / 4 + (i / 24) * Math.PI / 2;
-        const r = forestRadius(th);
+      for (let i = 0; i <= 48; i++) {
+        // außen hin, innen zurück
+        const out = i <= 24, th = c - Math.PI / 4 + ((out ? i : 48 - i) / 24) * Math.PI / 2;
+        const r = far ? (out ? WORLD_R + 5 : ringRadius(th)) : out ? INNER_R : forestRadius(th);
         const [x, y] = toC(Math.cos(th) * r, -Math.sin(th) * r);
-        ctx.lineTo(x, y);
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
       }
       ctx.closePath();
       ctx.fillStyle = 'rgba(40,24,60,0.5)';
       ctx.fill();
       if (full) {
-        const [lx, ly] = toC(Math.cos(c) * 100, -Math.sin(c) * 100);
+        const r = far ? 190 : 100;
+        const [lx, ly] = toC(Math.cos(c) * r, -Math.sin(c) * r);
         this.mapIcon(ctx, '🔒', lx, ly, 22);
       }
     }
     if (full) {
       BIOMES.forEach((bi, i) => {
-        const c = i === 0 ? null : centers[i];
-        const [lx, ly] = c === null ? toC(0, -22) : toC(Math.cos(c) * 80, -Math.sin(c) * 80);
-        ctx.font = 'bold 14px system-ui, sans-serif';
+        const c = centers[i], r = i > 4 ? 172 : 80;
+        // Dschungel etwas weiter oben beschriften, sonst stößt er an den Flüsterwald
+        const th = i === 6 ? 0.32 : c;
+        let [lx, ly] = i === 0 ? toC(0, -22) : toC(Math.cos(th) * r, -Math.sin(th) * r);
+        // Der schmale Streifen am Ostrand ist zu schmal für eine Zeile
+        const lines = i === 6 ? ['Lianen-', 'dschungel'] : [bi.name];
+        const fs = Math.max(10, Math.min(14, size / 26));
+        ctx.font = `bold ${fs}px system-ui, sans-serif`;
+        const half = Math.max(...lines.map((line) => ctx.measureText(line).width)) / 2 + 6;
+        lx = Math.max(half, Math.min(size - half, lx));
         ctx.textAlign = 'center';
         ctx.lineWidth = 4;
         ctx.strokeStyle = 'rgba(0,0,0,0.55)';
-        ctx.strokeText(bi.name, lx, ly);
         ctx.fillStyle = '#fff';
-        ctx.fillText(bi.name, lx, ly);
+        lines.forEach((line, k) => {
+          ctx.strokeText(line, lx, ly + k * (fs + 2));
+          ctx.fillText(line, lx, ly + k * (fs + 2));
+        });
       });
     }
     const ic = full ? 18 : 13;
@@ -856,7 +863,7 @@ export class UI {
     ctx.strokeStyle = 'rgba(255,255,255,0.9)';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(size / 2, size / 2, size / 2 - 1.5, 0, Math.PI * 2);
+    frame(1.5);
     ctx.stroke();
     if (!full) {
       ctx.font = 'bold 12px system-ui, sans-serif';
@@ -982,7 +989,7 @@ export class UI {
     const el = $('bossbar');
     if (!b) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
-    el.querySelector('.title').textContent = `👑 ${b.def.title}`;
+    el.querySelector('.title').textContent = `👑 ${b.def.title}${b.def.regen && b.hp < b.maxHp ? ' · 💚 erholt sich' : ''}`;
     el.querySelector('.fill').style.width = (100 * Math.max(0, b.hp) / b.maxHp) + '%';
   }
 

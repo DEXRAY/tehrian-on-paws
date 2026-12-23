@@ -167,7 +167,7 @@ try {
   });
   await arena(b);
   await b.evaluate(() => __game.playerBite());
-  await a.waitForFunction(() => __game.bosses[0].hp < 300);
+  await a.waitForFunction(() => __game.bosses[0].hp < __game.bosses[0].maxHp);
   const hp = await a.evaluate(() => __game.bosses[0].hp);
   await b.waitForFunction(h => __game.bosses[0].hp === h, hp);
   assert.equal(await a.evaluate(() => __game.engagedBoss), null);
@@ -182,7 +182,7 @@ try {
     await pick(page, name);
     await other.waitForFunction(n => __game.coop.foxes()[0]?.name === n, name);
     assert.equal(await page.evaluate(() => __game.coop.code), code);
-    assert.ok(await page.evaluate(() => __game.bosses[0].hp < 300));
+    assert.ok(await page.evaluate(() => __game.bosses[0].hp < __game.bosses[0].maxHp));
   }
   console.log('✅ Beide Familien im laufenden Kampf gewechselt');
   await a.evaluate(() => { __game.bosses[0].hp = 20; });

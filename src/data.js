@@ -44,6 +44,8 @@ export const PALETTES = {
     { id: 'star', name: 'Sternenfuchs', unlock: 'shrooms', c: { main: 0x8c6cf0, belly: 0xf4ecff, dark: 0x3a2a7c, nose: 0x241a50, inner: 0xffd36e, tip: 0xffe58a } },
     { id: 'moon', name: 'Mondfuchs', unlock: 'fullpack', c: { main: 0x9fd6ff, belly: 0xf2fbff, dark: 0x2f5a8a, nose: 0x1d3150, inner: 0xd8f0ff, tip: 0xffffff } },
     { id: 'gold', name: 'Goldfuchs', unlock: 'boss4', c: { main: 0xf6c63e, belly: 0xfff6d4, dark: 0xa0661e, nose: 0x5a3a10, inner: 0xffefb0, tip: 0xffffff } },
+    { id: 'sakura', name: 'Kirschblütenfuchs', unlock: 'boss5', c: { main: 0xf5a8c4, belly: 0xfff4f8, dark: 0x7a3a52, nose: 0x4a2030, inner: 0xffe0ec, tip: 0xffffff } },
+    { id: 'jungle', name: 'Smaragdfuchs', unlock: 'boss6', c: { main: 0x3fae7a, belly: 0xeafff0, dark: 0x14503c, nose: 0x0e2c22, inner: 0xc8ffd8, tip: 0xffe07a } },
   ],
   lynx: [
     { id: 'north', name: 'Nordluchs', unlock: null, c: { main: 0xcfa477, belly: 0xfbf1e2, dark: 0x3a2c24, nose: 0xd98a8a, inner: 0xf2dcc4, tip: 0x241c18, spot: 0x8a6040 } },
@@ -52,6 +54,8 @@ export const PALETTES = {
     { id: 'star', name: 'Sternenluchs', unlock: 'shrooms', c: { main: 0x7d6ae6, belly: 0xefe8ff, dark: 0x2c2266, nose: 0xffb0d0, inner: 0xe6dcff, tip: 0xffe07a, spot: 0xffe07a } },
     { id: 'moon', name: 'Mondluchs', unlock: 'fullpack', c: { main: 0x8fd0f6, belly: 0xf0faff, dark: 0x264f7a, nose: 0xf4a0c0, inner: 0xe0f4ff, tip: 0x1d3a5a, spot: 0x4d8fc4 } },
     { id: 'gold', name: 'Goldluchs', unlock: 'boss4', c: { main: 0xf2c24a, belly: 0xfff4d2, dark: 0x7a4c12, nose: 0xe08a6a, inner: 0xfff0c0, tip: 0x5a3a10, spot: 0xb87a1c } },
+    { id: 'sakura', name: 'Kirschblütenluchs', unlock: 'boss5', c: { main: 0xf3b0c8, belly: 0xfff6fa, dark: 0x7a3a52, nose: 0xe07898, inner: 0xffe4ee, tip: 0x6a2c44, spot: 0xd06a92 } },
+    { id: 'jungle', name: 'Smaragdluchs', unlock: 'boss6', c: { main: 0x4cb482, belly: 0xecfff2, dark: 0x14503c, nose: 0xf0a0b0, inner: 0xd0ffe0, tip: 0x0e3a2a, spot: 0x1f7a54 } },
   ],
   wolf: [
     { id: 'grey', name: 'Grauwolf', unlock: null, c: { main: 0x8d929c, belly: 0xeceef2, dark: 0x3c3f48, nose: 0x1c1c22, inner: 0xd8dae0, tip: 0x3c3f48 } },
@@ -61,6 +65,8 @@ export const PALETTES = {
     { id: 'star', name: 'Sternenwolf', unlock: 'shrooms', c: { main: 0x7a68d8, belly: 0xece6ff, dark: 0x2a2060, nose: 0x1d1640, inner: 0xffd970, tip: 0xffd970 } },
     { id: 'moon', name: 'Mondwolf', unlock: 'fullpack', c: { main: 0x92cff2, belly: 0xf0f9ff, dark: 0x2a537e, nose: 0x15283e, inner: 0xd8efff, tip: 0xffffff } },
     { id: 'gold', name: 'Goldwolf', unlock: 'boss4', c: { main: 0xefc048, belly: 0xfff3d0, dark: 0x8a5a16, nose: 0x4a300c, inner: 0xffeab0, tip: 0xfff3d0 } },
+    { id: 'sakura', name: 'Kirschblütenwolf', unlock: 'boss5', c: { main: 0xf0a4c0, belly: 0xfff2f7, dark: 0x74384e, nose: 0x40202c, inner: 0xffdce8, tip: 0xffffff } },
+    { id: 'jungle', name: 'Smaragdwolf', unlock: 'boss6', c: { main: 0x3a9c72, belly: 0xe4fbec, dark: 0x124434, nose: 0x0c241c, inner: 0xc0f4d2, tip: 0xffe07a } },
   ],
 };
 
@@ -206,41 +212,117 @@ export const WILD = {
     c: { main: 0x4a3426, belly: 0x3a281c, dark: 0x2a1c14, nose: 0x14100c, inner: 0x6a5040, tip: 0x2a1c14, spot: 0xc89a5a },
     hp: 150, walk: 2.2, run: 7.8, xp: 55, food: 2, detect: 8, behavior: 'grumpy', dmg: 18, aggro: 6.5,
   },
+  // --- Kirschblütengarten ---
+  templerabbit: {
+    name: 'Tempelkaninchen', model: 'quad', size: 0.62,
+    params: { bodyW: 6, bodyH: 5, bodyL: 7, legH: 2.2, legW: 2, headW: 7, headH: 6.5, headL: 6, snoutL: 1.4, snoutW: 3.6, snoutH: 2.6, ears: 'long', earH: 5.5, tail: 'puff', tailL: 2 },
+    c: { main: 0x8f7a6c, belly: 0xfff6ee, dark: 0x5a4a40, nose: 0xff8fa8, inner: 0xffc2cc, tip: 0xffffff },
+    hp: 42, walk: 2.5, run: 9.6, xp: 24, food: 1, detect: 10, behavior: 'prey', hop: true,
+  },
+  ricemouse: {
+    name: 'Reismaus', model: 'quad', size: 0.42,
+    params: { bodyW: 5, bodyH: 4, bodyL: 6, legH: 2, legW: 1.6, headW: 7, headH: 6, headL: 6, snoutL: 2.3, snoutW: 3, snoutH: 2.4, ears: 'round', earH: 3.6, tail: 'thin', tailL: 9 },
+    c: { main: 0xd09a62, belly: 0xfffaf0, dark: 0x8a603a, nose: 0xff8fa8, inner: 0xffb6c6, tip: 0xffb6c6 },
+    hp: 34, walk: 2.2, run: 8.4, xp: 21, food: 1, detect: 9, behavior: 'prey', zigzag: true,
+  },
+  mandarin: {
+    name: 'Mandarinente', model: 'bird', size: 0.6,
+    params: { bodyW: 6.5, bodyH: 5, bodyL: 8, legH: 1.6, headW: 4.5, headH: 4.5, headL: 4.5, beak: 'duck' },
+    c: { main: 0x4a5a8a, belly: 0xfff4e6, dark: 0x2e3448, head: 0xe8863a, beak: 0xe04a3a, leg: 0xffa030, wing: 0xf0963c },
+    hp: 40, walk: 1.8, run: 8.4, xp: 24, food: 1, detect: 10, behavior: 'prey', swim: true,
+  },
+  pondfrog: {
+    name: 'Teichfrosch', model: 'frog', size: 0.46,
+    params: {},
+    c: { main: 0x4fae5c, belly: 0xf4f8c8, dark: 0x2a6a3a, eye: 0x1a1420 },
+    hp: 38, walk: 1.6, run: 7.8, xp: 22, food: 1, detect: 8, behavior: 'prey', hop: true, swim: true,
+  },
+  crane: {
+    name: 'Kranich', model: 'bird', size: 1.0,
+    params: { bodyW: 5.5, bodyH: 5, bodyL: 8, legH: 6.5, headW: 3.4, headH: 3.4, headL: 3.6, beak: 'long', neck: 6 },
+    c: { main: 0xf8f8f8, belly: 0xffffff, dark: 0x22222c, head: 0xf4f4f6, beak: 0x8a8060, leg: 0x3a3a44, wing: 0xe8e8f0 },
+    hp: 170, walk: 1.9, run: 8.0, xp: 62, food: 2, detect: 7, behavior: 'grumpy', dmg: 20, aggro: 5.5, swim: true,
+  },
+  // --- Lianendschungel ---
+  agouti: {
+    name: 'Aguti', model: 'quad', size: 0.68,
+    params: { bodyW: 5.5, bodyH: 5, bodyL: 7.5, legH: 3, legW: 1.6, headW: 6, headH: 5.5, headL: 6.5, snoutL: 2.4, snoutW: 3, snoutH: 2.4, ears: 'round', earH: 1.8, tail: 'none', tailL: 0 },
+    c: { main: 0xa85c2c, belly: 0xf0c890, dark: 0x5a3018, nose: 0x2a1a14, inner: 0xe8a080, tip: 0x5a3018 },
+    hp: 52, walk: 2.4, run: 10.2, xp: 30, food: 1, detect: 10, behavior: 'prey', zigzag: true,
+  },
+  macaw: {
+    name: 'Ara', model: 'bird', size: 0.66,
+    params: { bodyW: 5.5, bodyH: 5.5, bodyL: 7.5, legH: 1.8, headW: 4.8, headH: 4.8, headL: 4.6, beak: 'short' },
+    c: { main: 0xe8322a, belly: 0xf04a34, dark: 0x2a62d8, head: 0xe8322a, beak: 0xf4ecd8, leg: 0x4a4a52, wing: 0x2f7ae8 },
+    hp: 46, walk: 2.0, run: 9.8, xp: 30, food: 1, detect: 11, behavior: 'prey',
+  },
+  toucan: {
+    name: 'Tukan', model: 'bird', size: 0.64,
+    params: { bodyW: 5.5, bodyH: 5, bodyL: 7, legH: 1.8, headW: 4.6, headH: 4.6, headL: 4.6, beak: 'long' },
+    c: { main: 0x23232c, belly: 0xffe88a, dark: 0x16161c, head: 0x23232c, beak: 0xff9a2a, leg: 0x4a8ad8, wing: 0x2c2c38 },
+    hp: 44, walk: 2.0, run: 9.2, xp: 28, food: 1, detect: 10, behavior: 'prey', hop: true,
+  },
+  iguana: {
+    name: 'Leguan', model: 'lizard', size: 0.72,
+    params: { monitor: true },
+    c: { main: 0x5cc43e, belly: 0xe8f4a0, dark: 0x2c7a2a, spot: 0x9cf05a, eye: 0x1a1420 },
+    hp: 58, walk: 1.9, run: 9.4, xp: 32, food: 1, detect: 9, behavior: 'prey', zigzag: true, swim: true,
+  },
+  caiman: {
+    name: 'Kaiman', model: 'lizard', size: 1.15,
+    params: { monitor: true },
+    c: { main: 0x5a6a3e, belly: 0xd8d09a, dark: 0x343f24, spot: 0x7a8a4e, eye: 0x1a1420 },
+    hp: 230, walk: 1.6, run: 7.6, xp: 82, food: 3, detect: 7, behavior: 'grumpy', dmg: 26, aggro: 6, swim: true,
+  },
 };
 
 // ---------------------------------------------------------------------------
 // Bosse (tragen eine kleine Krone)
 // ---------------------------------------------------------------------------
+// Jeder König ist deutlich stärker als der vorige. tempo = Angriffstempo, regen = Erholung im Kampf (Leben pro Sekunde),
+// families = so viele Familien sollten gemeinsam antreten. Ab dem fünften heilt er sich schneller, als eine Familie austeilt.
 export const BOSSES = [
   {
     key: 'stag', title: 'Kronengeweih', subtitle: 'König der Sonnenwiese', model: 'quad', size: 1.75,
     params: { bodyW: 7, bodyH: 7, bodyL: 12, legH: 7.5, legW: 2, headW: 7, headH: 7, headL: 7, snoutL: 3, snoutW: 3.6, snoutH: 2.8, ears: 'side', earH: 3.5, tail: 'puff', tailL: 2, antlers: 'big', ruff: true },
     c: { main: 0xa86a3e, belly: 0xf4e8d6, dark: 0x5a3820, nose: 0x241a14, inner: 0xe8c0a0, tip: 0xffffff, antler: 0xf2e4c4 },
-    hp: 300, dmg: 11, walk: 2.6, run: 11, xp: 160, food: 4, level: 3, attacks: ['charge', 'swipe', 'charge'],
+    hp: 380, dmg: 9, tempo: 0.8, walk: 2.6, run: 11, xp: 160, food: 4, level: 3, attacks: ['charge', 'swipe', 'charge'],
   },
   {
     key: 'boar', title: 'Borstenbart', subtitle: 'König des Flüsterwaldes', model: 'quad', size: 1.9,
     params: { bodyW: 9, bodyH: 7, bodyL: 12, legH: 3.4, legW: 2.6, headW: 8, headH: 7, headL: 7, snoutL: 3, snoutW: 4.6, snoutH: 3.4, snout: 'pig', ears: 'small', earH: 3, tail: 'curl', tailL: 2, tusks: true, pattern: 'mane' },
     c: { main: 0x7a5a44, belly: 0x9a7a62, dark: 0x4a3426, nose: 0xe8a0a0, inner: 0xc88a7a, tip: 0x4a3426 },
-    hp: 520, dmg: 15, walk: 2.4, run: 11.5, xp: 280, food: 5, level: 5, attacks: ['charge', 'stomp', 'charge', 'swipe'],
+    hp: 950, dmg: 17, walk: 2.4, run: 11.5, xp: 280, food: 5, level: 5, attacks: ['charge', 'stomp', 'charge', 'swipe'],
   },
   {
     key: 'toad', title: 'Quaksus', subtitle: 'König des Nebelsumpfes', model: 'frog', size: 2.3,
     params: { toad: true },
     c: { main: 0x8a9a4a, belly: 0xe8e0a8, dark: 0x5a6a2a, eye: 0x1a1420, wart: 0x6a7a34 },
-    hp: 760, dmg: 19, walk: 2.0, run: 9, xp: 420, food: 6, level: 7, attacks: ['slam', 'slam', 'swipe'], swim: true,
+    hp: 1900, dmg: 25, tempo: 1.2, walk: 2.0, run: 9, xp: 420, food: 6, level: 7, attacks: ['slam', 'slam', 'swipe'], swim: true,
   },
   {
     key: 'monitor', title: 'Glutschuppe', subtitle: 'Königin der Glutschlucht', model: 'lizard', size: 2.2,
     params: { monitor: true },
     c: { main: 0xd2683a, belly: 0xffd890, dark: 0x8a3a1e, spot: 0xffe066, eye: 0x1a1420 },
-    hp: 980, dmg: 23, walk: 2.6, run: 12.5, xp: 600, food: 6, level: 9, attacks: ['charge', 'swipe', 'charge'],
+    hp: 3200, dmg: 34, tempo: 1.3, regen: 24, walk: 2.6, run: 12.5, xp: 600, food: 6, level: 9, attacks: ['charge', 'swipe', 'charge'],
   },
   {
     key: 'polarbear', title: 'Frostpranke', subtitle: 'König der Frostgipfel', model: 'quad', size: 2.1,
     params: { bodyW: 10, bodyH: 8, bodyL: 13, legH: 4.5, legW: 3.2, headW: 8.5, headH: 7.5, headL: 7.5, snoutL: 3, snoutW: 4.4, snoutH: 3.2, ears: 'round', earH: 2.4, tail: 'short', tailL: 2 },
     c: { main: 0xf6f8fc, belly: 0xffffff, dark: 0xc8d2e0, nose: 0x1a1a22, inner: 0xd8dfe8, tip: 0xe6ecf4 },
-    hp: 1350, dmg: 28, walk: 2.2, run: 10, xp: 900, food: 8, level: 11, attacks: ['slam', 'charge', 'swipe'],
+    hp: 5200, dmg: 42, tempo: 1.4, regen: 85, families: 3, walk: 2.2, run: 10, xp: 900, food: 8, level: 11, attacks: ['slam', 'charge', 'swipe'],
+  },
+  {
+    key: 'turtle', title: 'Moospanzer', subtitle: 'Uralter Hüter des Kirschblütengartens', model: 'turtle', size: 2.5,
+    params: { garden: true },
+    c: { main: 0x6a7a52, belly: 0xd8c890, dark: 0x46553a, skin: 0x8a9a6a, eye: 0x1a1420, moss: 0x7ab04a, bloom: 0xffb0d0 },
+    hp: 6200, dmg: 47, tempo: 1.45, regen: 95, families: 3, walk: 1.9, run: 11, xp: 1300, food: 9, level: 13, attacks: ['slam', 'stomp', 'charge'], swim: true,
+  },
+  {
+    key: 'jaguar', title: 'Schattenpranke', subtitle: 'Königin des Lianendschungels', model: 'quad', size: 2.05,
+    params: { bodyW: 8, bodyH: 7, bodyL: 14, legH: 5, legW: 2.8, headW: 8.5, headH: 7.5, headL: 7, snoutL: 2.6, snoutW: 4.6, snoutH: 3.2, ears: 'round', earH: 2.4, tail: 'thin', tailL: 11, pattern: 'spots', cheeks: true },
+    c: { main: 0xe8a83a, belly: 0xfff0d2, dark: 0x3a2412, nose: 0x3a1c1c, inner: 0xffdca8, tip: 0x2c1a0e, spot: 0x3a2412 },
+    hp: 7200, dmg: 52, tempo: 1.5, regen: 108, families: 3, walk: 2.8, run: 13.5, xp: 1800, food: 10, level: 15, attacks: ['charge', 'swipe', 'slam', 'charge'],
   },
 ];
 
@@ -273,6 +355,16 @@ export const BIOMES = [
     ground: [0xf4f8fc, 0xeef3fa, 0xf8fbff, 0xe6eef8, 0xf0f5fb], side: 0x9aa8bc,
     fog: 0xe0ecf8, spawns: [['snowhare', 5], ['lemming', 4], ['ptarmigan', 3], ['reindeer', 2], ['wolverine', 1.2]], pop: 28,
   },
+  {
+    id: 'garden', name: 'Kirschblütengarten', icon: '🌸',
+    ground: [0x86c45a, 0x7cba54, 0x90cc62, 0x78b250, 0x8ac45e], side: 0x7a6a56,
+    fog: 0xf8dce6, spawns: [['templerabbit', 4], ['ricemouse', 4], ['mandarin', 3], ['pondfrog', 3.5], ['crane', 1.2]], pop: 28,
+  },
+  {
+    id: 'jungle', name: 'Lianendschungel', icon: '🌴',
+    ground: [0x3f8a3a, 0x387e34, 0x469440, 0x4a7a34, 0x34762f], side: 0x5e4a34,
+    fog: 0x9fd0a8, spawns: [['agouti', 4], ['macaw', 3.5], ['toucan', 3], ['iguana', 3.5], ['caiman', 1.3]], pop: 30,
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -295,7 +387,9 @@ export const QUESTS = [
   { id: 'wolfcall', title: 'Ruf der Wölfe', desc: 'Besiege Quaksus und ziehe 3 Junge groß.', type: 'wolfcall', n: 1, xp: 150, reward: 'Neues Tier: Wolf!' },
   { id: 'boss3', title: 'Glut und Sand', desc: 'Besiege Glutschuppe in der Glutschlucht.', type: 'boss', target: 3, n: 1, xp: 0, reward: 'Schwarzwolf, Weg zu den Frostgipfeln' },
   { id: 'fullpack', title: 'Volles Rudel', desc: 'Habe ein Rudel aus 8 Tieren (du, Partner und 6 Junge).', type: 'pack', n: 8, xp: 200, reward: 'Mondfell für alle Tiere' },
-  { id: 'boss4', title: 'Hüter der Lande', desc: 'Besiege Frostpranke auf den Frostgipfeln.', type: 'boss', target: 4, n: 1, xp: 0, reward: 'Goldfell für alle Tiere' },
+  { id: 'boss4', title: 'Hüter der Lande', desc: 'Besiege Frostpranke auf den Frostgipfeln.', type: 'boss', target: 4, n: 1, xp: 0, reward: 'Goldfell für alle Tiere, Weg in den Kirschblütengarten' },
+  { id: 'boss5', title: 'Alter Hüter', desc: 'Besiege Moospanzer im Kirschblütengarten.', type: 'boss', target: 5, n: 1, xp: 0, reward: 'Kirschblütenfell für alle Tiere, Weg in den Lianendschungel' },
+  { id: 'boss6', title: 'Herz des Dschungels', desc: 'Besiege Schattenpranke im Lianendschungel.', type: 'boss', target: 6, n: 1, xp: 0, reward: 'Smaragdfell für alle Tiere' },
 ];
 
 export const KID_NAMES = ['Flocke', 'Tapsi', 'Krümel', 'Pünktchen', 'Wuschel', 'Funke', 'Moos', 'Beere', 'Nebel', 'Kiesel', 'Sternchen', 'Zimt', 'Hummel', 'Knopf', 'Wolke', 'Eichel', 'Pfötchen', 'Socke'];

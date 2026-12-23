@@ -2,11 +2,18 @@
 
 Ein kuscheliges Rudel-Abenteuer im Browser, in niedlicher Pixel-Voxel-3D-Grafik.
 Du startest als kleiner Fuchs auf der **Sonnenwiese**, jagst, findest eine Höhle, gründest eine Familie
-und besiegst die Könige der fünf Gebiete.
+und besiegst die Könige der sieben Gebiete.
 
 Geeignet für Kinder ab etwa 10 Jahren. Es gibt kein Blut. Gefangene Tiere verschwinden in einer
 Sternchenwolke und lassen ein Futterbündel zurück. Besiegte Könige geben einfach auf, und wer
 erschöpft ist, wacht in der Höhle wieder auf.
+
+Die ersten fünf Gebiete liegen rund um die Sonnenwiese. Dahinter warten zwei weitere: der
+**Kirschblütengarten** (Kirschbäume, Bambushaine, Teiche, rote Holzbrücken, verlassene Tempel) und der
+**Lianendschungel** (Urwaldriesen, Wasserfälle, Höhlen, überwucherte Ruinen).
+
+Der erste König ist leicht, jeder weitere deutlich schwerer. Ab dem fünften (Frostpranke) erholen sich die
+Könige im Kampf so schnell, dass am besten drei Familien im Koop gemeinsam angreifen.
 
 ## Spielen
 
@@ -60,7 +67,7 @@ Bis zu 4 Spieler können gemeinsam durch die Welt laufen. Jeder spielt mit seine
   mit, Babys bleiben in ihrer Höhle. Wer erschöpft ist, verschwindet bei allen, bis er wieder fit ist. Nur
   Mitglieder, die vor Ort sind, kämpfen gegen die Könige mit. Ein Tipp auf den Raum-Code zeigt pro Mitspieler,
   wie viele Tiere gerade dabei sind (z. B. 🐾 2/3, 🍼 1). Die Laufwege können sich leicht unterscheiden.
-- Jeder neue Raum startet auf der Sonnenwiese mit allen fünf Königen. Ihr seht dieselben Könige,
+- Jeder neue Raum startet auf der Sonnenwiese mit allen sieben Königen. Ihr seht dieselben Könige,
   Angriffswarnungen und Lebenspunkte. Alle können mit ihrem Rudel angreifen. Die Dornenhecken öffnen
   sich im Raum für alle, auch für später beigetretene Spieler. Wilde Tiere bleiben lokal.
 - Beim Sieg erhalten die aktiven Spieler in der Arena jeweils EP und eigene Futterbündel zum Einsammeln.

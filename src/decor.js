@@ -1,6 +1,7 @@
 // Voxel-Deko: Bäume, Büsche, Pilze, Blumen, Felsen, Höhlen ...
 import { VoxBuilder, darken } from './voxel.js';
 import { mulberry32 } from './util.js';
+import { GFX } from './gfx.js';
 
 const U = 0.25; // 1 Deko-Einheit = 0,25 Welteinheiten
 
@@ -345,6 +346,205 @@ const MAKERS = {
     bm(b, -1.6, 4, -1.05, 1.6, 4.6, 1.05, 0x6ab0ff);
     return b.geometry(U);
   },
+
+  // --- Kirschblütengarten ---
+  cherry(rnd) {
+    const b = new VoxBuilder();
+    const trunk = 0x5a3e38, pink = 0xffb3d1;
+    bm(b, -1.4, -1, -1.3, 1.4, 6, 1.3, trunk);
+    bm(b, -2, -1, -0.7, 2, 0.9, 0.7, darken(trunk, 0.9));
+    bm(b, -0.4, 5.5, -1, 2, 10.5, 1, trunk);
+    bm(b, 1.6, 8, -0.7, 5.5, 9.4, 0.7, trunk);
+    bm(b, -4.4, 7, -0.7, -0.4, 8.3, 0.7, trunk);
+    bm(b, -0.6, 8.6, 0.6, 0.6, 9.8, 4.4, trunk);
+    leafBlob(b, 5, 9, 0, 9, 5, 9, pink, rnd);
+    leafBlob(b, -5, 8, -1, 9, 4.5, 8, darken(pink, 0.94), rnd);
+    leafBlob(b, 0, 11, 1, 11, 5, 11, 0xffc4dc, rnd);
+    leafBlob(b, 0, 9.4, 5, 8, 4, 6, pink, rnd);
+    leafBlob(b, 1, 15.5, 0, 6, 2.4, 6, 0xffdcea, rnd);
+    return b.geometry(U);
+  },
+  bamboo(rnd) {
+    const b = new VoxBuilder();
+    b.fine = !GFX.lite && GFX.level > 3;
+    const stalks = [[0, 0, 30], [2.8, 1.2, 26], [-2.4, 1.8, 28], [1.2, -2.8, 24], [-2, -2.2, 31]];
+    for (const [x, z, h] of stalks) {
+      const c = [0x8fbf4a, 0x7fb044, 0xa2c65a][Math.floor(rnd() * 3)], lean = (rnd() - 0.5) * 2.4;
+      for (let y = -1, k = 0; y < h; y += 4, k++) {
+        const o = lean * (y / h) * (y / h);
+        bm(b, x + o - 0.42, y, z - 0.42, x + o + 0.42, Math.min(h, y + 4), z + 0.42, darken(c, k % 2 ? 0.94 : 1.04));
+        if (y > 0) bm(b, x + o - 0.56, y - 0.22, z - 0.56, x + o + 0.56, y + 0.22, z + 0.56, 0xd8e0a0);
+      }
+      b.tag = 'leaf';
+      for (let k = 0; k < 4; k++) {
+        const y = h * (0.52 + k * 0.14), a = rnd() * 6.28, r = 1.6, g = darken(0x6cae3e, 0.9 + rnd() * 0.3);
+        const cx = x + lean * (y / h) * (y / h) + Math.cos(a) * r, cz = z + Math.sin(a) * r;
+        bm(b, cx - 1.9, y, cz - 1.5, cx + 1.9, y + 1.5, cz + 1.5, g);
+        bm(b, cx - 1.1, y - 0.9, cz - 0.9, cx + 1.1, y + 2.1, cz + 0.9, darken(g, 1.12));
+      }
+      b.tag = null;
+    }
+    return b.geometry(U);
+  },
+  petals(rnd) {
+    const b = new VoxBuilder('voxel');
+    for (let i = 0; i < 22; i++) {
+      const a = rnd() * 6.28, r = Math.sqrt(rnd()) * 5.5, x = Math.cos(a) * r, z = Math.sin(a) * r;
+      bm(b, x - 0.28, 0.1, z - 0.2, x + 0.28, 0.2 + rnd() * 0.1, z + 0.2, [0xffc4dc, 0xffb0d0, 0xffe2ee][i % 3]);
+    }
+    return b.geometry(U);
+  },
+  azalea(rnd) {
+    const b = new VoxBuilder();
+    leafBlob(b, 0, 0, 0, 6, 3.2, 6, 0x4a8a44, rnd);
+    b.tag = 'ball';
+    for (let i = 0; i < 16; i++) {
+      const a = rnd() * 6.28, y = 1 + rnd() * 3.2, r = y > 3.4 ? 1.9 : 3.1;
+      bm(b, Math.cos(a) * r - 0.6, y, Math.sin(a) * r - 0.6, Math.cos(a) * r + 0.6, y + 1, Math.sin(a) * r + 0.6, i % 3 ? 0xff6aa8 : 0xffa6cc);
+    }
+    return b.geometry(U);
+  },
+  pathstone(rnd) {
+    const b = new VoxBuilder('voxel');
+    const c = 0xa29e94;
+    bm(b, -2, -0.8, -1.3, 2, 0.3, 1.3, c);
+    bm(b, -1.4, -0.8, -1.8, 1.4, 0.28, 1.8, darken(c, 0.96));
+    bm(b, -1.5, 0.28, -0.6, 0.2, 0.36, 1, rnd() < 0.5 ? 0x7c9a58 : darken(c, 1.06));
+    return b.geometry(U);
+  },
+  lantern(rnd, fallen = false) {
+    const b = new VoxBuilder('voxel');
+    const c = 0x8e8b82, d = darken(c, 0.86), m = 0x6e9a44;
+    bm(b, -1.5, -1, -1.5, 1.5, 0.8, 1.5, d);
+    bm(b, -0.7, 0.8, -0.7, 0.7, 3.6, 0.7, c);
+    if (!fallen) {
+      bm(b, -1.4, 3.6, -1.4, 1.4, 4.2, 1.4, d);
+      for (const x of [-1, 1]) for (const z of [-1, 1]) bm(b, x * 0.55, 4.2, z * 0.55, x * 1.05, 5.7, z * 1.05, c);
+      bm(b, -0.55, 4.2, -0.55, 0.55, 5.7, 0.55, 0x3a362e);
+      bm(b, -2, 5.7, -2, 2, 6.3, 2, d);
+      bm(b, -1.3, 6.3, -1.3, 1.3, 6.9, 1.3, c);
+      bm(b, -0.4, 6.9, -0.4, 0.4, 7.6, 0.4, d);
+      bm(b, -1.7, 6.28, -0.6, 0.3, 6.5, 1.7, m);
+    } else {
+      bm(b, 1.8, -0.4, 0.4, 5, 0.9, 3.6, d);
+      bm(b, 2.4, 0.9, 0.8, 4.4, 2, 3, c);
+      bm(b, 2.2, 2, 0.9, 3.8, 2.2, 2.6, m);
+    }
+    bm(b, -1.4, 0.78, -1.2, 0.4, 1, 1.4, m);
+    return b.geometry(U);
+  },
+  fallenlantern(rnd) { return MAKERS.lantern(rnd, true); },
+
+  // --- Lianendschungel ---
+  jungletree(rnd) {
+    const b = new VoxBuilder();
+    b.coarse = true;
+    const trunk = 0x6a4e38, g = 0x2f8a3a;
+    bm(b, -2.6, -1, -2.6, 2.6, 34, 2.6, trunk);
+    // Brettwurzeln
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      for (let k = 0; k < 4; k++) {
+        const o = 2 + k * 1.4, h = 9 - k * 2.3;
+        bm(b, dx * o - (dz ? 0.8 : 0), -1, dz * o - (dx ? 0.8 : 0), dx * (o + 1.5) + (dz ? 0.8 : 0), h, dz * (o + 1.5) + (dx ? 0.8 : 0), darken(trunk, 0.94));
+      }
+    }
+    bm(b, 2, 26, -1.2, 12, 28.6, 1.2, trunk); bm(b, -12, 24, -1.2, -2, 26.6, 1.2, trunk);
+    bm(b, -1.2, 27, 2, 1.2, 29.6, 12, trunk); bm(b, -1.2, 25, -12, 1.2, 27.6, -2, trunk);
+    leafBlob(b, 12, 26, 1, 15, 6, 15, g, rnd); leafBlob(b, -12, 24, -2, 15, 6, 14, darken(g, 1.1), rnd);
+    leafBlob(b, 1, 28, 12, 15, 6, 14, darken(g, 0.92), rnd); leafBlob(b, -1, 25, -12, 14, 6, 14, g, rnd);
+    leafBlob(b, 0, 32, 0, 24, 8, 24, darken(g, 1.08), rnd); leafBlob(b, 1, 40, 0, 13, 4, 13, darken(g, 1.25), rnd);
+    // Lianen
+    b.tag = 'sway';
+    for (let i = 0; i < 11; i++) {
+      const a = (i / 11) * 6.28 + rnd() * 0.4, r = 7 + rnd() * 8, x = Math.cos(a) * r, z = Math.sin(a) * r;
+      const y0 = 6 + rnd() * 9, w = GFX.smooth ? 0.55 : 0.32, c = [0x5a8a34, 0x4a7a30, 0x7a6a3a][i % 3];
+      bm(b, x - w, y0, z - w, x + w, 27, z + w, c);
+      bm(b, x - 0.9, y0 + 2, z - 0.4, x + 0.9, y0 + 3.2, z + 0.7, darken(c, 1.25));
+      bm(b, x - 0.5, y0 + 7, z - 0.9, x + 0.9, y0 + 8.2, z + 0.4, darken(c, 1.25));
+    }
+    b.tag = null;
+    bm(b, 2.4, 4, -1.8, 3.1, 14, 0.4, 0x5a8a3a); bm(b, -3.1, 9, 0, -2.4, 20, 1.9, 0x5a8a3a);
+    return b.geometry(U);
+  },
+  palm(rnd) {
+    const b = new VoxBuilder();
+    const trunk = 0x9a7a54, g = 0x4aa83e;
+    let x = 0;
+    for (let y = -1, k = 0; y < 21; y += 2, k++) {
+      x = Math.pow(Math.max(0, y) / 21, 1.6) * 4;
+      bm(b, x - 0.95, y, -0.95, x + 0.95, y + 2.05, 0.95, darken(trunk, k % 2 ? 0.92 : 1.05));
+    }
+    b.tag = 'leaf';
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * 6.28 + rnd() * 0.3, c = darken(g, 0.9 + rnd() * 0.3), dx = Math.cos(a), dz = Math.sin(a);
+      for (let k = 0; k < 4; k++) {
+        const r = 1.4 + k * 2, y = 21 + [0.6, 1.1, 0.3, -1.6][k], w = [0.9, 1.3, 1.2, 0.8][k];
+        bm(b, x + dx * r - w, y, dz * r - w, x + dx * r + w, y + 0.8, dz * r + w, darken(c, 1 - k * 0.05));
+      }
+    }
+    b.tag = 'ball';
+    for (const [dx, dz] of [[1, 0.3], [-0.8, 0.8], [-0.2, -1]]) bm(b, x + dx * 1.4 - 0.7, 19.2, dz * 1.4 - 0.7, x + dx * 1.4 + 0.7, 20.6, dz * 1.4 + 0.7, 0x7a5232);
+    return b.geometry(U);
+  },
+  banana(rnd) {
+    const b = new VoxBuilder();
+    bm(b, -0.8, -1, -0.8, 0.8, 7, 0.8, 0x8a9a4a);
+    b.tag = 'leaf';
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * 6.28 + rnd() * 0.4, c = darken(0x5cbc44, 0.85 + rnd() * 0.35), dx = Math.cos(a), dz = Math.sin(a);
+      for (let k = 0; k < 4; k++) {
+        const r = 0.9 + k * 1.5, y = 7 + [0.4, 2, 2.4, 1.2][k], w = [0.6, 1.1, 1.2, 0.8][k];
+        bm(b, dx * r - w, y, dz * r - w, dx * r + w, y + 0.7, dz * r + w, darken(c, 1 - k * 0.04));
+      }
+    }
+    b.tag = null;
+    bm(b, 0.7, 5, -0.6, 1.7, 7, 0.6, 0xf0d040);
+    return b.geometry(U);
+  },
+  bigleaf(rnd) {
+    const b = new VoxBuilder();
+    b.tag = 'leaf';
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * 6.28 + rnd() * 0.5, dx = Math.cos(a), dz = Math.sin(a), h = 1.6 + rnd() * 1.8, c = darken(0x2f9a48, 0.85 + rnd() * 0.4);
+      bm(b, dx * 0.9 - 0.35, 0, dz * 0.9 - 0.35, dx * 0.9 + 0.35, h, dz * 0.9 + 0.35, 0x4a7a34);
+      bm(b, dx * 2.2 - 1.3, h, dz * 2.2 - 1.3, dx * 2.2 + 1.3, h + 0.6, dz * 2.2 + 1.3, c);
+      bm(b, dx * 3.4 - 0.7, h - 0.5, dz * 3.4 - 0.7, dx * 3.4 + 0.7, h + 0.1, dz * 3.4 + 0.7, darken(c, 1.1));
+    }
+    return b.geometry(U);
+  },
+  orchid(rnd) {
+    const c = [0xff4a7a, 0xffa030, 0xd05aff][Math.floor(rnd() * 3)];
+    const b = new VoxBuilder();
+    b.fine = true;
+    b.tag = 'sway';
+    for (const [x, z, h] of [[0, 0, 4], [1.3, 0.6, 2.8], [-1.1, 0.9, 3.2]]) {
+      bm(b, x - 0.25, 0, z - 0.25, x + 0.25, h, z + 0.25, 0x3f8a3a);
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) bm(b, x + dx * 0.7 - 0.5, h, z + dz * 0.7 - 0.5, x + dx * 0.7 + 0.5, h + 0.5, z + dz * 0.7 + 0.5, c);
+      bm(b, x - 0.35, h + 0.1, z - 0.35, x + 0.35, h + 0.8, z + 0.35, 0xffe86a);
+    }
+    bm(b, -1.8, 0, -0.5, 1.8, 0.5, 0.5, 0x4a9a44); bm(b, -0.5, 0, -1.8, 0.5, 0.5, 1.8, 0x4a9a44);
+    return b.geometry(U);
+  },
+  ruinblock(rnd) {
+    const b = new VoxBuilder('voxel');
+    const c = 0x8a8672;
+    bm(b, -2.4, -1, -1.6, 1.2, 2.2, 1.6, c);
+    bm(b, 1.5, -1, -1, 3.6, 1.1, 1.4, darken(c, 0.88));
+    bm(b, -2.1, 2.2, -1.4, 0.3, 2.45, 1.2, 0x5f8a3a);
+    bm(b, -1.6, 0.7, 1.6, 0.5, 1.4, 1.75, darken(c, 0.7));
+    bm(b, 1.7, 1.1, -0.7, 3, 1.3, 1, 0x6e9a44);
+    return b.geometry(U);
+  },
+  ruinpillar(rnd) {
+    const b = new VoxBuilder('voxel');
+    const c = 0x8a8672;
+    bm(b, -1.7, -1, -1.7, 1.7, 0.7, 1.7, darken(c, 0.88));
+    for (let y = 0.7, k = 0; y < 7.5; y += 1.7, k++) bm(b, -1.1, y, -1.1, 1.1, y + 1.65, 1.1, darken(c, 0.9 + rnd() * 0.2));
+    bm(b, -1.5, 7.5, -1.5, 1.5, 8.3, 1.5, c);
+    bm(b, -1.3, 8.3, -1.4, 0.9, 8.6, 1, 0x5f8a3a);
+    bm(b, 1.05, 2, -0.3, 1.3, 7.6, 0.3, 0x5a8a34); bm(b, -0.7, 4, 1.05, -0.2, 7.6, 1.3, 0x5a8a34);
+    return b.geometry(U);
+  },
 };
 
 // Erzeugt eine Geometrie pro Deko-Typ (deterministisch)
@@ -365,6 +565,10 @@ export const DECOR_INFO = {
   cactus: { r: 0.45, shadow: true }, smallcactus: { r: 0.35 }, mesa: { r: 1.6, shadow: true }, drybush: { r: 0 },
   bones: { r: 0 }, icerock: { r: 0.7, shadow: true }, snowbush: { r: 0.6, shadow: true }, snowman: { r: 0.6, shadow: true },
   bramble: { r: 0 }, standingstone: { r: 0.4, shadow: true },
+  cherry: { r: 0.45, shadow: true }, bamboo: { r: 0.65, shadow: true }, petals: { r: 0 }, azalea: { r: 0.55, shadow: true },
+  pathstone: { r: 0 }, lantern: { r: 0.4, shadow: true }, fallenlantern: { r: 0.4, shadow: true },
+  jungletree: { r: 1.1, shadow: true }, palm: { r: 0.32, shadow: true }, banana: { r: 0.28, shadow: true },
+  bigleaf: { r: 0 }, orchid: { r: 0 }, ruinblock: { r: 0.8, shadow: true },
 };
 
 // ---------------------------------------------------------------------------

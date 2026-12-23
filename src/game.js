@@ -1,6 +1,7 @@
 // Spiellogik: Zustand, Rudel, Höhle, Aufgaben, Level, Tag/Nacht, Speichern.
 import * as THREE from '../vendor/three.module.js';
 import { World, biomeAt, WATER_Y } from './world.js';
+import { GARDEN } from './farlands.js';
 import { Creature, Boss } from './entities.js';
 import { Player } from './player.js';
 import { Particles, Overlay, Telegraphs } from './fx.js';
@@ -181,6 +182,8 @@ export class Game {
 
   loadFamily(s, keepRoom = false) {
     this.clearSession(keepRoom);
+    // Ältere Spielstände kennen die später hinzugekommenen Könige noch nicht
+    while (s.bosses.length < BOSSES.length) s.bosses.push(false);
     this.s = s;
     this.startSession(keepRoom);
     this.player.hp = clamp(s.hp, 1, this.player.maxHp);
@@ -264,6 +267,7 @@ export class Game {
     if (this.preview) { this.preview.remove(); this.preview = null; }
     this.pack = []; this.babies = []; this.foods = []; this.timers = [];
     this.stranger = null; this.player = null; this.packTarget = null; this.engagedBoss = null;
+    this.audio.waterfall(0);
     this.useHold = null;
     this.threats = [];
     this.ui.resetSession();
@@ -1039,7 +1043,11 @@ export class Game {
     this.engagedBoss = b;
     this.ui.bossBar(b);
     this.audio.play('boss');
-    this.ui.banner(`👑 ${b.def.title}`, b.def.subtitle + (this.s.level < b.def.level ? ` · Empfohlen: Level ${b.def.level}` : ''));
+    const tips = [];
+    if (this.s.level < b.def.level) tips.push(`Level ${b.def.level}`);
+    if (b.def.families) tips.push(`Koop mit ${b.def.families} Familien`);
+    this.ui.banner(`👑 ${b.def.title}`, b.def.subtitle + (tips.length ? ` · Empfohlen: ${tips.join(', ')}` : ''));
+    if (b.def.families) this.ui.toast(`${b.def.title} erholt sich im Kampf sehr schnell. Greift gemeinsam an!`, 'warn');
   }
   onBossDisengage(b) {
     if (this.engagedBoss === b) {
@@ -1179,7 +1187,7 @@ export class Game {
         s.shrooms.push(sh.id);
         this.fx.burst(sh.x, sh.mesh.position.y + 0.6, sh.z, 24, { colors: [0xffe14a, 0xffffff, 0xfff3a0], spread: 4, up: 5, size: 0.16 });
         this.audio.play('shroom');
-        this.ui.toast(`✨ Glückspilz gefunden! (${s.shrooms.length}/15)`, 'big');
+        this.ui.toast(`✨ Glückspilz gefunden! (${s.shrooms.length}/${this.world.shrooms.length})`, 'big');
         this.addXp(20, p.pos);
         this.checkQuests();
       } else if (Math.random() < dt * 3 && Math.hypot(p.pos.x - sh.x, p.pos.z - sh.z) < 40) {
@@ -1225,11 +1233,31 @@ export class Game {
     });
 
     this.updateDayNight(dt);
+    this.updateScenery(dt, b);
     this.saveT += dt;
     if (this.saveT > 45) { this.saveT = 0; this.save(); }
     s.x = p.pos.x; s.z = p.pos.z; s.heading = p.heading; s.hp = p.hp;
     this.hudT -= dt;
     if (this.hudT <= 0) { this.hudT = 0.1; this.ui.updateHUD(); }
+  }
+
+  // Fallende Kirschblüten, Gischt und Rauschen der Wasserfälle
+  updateScenery(dt, biome) {
+    const p = this.player.pos;
+    if (biome === GARDEN && Math.random() < dt * (LOW_DETAIL ? 6 : 14)) {
+      const x = p.x + (Math.random() - 0.5) * 26, z = p.z + (Math.random() - 0.5) * 26;
+      this.fx.spawn(x, this.world.groundAt(x, z) + 3 + Math.random() * 4, z, { color: Math.random() < 0.5 ? 0xffc0d8 : 0xffe0ec, vx: 0.7, vy: -0.4, vz: 0.4, spread: 0.6, gravity: 0.35, size: 0.1, life: 4.5 });
+    }
+    let near = Infinity;
+    for (const w of this.world.waterfalls) {
+      const d = Math.hypot(w.x - p.x, w.z - p.z);
+      near = Math.min(near, d);
+      if (d < 50 && Math.random() < dt * (LOW_DETAIL ? 10 : 26)) {
+        const u = (Math.random() - 0.5) * 7;
+        this.fx.spawn(w.x + w.inX * 2.6 + w.inZ * u, WATER_Y + 0.2, w.z + w.inZ * 2.6 - w.inX * u, { color: 0xeaf8ff, vx: w.inX * 1.2, vz: w.inZ * 1.2, spread: 1.4, vy: 1.6 + Math.random() * 1.6, gravity: 3.5, size: 0.2, life: 1.1 });
+      }
+    }
+    this.audio.waterfall(Math.max(0, 1 - near / 45));
   }
 
   spawnStranger() {
@@ -1301,7 +1329,7 @@ export class Game {
     this.world.cloudMaterial.emissiveIntensity = 0.1 + 0.3 * dayF;
     this.world.shroomMaterial.emissiveIntensity = 0.5 + (1 - dayF) * 1.2;
     // Glühwürmchen in der Nacht
-    if (this.player && dayF < 0.4 && Math.random() < dt * 8 && (b === 0 || b === 2 || b === 1)) {
+    if (this.player && dayF < 0.4 && Math.random() < dt * 8 && (b <= 2 || b >= GARDEN)) {
       const p = this.player.pos;
       this.fx.spawn(p.x + (Math.random() - 0.5) * 24, p.y + 0.5 + Math.random() * 2, p.z + (Math.random() - 0.5) * 24, { color: 0xeaff7a, spread: 0.6, up: 0.4, gravity: -0.05, size: 0.09, life: 3 });
     }
@@ -1336,7 +1364,7 @@ export class Game {
     this.world.shroomMaterial.emissiveIntensity = 0.4 + (1 - dayF) * 1.4;
     if (this.player && dayF < 0.4 && Math.random() < dt * 8) {
       const b = biomeAt(this.player.pos.x, this.player.pos.z);
-      if (b <= 2) {
+      if (b <= 2 || b >= GARDEN) {
         const p = this.player.pos;
         this.fx.spawn(p.x + (Math.random() - 0.5) * 24, p.y + 0.5 + Math.random() * 2, p.z + (Math.random() - 0.5) * 24, { color: 0xeaff7a, spread: 0.6, up: 0.4, gravity: -0.05, size: 0.09, life: 3 });
       }
