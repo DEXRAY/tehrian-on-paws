@@ -117,6 +117,28 @@ try {
   await c.waitForFunction(() => __game.bosses[0].hp < __game.bosses[0].maxHp);
   console.log('✅ Bisse der Familie sind bei allen sichtbar und schaden dem gemeinsamen König');
 
+  // Kombo mit Gefahrenzonen: Gäste sehen beide Schläge und melden den richtigen Schaden
+  await b.evaluate(() => {
+    const g = __game;
+    window.__casts = [];
+    window.__hurt = [];
+    const boss = g.bosses[0], announce = boss.announce, impact = boss.showImpact;
+    boss.announce = function (key, time) { __casts.push(key); announce.call(this, key, time); };
+    boss.showImpact = function (key, zone) { __casts.push('!' + key); impact.call(this, key, zone); };
+    const hit = g.player.takeHit;
+    g.player.takeHit = function (n, from) { __hurt.push(n); return hit.call(this, n, from); };
+  });
+  const dmg = await a.evaluate(() => { const k = __game.bosses[0]; k.cast('pawLeft'); return k.dmg; });
+  await b.waitForFunction(() => __casts.length >= 4);
+  assert.deepEqual(await b.evaluate(() => __casts), ['pawLeft', '!pawLeft', 'pawRight', '!pawRight']);
+  await b.evaluate(() => { const g = __game, k = g.bosses[0]; g.player.pos.set(k.pos.x + 2, k.pos.y, k.pos.z); });
+  await a.waitForTimeout(500);
+  await a.evaluate(() => { const k = __game.bosses[0]; k.nextAtk = 1e9; k.cast('shell'); });
+  await b.waitForFunction((n) => __hurt.includes(n), dmg * 2);
+  await a.evaluate(() => { __game.bosses[0].nextAtk = 1e9; });
+  await b.evaluate(() => { const g = __game, k = g.bosses[0]; g.player.pos.set(k.pos.x, k.pos.y, k.pos.z + 12); });
+  console.log('✅ Gäste sehen Gefahrenzonen und Folgeangriffe und werden davon getroffen');
+
   // Schwer verletzte Tiere tragen bei allen das Symbol
   await b.evaluate(() => { const m = __game.pack[0]; m.hp = m.maxHp * 0.3; });
   const marked = () => [...__game.coop.peers.values()].find((p) => p.info.name === 'Luna').pack.members.get(0).hurtMarker?.visible;

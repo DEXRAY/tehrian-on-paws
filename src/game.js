@@ -3,6 +3,7 @@ import * as THREE from '../vendor/three.module.js';
 import { World, biomeAt, WATER_Y } from './world.js';
 import { GARDEN } from './farlands.js';
 import { Creature, Boss, isHurt } from './entities.js';
+import { MOVES } from './moves.js';
 import { Player } from './player.js';
 import { Particles, Overlay, Telegraphs } from './fx.js';
 import {
@@ -1091,7 +1092,14 @@ export class Game {
     const s = this.s, p = this.player;
     if (p.down || b.state === 'defeated' || !b.inArena(p)) return;
     if (b.engaged) {
-      if (b.areaAttack() && !s.seenTips.area) {
+      const area = b.areaAttack();
+      if (area && MOVES[b.warning.move]?.heavy && !s.seenTips.heavy) {
+        s.seenTips.heavy = 1;
+        this.ui.toast('⚠️ Spezialangriff! Er trifft sehr hart, braucht aber lange. Raus aus der leuchtenden Fläche!', 'warn');
+      } else if (area && !area.full && !s.seenTips.zone) {
+        s.seenTips.zone = 1;
+        this.ui.toast('⚠️ Der Angriff trifft nur die leuchtende Fläche. Stell dich auf die sichere Seite, dann kommt dein Rudel zu dir.', 'warn');
+      } else if (area && area.full && !s.seenTips.area) {
         s.seenTips.area = 1;
         this.ui.toast('⚠️ Rundumangriff! Lauf weit weg vom König, dann bringt sich dein Rudel bei dir in Sicherheit.', 'warn');
       }

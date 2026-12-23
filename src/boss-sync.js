@@ -1,10 +1,12 @@
 // Der Gastgeber simuliert alle sieben Arenen, auch außerhalb seiner Sichtweite.
 // Die Position in BOSSES ist die feste Nummer des Königs im Raum.
+import { MOVES, validZones } from './moves.js';
 import { BOSSES, PLAYABLE, biteDamage, packDamage, playerDamage } from './data.js';
 
 const round = n => Math.round(n * 100) / 100;
 const finite = n => Number.isFinite(n) && Math.abs(n) < 10000;
-const states = ['idle', 'chase', 'windCharge', 'charging', 'windSwipe', 'windStomp', 'slam', 'recover'];
+const states = ['idle', 'chase', 'windCharge', 'charging', 'windSwipe', 'windStomp', 'slam', 'cast', 'recover'];
+const shapes = { ring: 4, line: 6, zones: 2 }; // Anzahl der Werte je Form
 
 export class BossSync {
   constructor(coop) {
@@ -69,12 +71,16 @@ export class BossSync {
         b.flash = b.squash = 0.2;
         g.onHit(b, b.hp - hp, null);
       }
-      if (state !== b.state) {
+      const next = state === 'cast' && warning?.no !== b.warning?.no; // Folgeangriff ohne Zustandswechsel
+      if (state !== b.state || next) {
+        const old = b.state === 'cast' && (next || state === 'recover') && b.warning?.move;
+        if (old) b.showImpact(old, b.areaAttack().zones);
         if (state === 'recover') {
           if (b.state === 'windSwipe') b.startAttack();
           if (b.state === 'slam' || b.state === 'windStomp') b.showShockwave(b.state === 'slam' ? 3.6 : 4.2);
         }
         b.clearWarning();
+        b.state = state;
         if (warning) this.showWarning(b, warning);
       }
       b.hp = hp;
@@ -84,11 +90,15 @@ export class BossSync {
     this.ready = true;
   }
 
-  showWarning(b, { shape, args, remaining }) {
-    if (shape !== 'ring' && shape !== 'line') return;
-    if (!Array.isArray(args) || args.length !== (shape === 'ring' ? 4 : 6)
-      || !args.every(finite) || !finite(remaining) || remaining <= 0 || remaining > 1.5) return;
+  showWarning(b, { shape, args, remaining, move, no }) {
+    if (!Object.hasOwn(shapes, shape) || (shape === 'zones' && !Object.hasOwn(MOVES, move))) return;
+    if (!Array.isArray(args) || args.length !== shapes[shape]
+      || !(shape === 'zones' ? finite(args[0]) && validZones(args[1], finite) : args.every(finite)) || !finite(remaining) || remaining <= 0 || remaining > 4) return;
     b.warn(shape, ...args, remaining);
+    if (shape === 'zones') {
+      Object.assign(b.warning, { move, no });
+      b.announce(move, remaining);
+    }
   }
 
   // Aktuelle Kollisionsziele statt der zeitverzögert gezeichneten Mitspieler.
@@ -163,7 +173,7 @@ export class BossSync {
     if (!this.coop.fromHost(id) || d?.avatar !== this.coop.avatar || this.game.ui.isBlocking()) return;
     const b = this.game.bosses.find(b => b.index === d.index);
     const t = d.slot === -1 ? this.game.player : this.game.pack.find(m => m.slot === d.slot);
-    if (b && t && (d.amount === b.dmg || d.amount === Math.round(b.dmg * 1.3))) t.takeHit(d.amount, b);
+    if (b && t && b.canDeal(d.amount)) t.takeHit(d.amount, b);
   }
 
   // Beteiligte merken: Mitspieler mit der Familie, die gerade kämpft

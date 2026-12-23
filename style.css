@@ -275,6 +275,7 @@ kbd { background: #fff; border: 2px solid var(--ink); border-bottom-width: 4px; 
 .floater.pickup { color: #c8ffb0; font-size: 17px; }
 .floater.combo { color: #ffd27a; font-size: 22px; }
 .floater.warn { color: #ffd27a; font-size: 26px; }
+.floater.heavy { color: #ff5a3a; font-size: 32px; }
 .floater.heart { color: #ff7eb6; font-size: 28px; }
 .marker { position: absolute; left: 0; top: 0; font-size: 24px; animation: bob 1.2s ease-in-out infinite; filter: drop-shadow(0 2px 0 rgba(0,0,0,0.4)); }
 .marker.hungry { font-size: 18px; }

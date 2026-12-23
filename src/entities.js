@@ -6,8 +6,10 @@ import { GFX } from './gfx.js';
 import { biomeAt, edgeDist, WATER_Y } from './world.js';
 import { LOW_DETAIL } from './device.js';
 import { turnTowards, angleDiff } from './util.js';
+import { MOVES, HEAVY_PAUSE, inZones, buildZones, packZones, unpackZones } from './moves.js';
 
 const tmp2 = [0, 0];
+const tint = new THREE.Color();
 
 export class Creature {
   constructor(game, o) {
@@ -479,9 +481,11 @@ export class Creature {
     const T = g.packTarget;
     if (T && T.alive && !T.down && T.dist(p) < 30 && !p.down) {
       const area = T.kind === 'boss' && T.areaAttack();
-      if (area && leadsAway(p, area)) {
+      if (area && area.full && leadsAway(p, area)) {
         this.windup = 0;
         this.retreat(dt, area, p);
+      } else if (area && !area.full && !inZones(area.zones, p.pos.x, p.pos.z, p.radius * 0.5) && this.shelter(dt, area, p)) {
+        this.windup = 0;
       } else if (isHurt(this)) {
         // Schwer verletzt: nicht mehr angreifen, sondern hinter dem Spieler auf Futter warten
         this.windup = 0;
@@ -498,6 +502,20 @@ export class Creature {
     this.follow(dt, slot.x, slot.z, p);
     this.crouch = p.crouch;
     if (p.happy > 0 && this.dist(p) < 8) this.happy = 0.3;
+  }
+
+  // Kegel, Rechteck, Ring oder mehrere Zonen: Steht der Spieler auf der sicheren Seite, kommt das Rudel dorthin.
+  // Gibt false zurück, wenn das Tier dort, wo es ist, gefahrlos weiterkämpfen kann.
+  shelter(dt, area, p) {
+    const danger = inZones(area.zones, this.pos.x, this.pos.z, this.radius + 0.4);
+    if (!danger && this.dist(area.boss) < area.boss.radius + this.radius + 1) return false;
+    // Eng beim Spieler sammeln, denn die Lücken sind oft schmal
+    const side = danger ? 0 : ((this.slot || 0) - 3) * 0.15;
+    const x = p.pos.x + Math.cos(p.heading) * side, z = p.pos.z - Math.sin(p.heading) * side;
+    const dx = x - this.pos.x, dz = z - this.pos.z;
+    if (Math.hypot(dx, dz) < (danger ? 0.2 : 0.6)) { this.steer(0, 0, 0, dt); this.face(area.boss, dt, 8); }
+    else this.steer(dx, dz, this.chaseSpeed, dt, 14);
+    return true;
   }
 
   // Dem Spieler folgen, auch Kanten hinauf
@@ -616,7 +634,7 @@ const LEASH = 13; // so weit entfernt sich ein König von der Mitte seiner Arena
 // Bleibt er am König stehen, greift das Rudel weiter an und wird mit getroffen.
 function leadsAway(p, area) {
   const dx = p.pos.x - area.x, dz = p.pos.z - area.z, d = Math.hypot(dx, dz) || 0.01;
-  return d >= area.r * SAFE || (dx * p.vel.x + dz * p.vel.z) / d > p.runSpeed * 0.5;
+  return d >= Math.min(area.r * SAFE, area.r + 2.5) || (dx * p.vel.x + dz * p.vel.z) / d > p.runSpeed * 0.5;
 }
 // Stark verletzt: weniger als die Hälfte der Lebenspunkte
 export const isHurt = (c) => !c.down && !c.resting && c.hp < c.maxHp / 2;
@@ -636,6 +654,8 @@ export class Boss extends Creature {
     this.recover = 0;
     this.tempo = o.def.tempo || 1; // > 1 = kürzere Pausen zwischen den Angriffen
     this.hitSet = new Set();
+    this.heavyT = HEAVY_PAUSE * 0.6; // bis zum nächsten Spezialangriff
+    this.castNo = 0;
     this.witnesses = new Map(); // wer an diesem Kampf beteiligt war (siehe BossSync)
     this.radius = Math.max(0.6, this.rig.length * 0.22);
   }
@@ -681,6 +701,7 @@ export class Boss extends Creature {
     }
     // Starke Könige erholen sich im Kampf: Wer zu wenig austeilt, kommt nicht dagegen an
     if (this.def.regen) this.hp = Math.min(this.maxHp, this.hp + this.def.regen * dt);
+    this.heavyT -= dt;
     // Ziel: Spieler oder nahes Rudelmitglied
     let t = p;
     const near = this.nearestThreat(() => 4, threats);
@@ -689,6 +710,7 @@ export class Boss extends Creature {
     const dx = t.pos.x - this.pos.x, dz = t.pos.z - this.pos.z;
     const d = Math.hypot(dx, dz);
     const reach = this.radius + t.radius + 1.0;
+    this.players = players.filter((o) => !o.down && this.inArena(o));
 
     switch (this.state) {
       case 'chase': {
@@ -701,7 +723,7 @@ export class Boss extends Creature {
           else { this.steer(0, 0, 0, dt); this.face(t, dt, 6); }
         }
         else { this.steer(0, 0, 0, dt); this.face(t, dt, 6); }
-        if (this.nextAtk <= 0) this.chooseAttack(d, reach);
+        if (this.nextAtk <= 0) this.chooseAttack(d, reach, threats);
         break;
       }
       case 'windCharge': {
@@ -753,6 +775,24 @@ export class Boss extends Creature {
         }
         break;
       }
+      case 'cast': {
+        this.stateT -= dt;
+        this.steer(0, 0, 0, dt);
+        if (this.stateT <= 0) {
+          const m = MOVES[this.move], zones = this.zones;
+          this.showImpact(this.move, zones);
+          for (const th of threats) {
+            if (!th.down && inZones(zones, th.pos.x, th.pos.z, th.radius * 0.6)) th.takeHit(Math.round(this.dmg * m.dmg), this);
+          }
+          if (m.then) this.cast(m.then);
+          else {
+            this.state = 'recover';
+            this.stateT = m.rest || 0.8;
+            this.warning = null;
+          }
+        }
+        break;
+      }
       case 'windStomp': {
         this.stateT -= dt;
         this.steer(0, 0, 0, dt);
@@ -790,19 +830,106 @@ export class Boss extends Creature {
     return [a.x + dx * k, a.z + dz * k];
   }
 
-  // Angekündigter Rundumangriff (Stampfen oder Sprung): Mitte, Reichweite, Restzeit
+  // Angekündigter Flächenangriff: Zone und Restzeit. full = rundum gefährlich, also nur weg vom König sicher
   areaAttack() {
     const w = this.warning;
-    if (!w || (this.state !== 'windStomp' && this.state !== 'slam')) return null;
-    return { boss: this, x: w.args[0], z: w.args[2], r: w.args[3], t: w.remaining };
+    if (!w || (this.state !== 'windStomp' && this.state !== 'slam' && this.state !== 'cast')) return null;
+    if (w.shape === 'ring') return { boss: this, x: w.args[0], z: w.args[2], r: w.args[3], t: w.remaining, full: true };
+    const zones = unpackZones(w.args[1]), o = zones[0];
+    return { boss: this, zones, x: o.x, z: o.z, r: o.r, t: w.remaining, full: zones.length === 1 && o.arc >= Math.PI && !o.inner && !o.w };
   }
 
-  chooseAttack(d, reach) {
+  zonesOf(key) {
+    return buildZones(key, this, this.target || this, this.players || [], (x, z) => this.leash(x, z));
+  }
+
+  cast(key) {
+    const m = MOVES[key];
+    this.zones = this.zonesOf(key);
+    this.state = 'cast';
+    this.stateT = m.time;
+    this.move = key;
+    this.castNo++;
+    if (m.heavy) this.heavyT = HEAVY_PAUSE;
+    this.warn('zones', this.pos.y, packZones(this.zones), m.time);
+    this.warning.move = key;
+    this.warning.no = this.castNo;
+    this.announce(key, m.time);
+  }
+
+  // Lohnt sich der Angriff gerade? Vorn wird gezielt, hinten muss schon jemand stehen.
+  useful(key, d, threats) {
+    const m = MOVES[key];
+    if (m.heavy && this.heavyT > 0) return false;
+    if (m.at === 'players') return true;
+    if (!m.dir || m.then) return d < m.r * 0.9;
+    const zones = this.zonesOf(key);
+    return threats.some((th) => !th.down && inZones(zones, th.pos.x, th.pos.z));
+  }
+
+  // Schaden, den dieser König anrichten kann (prüft Meldungen im Koop)
+  canDeal(amount) {
+    return amount === this.dmg || amount === Math.round(this.dmg * 1.3)
+      || Object.values(MOVES).some((m) => amount === Math.round(this.dmg * m.dmg));
+  }
+
+  // Ansage und Ton, bei Gastgeber und Gästen
+  announce(key, time) {
+    const g = this.game, m = MOVES[key];
+    this.castShow = { m, t: 0, time };
+    if (this.dist(g.player) > 30) return;
+    g.audio.bossCue(m.sound, time, !!m.heavy);
+    if (m.name) g.overlay.float(`⚠️ ${m.name}`, this.pos.x, this.pos.y + this.rig.height + 1.2, this.pos.z, 'heavy');
+  }
+
+  showImpact(key, zones) {
+    const g = this.game, m = MOVES[key], strong = m.dmg >= 1.5;
+    this.startAttack();
+    if (this.dist(g.player) > 30) return;
+    g.shake(strong ? 0.7 : 0.25);
+    g.audio.bossHit(m.sound, strong);
+    const n = (strong ? 80 : 32) + zones.length * 8;
+    for (let i = 0; i < n; i++) {
+      const o = zones[i % zones.length], s = o.w ? (Math.random() - 0.5) * o.w : 0;
+      const a = o.heading + (o.w ? 0 : (Math.random() * 2 - 1) * o.arc);
+      const r = o.w ? Math.random() * o.r : o.inner + (o.r - o.inner) * Math.sqrt(Math.random());
+      const x = o.x + Math.sin(a) * r + Math.cos(a) * s, z = o.z + Math.cos(a) * r - Math.sin(a) * s;
+      g.fx.spawn(x, g.world.groundAt(x, z) + 0.15, z, { color: i % 3 ? m.color : 0xffffff, spread: 1.5, vy: (strong ? 5 : 3) * (0.5 + Math.random()), size: strong ? 0.32 : 0.22 });
+    }
+  }
+
+  updateVisual(dt, time) {
+    super.updateVisual(dt, time);
+    const c = this.castShow;
+    if (!c) return;
+    if (this.state !== 'cast') { this.castShow = null; return; }
+    c.t = Math.min(c.time, c.t + dt);
+    // Kraft sammeln: aufblähen, in der Farbe des Angriffs glühen, bei Spezialangriffen Funken
+    const k = c.t / c.time, strong = c.m.dmg >= 1.5;
+    this.rig.inner.scale.setScalar(this.rig.scale * (1 + k * (strong ? 0.16 : 0.06)));
+    tint.set(c.m.color).multiplyScalar((strong ? 0.55 : 0.25) * k * (0.7 + 0.3 * Math.sin(time * (10 + k * 14))));
+    this.material.emissive.add(tint);
+    if (strong && this.dist(this.game.player) < 40 && Math.random() < dt * 40) {
+      const a = Math.random() * Math.PI * 2, r = 3;
+      this.game.fx.spawn(this.pos.x + Math.sin(a) * r, this.pos.y + 0.4 + Math.random() * 1.5, this.pos.z + Math.cos(a) * r,
+        { color: c.m.color, vx: -Math.sin(a) * r * 1.8, vz: -Math.cos(a) * r * 1.8, vy: 0.8, gravity: 0, size: 0.18, life: 0.5 });
+    }
+  }
+
+  chooseAttack(d, reach, threats) {
     const g = this.game, t = this.target;
-    const opts = this.attacks.filter((a) => a !== 'swipe' || d < reach + 1.5);
+    let opts = this.attacks.filter((a) => (MOVES[a] ? this.useful(a, d, threats) : a !== 'swipe' || d < reach + 1.5));
+    // Ein bereiter Spezialangriff kommt öfter dran, sonst nicht zweimal dasselbe hintereinander
+    const heavy = opts.filter((a) => MOVES[a]?.heavy);
+    if (heavy.length && Math.random() < 0.5) opts = heavy;
+    else if (opts.some((a) => a !== this.lastAttack)) opts = opts.filter((a) => a !== this.lastAttack);
     const kind = opts.length ? opts[Math.floor(Math.random() * opts.length)] : 'swipe';
     if (kind === 'swipe' && d > reach + 1.5) { this.nextAtk = 0.3; return; }
-    if (kind === 'charge') {
+    this.lastAttack = kind;
+    if (MOVES[kind]) {
+      if (!MOVES[kind].dir || MOVES[kind].then) this.heading = Math.atan2(t.pos.x - this.pos.x, t.pos.z - this.pos.z);
+      this.cast(kind);
+    } else if (kind === 'charge') {
       this.state = 'windCharge';
       this.stateT = 0.95;
       this.heading = Math.atan2(t.pos.x - this.pos.x, t.pos.z - this.pos.z);
@@ -838,7 +965,7 @@ export class Boss extends Creature {
 
   clearWarning() {
     this.warning = null;
-    if (this.telegraph) this.telegraph.life = 0;
+    for (const it of [this.telegraph || []].flat()) it.life = 0;
     this.telegraph = null;
   }
 

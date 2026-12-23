@@ -25,7 +25,9 @@ try {
     const g = __game;
     g.renderer.render = () => {};
     step(1);
+    // Der Startbildschirm öffnet sich erst nach der Prüfung auf Updates
     document.getElementById('btn-new').click();
+    while (g.mode !== 'create') await new Promise((f) => setTimeout(f, 50));
     document.getElementById('btn-start').click();
     const s = JSON.parse(JSON.stringify(g.s));
     Object.assign(s, { level: 11, food: 5, hunger: 100, partner: { name: 'P', palette: 'sand' },
@@ -82,6 +84,50 @@ try {
       return hits / (6 * pack.length);
     };
     out.hits = ['stomp', 'slam'].map((k) => [share(k, true), share(k, false)]);
+    // Jede Gefahrenzone: Spieler und Rudel auf der sicheren Seite bleiben heil, in der Zone wird es getroffen
+    const { MOVES, inZone, inZones } = await import('/src/moves.js');
+    out.zones = [];
+    for (const key of Object.keys(MOVES)) {
+      for (const safe of [true, false]) {
+        boss.clearWarning();
+        boss.pos.set(a.x, a.h, a.z);
+        boss.vel.set(0, 0, 0);
+        boss.knock.set(0, 0, 0);
+        Object.assign(boss, { air: false, engaged: true, hp: boss.maxHp, heading: 0, target: p, players: [p] });
+        run = [0, 0];
+        p.pos.set(a.x, a.h, a.z + 3);
+        g.packTarget = boss;
+        boss.cast(key);
+        const zones = boss.zones, no = boss.castNo;
+        if (boss.areaAttack().full) break; // Rundumangriffe sind oben geprüft
+        // Nächster Platz für den Spieler: sicher bzw. gefährlich
+        let spot = null;
+        for (let d = 1.6; d < 9 && !spot; d += 0.4) {
+          for (let k = 0; k < 24 && !spot; k++) {
+            const x = a.x + Math.sin(k * Math.PI / 12) * d, z = a.z + Math.cos(k * Math.PI / 12) * d;
+            if (safe ? !inZones(zones, x, z, 0.9) : inZones(zones, x, z, -0.3)) spot = [x, z];
+          }
+        }
+        p.pos.set(spot[0], a.h, spot[1]);
+        // Das Rudel steht in beiden Fällen in der Gefahrenzone
+        const o = zones[0], h = o.heading, r = o.inner ? o.inner + 0.8 : o.arc >= Math.PI && !o.w ? 0 : 2;
+        for (const m of pack) { m.down = false; m.resting = 0; m.hp = m.maxHp; m.windup = 0; m.vel.set(0, 0, 0); m.pos.set(o.x + Math.sin(h) * r, a.h, o.z + Math.cos(h) * r); }
+        const hp = pack.map((m) => m.hp), php = p.hp;
+        p.invuln = 0;
+        for (let f = 0; f < 260 && boss.castNo === no && boss.state === 'cast'; f++) step(1);
+        out.zones.push([key, safe, p.hp < php, pack.filter((m, i) => m.hp < hp[i]).length / pack.length]);
+        p.hp = p.maxHp;
+        p.down = false;
+        p.invuln = 1e9;
+      }
+    }
+    out.edge = [inZone({ x: 0, z: 0, r: 5, inner: 0, heading: 3, arc: 0.5 }, 0, -4), inZone({ x: 0, z: 0, r: 5, inner: 0, heading: 3, arc: 0.5 }, 0, 4), inZone({ x: 0, z: 0, r: 5, inner: 2, heading: 0, arc: Math.PI }, 0, 1),
+      inZone({ x: 0, z: 0, r: 5, heading: Math.PI / 2, w: 2 }, 4, 0.8), inZone({ x: 0, z: 0, r: 5, heading: Math.PI / 2, w: 2 }, 4, 1.2)];
+    // Alle Könige kennen eigene Angriffe, genau einer davon ist ein Spezialangriff
+    const { BOSSES } = await import('/src/data.js');
+    out.sets = BOSSES.map((b) => b.attacks.filter((k) => MOVES[k]));
+    out.heavies = out.sets.map((l) => l.filter((k) => MOVES[k].heavy).length);
+
     // Schwer verletzte greifen nicht an, bleiben beim Spieler und kämpfen nach dem Heilen wieder mit
     boss.clearWarning();
     Object.assign(boss, { air: false, state: 'chase', nextAtk: 1e9, hp: boss.maxHp });
@@ -161,6 +207,13 @@ try {
   console.log('✅ Verletzt-Symbol, Heilung erst für den Spieler, dann für das schwächste Tier');
   for (const [away, stay] of r.hits) assert.ok(away <= 0.1 && stay >= 0.9, JSON.stringify(r.hits));
   console.log('✅ Rudel folgt dem Spieler aus dem Rundumangriff und wird sonst getroffen');
+  // Steht der Spieler gefährlich, trifft es zumindest ihn. Das Rudel umringt den König und steht nur teils in der Zone
+  for (const [key, safe, hit, share] of r.zones) assert.ok(safe ? !hit && share <= 0.15 : hit, JSON.stringify([key, safe, hit, share]));
+  assert.deepEqual(r.edge, [true, false, false, true, false]);
+  assert.deepEqual(r.heavies, [0, 1, 1, 1, 1, 1, 1]);
+  const own = r.sets.flatMap((l) => [...new Set(l)]);
+  assert.equal(new Set(own).size, own.length); // kein König teilt sich einen Angriff
+  console.log(`✅ ${r.zones.filter(([, safe]) => safe).length} Gefahrenzonen: Rudel kommt auf die sichere Seite des Spielers`);
   assert.ok(r.hurt.bites === 0 && r.hurt.others > 0 && r.hurt.dist < 7 && r.healed > 0, JSON.stringify([r.hurt, r.healed]));
   console.log('✅ Schwer verletzte bleiben beim Spieler und kämpfen nach dem Heilen weiter');
   assert.deepEqual(r.back.map(([i, , hp]) => [i, hp]), [[0, 49], [1, 49], [2, 49]]);

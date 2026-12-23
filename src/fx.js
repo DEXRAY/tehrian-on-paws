@@ -91,7 +91,7 @@ export class Overlay {
     el.className = 'floater ' + cls;
     el.textContent = text;
     this.el.appendChild(el);
-    this.floaters.push({ el, x, y, z, t: 0 });
+    this.floaters.push({ el, x, y, z, t: cls === 'heavy' ? -0.9 : 0 }); // Ansagen bleiben länger stehen
   }
 
   marker(text, cls = '') {
@@ -139,10 +139,60 @@ export class Telegraphs {
     this.items = [];
   }
   ring(x, y, z, radius, life) {
-    const g = new THREE.RingGeometry(radius * 0.15, radius, 32);
-    g.rotateX(-Math.PI / 2);
-    const m = new THREE.Mesh(g, this.mat);
-    m.position.set(x, y + 0.08, z);
+    return this.zone(x, y, z, radius, 0, 0, Math.PI, life);
+  }
+  // Gefahrenzone (Kreis, Kegel, Halbkreis, Außenring): heller Rand, die Füllung zeigt die Zeit bis zum Einschlag.
+  // Lange angekündigte Angriffe bekommen zusätzlich eine Lichtwand am Rand.
+  zones(y, list, life) {
+    return list.map(([x, z, r, inner, heading, arc, w]) => this.zone(x, y, z, r, inner, heading, arc, life, w));
+  }
+  zone(x, y, z, radius, inner, heading, arc, life, w = 0) {
+    const strong = life > 1.9;
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      uniforms: { uR: { value: radius }, uIn: { value: inner }, uW: { value: w }, uArc: { value: arc }, uT: { value: 0 }, uTime: { value: 0 },
+        uStrong: { value: strong ? 1 : 0 }, uWall: { value: 0 }, uColor: { value: new THREE.Color(strong ? 0xff2a1a : 0xff4a5a) } },
+      vertexShader: 'varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform float uR, uIn, uW, uArc, uT, uTime, uStrong, uWall; uniform vec3 uColor; varying vec3 vP;
+void main() {
+  float d = length(vP.xz), off = abs(atan(vP.x, vP.z)), a;
+  vec3 c = uColor;
+  if (uWall > 0.5) {
+    float h = clamp(vP.y / 1.7, 0.0, 1.0);
+    a = (1.0 - h) * (1.0 - h) * (0.25 + 0.5 * uT) * (0.8 + 0.2 * sin(uTime * 16.0));
+    c = mix(c, vec3(1.0, 0.75, 0.3), 0.5 * h);
+  } else {
+    float edge;
+    if (uW > 0.0) {
+      d = vP.z;
+      edge = min(min(d, uR - d), uW * 0.5 - abs(vP.x));
+      if (edge < 0.0) discard;
+    } else {
+    if (d > uR || d < uIn) discard;
+    edge = min(uR - d, uIn > 0.0 ? d - uIn : 99.0);
+    if (uArc < 3.14) { float s = uArc - off; if (s < 0.0) discard; edge = min(edge, d * sin(min(s, 1.57))); }
+    }
+    float fill = step(d, mix(uIn, uR, uT));
+    a = 0.2 + 0.24 * fill + 0.08 * sin(uTime * 14.0);
+    if (uStrong > 0.5) a += 0.14 * step(0.5, fract(d * 0.7 - uTime * 1.2));
+    float rim = 1.0 - smoothstep(0.08, 0.2, edge);
+    a = mix(a, 0.92, rim);
+    c = mix(c, vec3(1.0, 0.9, 0.6), rim * 0.6);
+  }
+  gl_FragColor = vec4(c, a);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`,
+    });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(radius * 2, radius * 2).rotateX(-Math.PI / 2), mat);
+    m.position.set(x, y + 0.1, z);
+    m.rotation.y = heading;
+    if (strong && !w) {
+      const wallMat = mat.clone();
+      wallMat.uniforms.uWall.value = 1;
+      const wall = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 1.7, 64, 1, true, -arc, arc * 2).translate(0, 0.85, 0), wallMat);
+      m.add(wall);
+    }
     this.scene.add(m);
     const it = { m, life, max: life };
     this.items.push(it);
@@ -165,15 +215,19 @@ export class Telegraphs {
     for (let i = this.items.length - 1; i >= 0; i--) {
       const it = this.items[i];
       it.life -= dt;
-      if (it.life <= 0) {
-        this.scene.remove(it.m);
-        it.m.geometry.dispose();
-        this.items.splice(i, 1);
-      }
+      it.m.traverse((o) => {
+        const u = o.material.uniforms;
+        if (u) { u.uT.value = 1 - Math.max(0, it.life) / it.max; u.uTime.value = time % 1000; }
+      });
+      if (it.life <= 0) { this.drop(it); this.items.splice(i, 1); }
     }
   }
+  drop(it) {
+    this.scene.remove(it.m);
+    it.m.traverse((o) => { o.geometry.dispose(); if (o.material !== this.mat) o.material.dispose(); });
+  }
   clear() {
-    for (const it of this.items) { this.scene.remove(it.m); it.m.geometry.dispose(); }
+    for (const it of this.items) this.drop(it);
     this.items = [];
   }
 }

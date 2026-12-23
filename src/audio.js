@@ -89,6 +89,34 @@ export class Audio {
     this.fall.gain.setTargetAtTime(k * k * 0.5, c.currentTime, 0.3);
   }
 
+  // Ansage eines Angriffs: anschwellender Ton, passend zum König. heavy = Spezialangriff mit Alarm
+  bossCue(kind, time, heavy) {
+    if (this.muted || !this.ctx) return;
+    const v = heavy ? 0.22 : 0.1;
+    switch (kind) {
+      case 'wood': this.tone(150, 0.25, 'triangle', v * 1.6, 60); this.tone(190, 0.25, 'triangle', v * 1.6, 60, 0.2); break;
+      case 'earth': this.tone(55, time, 'sawtooth', v, 45); break;
+      case 'croak': for (let i = 0; i < (heavy ? 6 : 2); i++) this.tone(120 + i * 12, 0.14, 'sawtooth', v, -50, i * 0.2); break;
+      case 'fire': this.tone(90, time, 'sawtooth', v * 0.8, 260); break;
+      case 'ice': for (let i = 0; i < 7; i++) this.tone(1400 + i * 170, 0.22, 'sine', v * 0.5, 0, i * time / 8); this.tone(70, time, 'triangle', v, 40); break;
+      case 'gong': this.tone(110, 1.6, 'sine', v * 1.6); this.tone(277, 1.2, 'sine', v * 0.7); this.tone(415, 0.9, 'sine', v * 0.4); break;
+      case 'shadow': this.tone(70, time, 'sawtooth', v, 70); this.tone(74, time, 'sawtooth', v, 70); break;
+      default: this.tone(260, 0.3, 'triangle', v, 240); break;
+    }
+    // Alarm wird bis zum Einschlag schneller
+    if (heavy) for (let t = 0, gap = 0.5; t < time - 0.1; t += gap, gap = Math.max(0.12, gap * 0.8)) this.tone(587, 0.09, 'square', 0.09, 0, t);
+  }
+
+  // Einschlag
+  bossHit(kind, strong) {
+    if (this.muted || !this.ctx) return;
+    const v = strong ? 0.5 : 0.28;
+    this.noise(strong ? 0.8 : 0.3, v, { fire: 1400, ice: 3200, whoosh: 1800, shadow: 700 }[kind] || 350);
+    this.tone(strong ? 70 : 100, strong ? 0.7 : 0.25, 'sine', v, -40);
+    if (kind === 'ice') [2100, 1700, 1300].forEach((f, i) => this.tone(f, 0.15, 'triangle', 0.1, -300, i * 0.05));
+    if (kind === 'gong') this.tone(196, 1.2, 'sine', v * 0.5);
+  }
+
   play(name) {
     if (this.muted || !this.ctx) return;
     const now = performance.now();

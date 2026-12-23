@@ -94,7 +94,7 @@ Für die Tests müssen ein lokaler Webserver, Playwright und Chromium verfügbar
 - `node tools/families_coop_test.mjs http://127.0.0.1:8000/` prüft den Bosskampf und die Spielstände in
   zwei Browserprofilen mit lokalem Nachrichtentransport. Optional kann `CHROMIUM` den Pfad zum Browser
   angeben. Mit `RENDER=1` wird auch die 3D-Szene während des Tests gezeichnet.
-- `node tools/heal_test.mjs http://127.0.0.1:8000/` prüft Heilung, Verletzt-Symbol, Ausweichen, Rückkehr und Klettern des Rudels.
+- `node tools/heal_test.mjs http://127.0.0.1:8000/` prüft Heilung, Verletzt-Symbol, Ausweichen, Gefahrenzonen, Rückkehr und Klettern des Rudels.
 - `node tools/loot_coop_test.mjs http://127.0.0.1:8000/` prüft mit drei Spielern geteilte Beute, Siege pro Familie und
   offene Gebiete.
 - `node tools/coop_family_test.mjs http://127.0.0.1:8000/` prüft mit drei Spielern, dass alle dieselben
@@ -175,6 +175,19 @@ Alle Bilder und Texturen werden beim Laden im Code erzeugt, es gibt keine Bildda
 - **Klettern**: Dein Rudel springt dir auch steile Kanten hinauf nach.
 - **Rundumangriffe**: Stampft ein König auf oder springt er, erscheint ein Warnkreis. Läufst du heraus, folgt dir dein Rudel
   in Sicherheit. Bleibst du am König stehen, greift es weiter an und wird mit getroffen.
+- **Gefahrenzonen**: Kegel, Halbkreise, Ringe, Bahnen und Einschlagkreise leuchten am Boden, die Füllung zeigt die Zeit bis zum Einschlag. Stehst du
+  auf der sicheren Seite, kommt dein Rudel dorthin. **Spezialangriffe** haben Namen, Alarmton und Lichtwand. Sie brauchen
+  lange, treffen aber sehr hart.
+
+  | König | Eigene Angriffe | Spezialangriff |
+  |---|---|---|
+  | Kronengeweih | Geweihgabel aus zwei Kegeln, Geweihschwung, Huftritt nach hinten | – |
+  | Borstenbart | Hauerstoß im Kegel, drei Ackerfurchen | Wühlbeben rundum |
+  | Quaksus | lange, schmale Zunge, Schlammblasen unter allen Spielern | Sumpfnebel: nur ganz nah am König sicher |
+  | Glutschuppe | Feueratem vorn, Schwanzfeger hinten, Lavakreuz, das sich dreht | Glutsturm, riesiger Feuerkegel |
+  | Frostpranke | Prankenhieb links, dann rechts, Eiszapfen in zwei Wellen | Eisbeben rundum |
+  | Moospanzer | Blütenwirbel erst innen, dann außen, Windmühle aus vier Kegeln | Panzerbeben, riesig und langsam |
+  | Schattenpranke | Doppelkegel vorn und hinten, dann seitlich, gekreuzte Krallenspuren | Schattenkreis: erst vordere, dann hintere Hälfte |
 - **Aufgaben**, Glückspilze zum Sammeln, vereinzelte Beerensträucher, ein Tag-Nacht-Wechsel mit Glühwürmchen
   und ein Mäusesprung (Sprungangriff, auch direkt aus dem Schleichen – unbemerkt gibt es einen
   Überraschungsbonus).
@@ -235,6 +248,8 @@ Auf Tablets und Handys erscheinen automatisch ein Joystick und Touch-Knöpfe.
 | `src/gfx.js` | Die 5 Grafikstufen |
 | `src/decor.js` | Bäume, Pflanzen, Pilze, Höhlen |
 | `src/world.js` | Gelände, Biome, Dornenhecken, Minikarte |
+| `src/moves.js` | Angriffe der Könige: Zonen, Zeiten, Schaden, Folgen |
+| `src/food.js` | Aussehen der fallengelassenen Beute |
 | `src/entities.js` | Tier-KI (Flucht, Angriff, Rudel, Bosse) |
 | `src/player.js` | Spielfigur |
 | `src/families.js` | Spielstände pro Familie und Übernahme des früheren Spielstands |
