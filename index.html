@@ -71,15 +71,23 @@
       <div class="logo">🐾 Tehrian <span>on</span> Paws 🐾</div>
       <div class="subtitle">Ein kuscheliges Rudel-Abenteuer</div>
       <div class="menu">
-        <button id="btn-continue" class="big hidden">▶ Familie wählen</button>
-        <button id="btn-new" class="big">✨ Neues Abenteuer</button>
-        <button id="btn-coop" class="big">🐾 Zusammen spielen</button>
-        <button id="btn-gfx-title">🎨 Grafik</button>
-        <button id="btn-help-title">❓ Steuerung</button>
-        <button id="btn-sound-title">🔊 Ton: An</button>
+        <div>
+          <button id="btn-continue" class="big hidden">▶ Familie wählen</button>
+          <button id="btn-new" class="big">✨ Neues Abenteuer</button>
+          <button id="btn-coop" class="big">🐾 Zusammen spielen</button>
+        </div>
+        <div>
+          <button id="btn-gfx-title">🎨 Grafik</button>
+          <button id="btn-help-title">❓ Steuerung</button>
+          <button id="btn-sound-title">🔊 Ton: An</button>
+        </div>
       </div>
       <div class="foot">Jedes neue Abenteuer bekommt einen eigenen Spielstand.</div>
       <div id="ios-hint" class="foot hidden">📱 Tipp: Teilen → „Zum Home-Bildschirm“ startet das Spiel im Vollbild.</div>
+      <div id="version">
+        <span>Version <time id="version-time"></time></span>
+        <span id="version-status" role="status"></span>
+      </div>
     </div>
   </div>
 

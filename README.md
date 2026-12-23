@@ -83,6 +83,9 @@ python3 -m http.server 8000
 
 Danach im Browser `http://localhost:8000` öffnen.
 
+Mit Playwright und Chromium prüft `node tools/version_test.mjs http://127.0.0.1:8000/` die
+Versionsanzeige, den Offline-Fall und die Aktualisierung beim Spielstart.
+
 ### Veröffentlichen
 
 GitHub Pages veröffentlicht die Seite aus dem Branch `gh-pages`. Nach Änderungen an `main` wird er so
@@ -205,6 +208,11 @@ Auf Tablets und Handys erscheinen automatisch ein Joystick und Touch-Knöpfe.
 
 ## Updates und Leistung
 
+- **Version auf dem Startbildschirm** zeigt, wann die geladene Spielversion erstellt wurde.
+  Datum und Uhrzeit entsprechen der Ortszeit deines Geräts. **✓ Aktuell** bedeutet, dass die
+  Versionskennung mit der veröffentlichten Version übereinstimmt. Bei **Update verfügbar**
+  lädt das Spiel die neue Version beim nächsten Spielstart. Auch ohne Verbindung bleibt der
+  Zeitstempel der geladenen Version sichtbar.
 - **Automatische Aktualisierung:** Beim Start eines neuen Abenteuers und beim Weiterspielen prüft das Spiel
   kurz (höchstens 2,5 Sekunden), ob eine neue Version veröffentlicht wurde. Wenn ja, lädt es nur die geänderten
   Dateien frisch, startet neu und macht direkt weiter. Ohne Internet wird einfach weitergespielt.

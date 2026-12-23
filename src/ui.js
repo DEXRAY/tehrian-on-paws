@@ -7,7 +7,8 @@ import { storage } from './storage.js';
 import { IS_TOUCH, IS_IOS, IS_STANDALONE } from './device.js';
 import { GFX_LEVELS, GFX_LEVEL, DEFAULT_GFX, setGfxLevel } from './gfx.js';
 import { K, keys } from './keys.js';
-import { checkForUpdate, applyUpdate } from './update.js';
+import { BUILD } from './version.js';
+import { getPublishedVersion, checkForUpdate, applyUpdate } from './update.js';
 import { EMOTES, MAX_PLAYERS } from './coop.js';
 import { normalizeCode, isValidCode } from './net.js';
 
@@ -31,6 +32,7 @@ export class UI {
     this.bindCoop();
     this.setupTouch();
     this.adaptTexts();
+    this.setupVersion();
     this.showScreen('title');
   }
 
@@ -44,6 +46,7 @@ export class UI {
     if (name === 'title') {
       this.game.mode = 'title';
       $('btn-continue').classList.toggle('hidden', !this.game.hasSave());
+      this.refreshVersion();
       this.showHUD(false);
     }
     if (name === 'pause') {
@@ -250,6 +253,37 @@ export class UI {
       for (const id of ['btn-menu', 'btn-quests-m', 'minimap-wrap']) $(id).title = $(id).title.replace(/ \(.*\)$/, '');
       $('hud-food').title = 'Futter in den Pfoten';
     }
+  }
+
+  setupVersion() {
+    // stamp_version.py schreibt den Erstellungszeitpunkt in UTC (JJJJMMTT-HHMMSS).
+    const iso = BUILD.replace(/(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)/, '$1-$2-$3T$4:$5:$6Z');
+    const time = $('version-time');
+    time.dateTime = iso;
+    time.textContent = new Date(iso).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'medium' });
+    time.title = `Versionskennung ${BUILD} (UTC)`;
+    const refresh = () => {
+      if (this.open === 'title' && !document.hidden) this.refreshVersion();
+    };
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('online', refresh);
+    window.addEventListener('offline', refresh);
+  }
+
+  async refreshVersion() {
+    const status = $('version-status');
+    status.dataset.state = '';
+    status.textContent = 'Wird geprüft …';
+    const info = navigator.onLine ? await getPublishedVersion() : null;
+    if (!navigator.onLine) status.textContent = 'Offline';
+    else if (!info) status.textContent = 'Prüfung nicht möglich';
+    else if (info.version === BUILD) {
+      status.dataset.state = 'current';
+      status.textContent = '✓ Aktuell';
+    } else if (info.version > BUILD) {
+      status.dataset.state = 'update';
+      status.textContent = 'Update verfügbar';
+    } else status.textContent = 'Lokale Version neuer';
   }
 
   // Vor dem Spielstart nach einer neuen Version suchen und sie gegebenenfalls laden

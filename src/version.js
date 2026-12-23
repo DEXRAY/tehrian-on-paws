@@ -1,10 +1,10 @@
 // Automatisch erzeugt von tools/stamp_version.py – nicht von Hand ändern.
-export const BUILD = '20261223-104259';
+export const BUILD = '20261223-105327';
 export const FILES = {
  "icons/icon-180.png": "48001b48143f",
  "icons/icon-192.png": "5d54f99b80cf",
  "icons/icon-512.png": "93cb190a2410",
- "index.html": "e4e1190a2689",
+ "index.html": "37dd7670aa35",
  "manifest.webmanifest": "d6ca42b7631d",
  "src/audio.js": "10215b284d7b",
  "src/boss-sync.js": "57621e05a9eb",
@@ -36,12 +36,12 @@ export const FILES = {
  "src/seethrough.js": "fe5bc4cb8b6b",
  "src/smooth.js": "5fce146fdb39",
  "src/storage.js": "eb40e46f1426",
- "src/ui.js": "22f4ea5ee647",
- "src/update.js": "bdf398f7d88e",
+ "src/ui.js": "bf3faf246768",
+ "src/update.js": "9a34afaae0d7",
  "src/util.js": "81756853f445",
  "src/voxel.js": "11fcdb107c61",
  "src/world.js": "3ab245a25aa1",
- "style.css": "14b54457d075",
+ "style.css": "a967ed4a5c50",
  "vendor/jsm/math/SimplexNoise.js": "99e6a6d07171",
  "vendor/jsm/objects/Sky.js": "ff195e6dad45",
  "vendor/jsm/postprocessing/EffectComposer.js": "d33348115de3",
