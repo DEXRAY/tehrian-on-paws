@@ -623,19 +623,6 @@ export function makeLuckyShroomGeometry() {
   return b.geometry(U);
 }
 
-export function makeFoodGeometry() {
-  // Futterbündel: Blattpäckchen mit Beere
-  const b = new VoxBuilder();
-  bm(b, -1.6, 0, -1.6, 1.6, 1.8, 1.6, 0x5aa83c);
-  bm(b, -1.2, 1.8, -1.2, 1.2, 2.3, 1.2, 0x6cba4a);
-  bm(b, -1.7, 0.7, -0.3, 1.7, 1.1, 0.3, 0xb8864a);
-  bm(b, -0.3, 0.7, -1.7, 0.3, 1.1, 1.7, 0xb8864a);
-  bm(b, -0.6, 2.3, -0.6, 0.6, 3.2, 0.6, 0xe8324a);
-  bm(b, -0.2, 3.2, -0.2, 0.2, 3.8, 0.2, 0x4a8a2a);
-  bm(b, 0.2, 3.5, -0.2, 1.2, 3.8, 0.3, 0x6cba4a);
-  return b.geometry(U);
-}
-
 export function makeCloudGeometry(seed) {
   const rnd = mulberry32(seed);
   const b = new VoxBuilder('cloud');

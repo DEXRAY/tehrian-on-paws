@@ -9,8 +9,8 @@ import {
   PLAYABLE, PALETTES, WILD, BOSSES, BIOMES, QUESTS, SPECIES_UNLOCK, KID_NAMES, PARTNER_NAMES,
   areaOpen, foodCapacity, shareHeal, xpForLevel, kidSlotsForLevel, PARTNER_LEVEL, biteDamage, packDamage,
 } from './data.js';
-import { makeFoodGeometry } from './decor.js';
-import { sharedMaterial, focusUniform } from './models.js';
+import { createFood, animateFood } from './food.js';
+import { focusUniform } from './models.js';
 import { weightedPick, angleDiff, clamp, smoothstep, escapeText } from './util.js';
 import { storage } from './storage.js';
 import { LOW_DETAIL, IS_TOUCH } from './device.js';
@@ -88,7 +88,6 @@ export class Game {
     this.fx = new Particles(this.scene);
     this.overlay = new Overlay(document.getElementById('overlay'), this.camera);
     this.telegraphs = new Telegraphs(this.scene);
-    this.foodGeo = makeFoodGeometry();
 
     this.meta = loadMeta();
     this.mode = 'title';
@@ -644,8 +643,7 @@ export class Game {
   }
 
   addFood({ id, x, z, vx, vz, t }) {
-    const mesh = new THREE.Mesh(this.foodGeo, sharedMaterial);
-    mesh.castShadow = true;
+    const mesh = createFood(id);
     const f = { id, mesh, x, z, vx, vz, y: this.world.groundAt(x, z) + 0.6, vy: 4, t };
     mesh.position.set(x, f.y, z);
     this.scene.add(mesh);
@@ -661,6 +659,7 @@ export class Game {
 
   collectFood(f) {
     this.dropFood(f);
+    this.fx.burst(f.x, f.y + 0.6, f.z, 7, { colors: [0xffe08a, 0xffffff, 0xffb85c], spread: 2.4, up: 3, size: 0.09 });
     this.s.food++;
     this.audio.play('pickup');
     this.overlay.float('+1 🍖', f.x, f.y + 0.8, f.z, 'pickup');
@@ -684,8 +683,7 @@ export class Game {
         const g = Math.max(this.world.groundAt(f.x, f.z), WATER_Y - 0.1);
         if (f.y < g) { f.y = g; f.vy = 0; f.vx = 0; f.vz = 0; }
       }
-      f.mesh.position.set(f.x, f.y + Math.sin(this.time * 3 + i) * 0.06 + 0.05, f.z);
-      f.mesh.rotation.y += dt * 1.5;
+      animateFood(f, this.time, dt);
       const d = Math.hypot(p.pos.x - f.x, p.pos.z - f.z);
       if (d < 1.3 && f.t > 0.4 && !p.down) {
         if (this.s.food < this.foodCap()) {
