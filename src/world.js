@@ -705,6 +705,7 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
     };
     const lists = {};
     const TREES = new Set(['oak', 'oak2', 'pine', 'snowpine', 'birch', 'deadtree', 'cactus', 'cherry', 'bamboo', 'jungletree', 'palm']);
+    let berries = 0;
     const add = (type, x, z, y, rot, s) => {
       if (GFX.grass > 0 && type === 'grass') return; // Grasbüschel ersetzt das Grasmeer
       // Neue Pfade und Hecken dürfen in den alten Gebieten Platz schaffen
@@ -712,6 +713,8 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
       if (this.smooth && y !== WATER_Y - 0.05) y = this.groundAt(x, z);
       // Auf dem Handy etwa jede zweite kleine Pflanze weglassen (spart Grafikleistung)
       if (this.low && !TREES.has(type) && !((DECOR_INFO[type] || {}).r > 0) && hash2(Math.floor(x * 7), Math.floor(z * 7), 991) < 0.45) return;
+      // Nur jeder vierte Beerenstrauch trägt Früchte, die übrigen sind einfache Büsche
+      if (type === 'berrybush' && berries++ % 4) type = 'bush';
       (lists[type] || (lists[type] = [])).push([x, y, z, rot, s]);
     };
     const STEP = 2;

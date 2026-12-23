@@ -87,7 +87,7 @@ export class BossSync {
   showWarning(b, { shape, args, remaining }) {
     if (shape !== 'ring' && shape !== 'line') return;
     if (!Array.isArray(args) || args.length !== (shape === 'ring' ? 4 : 6)
-      || !args.every(finite) || !finite(remaining) || remaining <= 0 || remaining > 1) return;
+      || !args.every(finite) || !finite(remaining) || remaining <= 0 || remaining > 1.5) return;
     b.warn(shape, ...args, remaining);
   }
 

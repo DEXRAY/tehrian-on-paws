@@ -232,8 +232,19 @@ export class Creature {
     }
   }
 
+  // Symbol über schwer verletzten Tieren
+  showHurt(on) {
+    if (on && !this.hurtMarker) {
+      this.hurtMarker = this.game.overlay.marker('💔', 'hurt-mark');
+      this.hurtMarker.target = this;
+      this.hurtMarker.offset = this.tag ? 0.75 : 0.1;
+    }
+    if (this.hurtMarker) this.hurtMarker.visible = on;
+  }
+
   remove() {
     this.alive = false;
+    if (this.hurtMarker) { this.game.overlay.removeMarker(this.hurtMarker); this.hurtMarker = null; }
     if (this.marker) this.game.overlay.removeMarker(this.marker);
     if (this.fearMarker) { this.game.overlay.removeMarker(this.fearMarker); this.fearMarker = null; }
     this.game.scene.remove(this.root);
@@ -468,6 +479,12 @@ export class Creature {
     }
     const T = g.packTarget;
     if (T && T.alive && !T.down && T.dist(p) < 30 && !p.down) {
+      const area = T.kind === 'boss' && T.areaAttack();
+      if (area && leadsAway(p, area)) {
+        this.windup = 0;
+        this.retreat(dt, area, p);
+        return;
+      }
       this.fightStep(dt, T, this.dmg, this.kind === 'kid' ? 1.3 : 1.05, this.chaseSpeed);
       return;
     }
@@ -495,6 +512,32 @@ export class Creature {
     }
     this.crouch = p.crouch;
     if (p.happy > 0 && dp < 8) this.happy = 0.3;
+  }
+
+  // Rundumangriff: zum Spieler in Sicherheit laufen, aber nicht quer durch die Gefahrenzone
+  retreat(dt, area, p) {
+    const ox = this.pos.x - area.x, oz = this.pos.z - area.z, d = Math.hypot(ox, oz) || 0.01;
+    const nx = ox / d, nz = oz / d; // weg von der Mitte
+    // Sammelplatz neben dem Spieler, auf der vom König abgewandten Seite
+    const px = p.pos.x - area.x, pz = p.pos.z - area.z, pd = Math.hypot(px, pz) || 0.01;
+    const side = ((this.slot || 0) - 3) * 0.7;
+    const tx = p.pos.x + (px / pd) * 0.8 - (pz / pd) * side, tz = p.pos.z + (pz / pd) * 0.8 + (px / pd) * side;
+    let dx = tx - this.pos.x, dz = tz - this.pos.z;
+    const far = Math.hypot(dx, dz);
+    if (far < 0.8) { this.steer(0, 0, 0, dt); this.face(area.boss, dt, 8); return; }
+    dx /= far; dz /= far;
+    const edge = area.r + this.radius + 0.7;
+    const along = dx * nx + dz * nz; // > 0: Weg führt nach außen
+    if (d < edge) {
+      // Strecke bis zum Rand in Laufrichtung. Reicht die Zeit nicht, den kürzesten Weg nach draußen nehmen.
+      const b = d * along, exit = -b + Math.sqrt(Math.max(0, b * b + edge * edge - d * d));
+      if (exit > Math.max(0, area.t - 0.2) * this.chaseSpeed * 0.8) { dx = nx; dz = nz; }
+    } else if (along < 0 && d * d - (d * along) ** 2 < edge * edge && far > -d * along) {
+      // Der gerade Weg führt durch die Zone: außen herum
+      const turn = nx * dz - nz * dx >= 0 ? 1 : -1;
+      dx = -nz * turn + nx * 0.25; dz = nx * turn + nz * 0.25;
+    }
+    this.steer(dx, dz, this.chaseSpeed, dt, 14);
   }
 
   thinkBaby(dt) {
@@ -525,6 +568,18 @@ export class Creature {
     }
   }
 }
+
+// So viele Radien muss der Spieler von einem Rundumangriff weg sein, damit ihm das Rudel folgt
+const SAFE = 1.5;
+const LEASH = 13; // so weit entfernt sich ein König von der Mitte seiner Arena
+// Der Spieler ist weit genug weg oder rennt gerade deutlich aus der Gefahrenzone heraus.
+// Bleibt er am König stehen, greift das Rudel weiter an und wird mit getroffen.
+function leadsAway(p, area) {
+  const dx = p.pos.x - area.x, dz = p.pos.z - area.z, d = Math.hypot(dx, dz) || 0.01;
+  return d >= area.r * SAFE || (dx * p.vel.x + dz * p.vel.z) / d > p.runSpeed * 0.5;
+}
+// Stark verletzt: weniger als die Hälfte der Lebenspunkte
+export const isHurt = (c) => !c.down && !c.resting && c.hp < c.maxHp / 2;
 
 // ---------------------------------------------------------------------------
 // Bosse
@@ -598,7 +653,13 @@ export class Boss extends Creature {
     switch (this.state) {
       case 'chase': {
         this.nextAtk -= dt;
-        if (d > reach) this.steer(dx, dz, this.def.walk * 2.4, dt, 6);
+        if (d > reach) {
+          // Der König verlässt seinen Steinkreis nicht. Sonst bräche der Kampf ab, wenn man vor ihm wegläuft.
+          const [gx, gz] = this.leash(t.pos.x, t.pos.z);
+          const mx = gx - this.pos.x, mz = gz - this.pos.z;
+          if (Math.hypot(mx, mz) > 0.5) this.steer(mx, mz, this.def.walk * 2.4, dt, 6);
+          else { this.steer(0, 0, 0, dt); this.face(t, dt, 6); }
+        }
         else { this.steer(0, 0, 0, dt); this.face(t, dt, 6); }
         if (this.nextAtk <= 0) this.chooseAttack(d, reach);
         break;
@@ -628,7 +689,7 @@ export class Boss extends Creature {
           }
         }
         if (Math.random() < dt * 30) g.fx.spawn(this.pos.x, this.pos.y + 0.1, this.pos.z, { color: 0xd8c8a8, spread: 2, up: 1.5, size: 0.2 });
-        if (this.stateT <= 0 || this.blocked || homeD > 17) {
+        if (this.stateT <= 0 || this.blocked || (homeD > LEASH + 2 && Math.sin(this.heading) * (this.pos.x - a.x) + Math.cos(this.heading) * (this.pos.z - a.z) > 0)) {
           this.vel.set(0, 0, 0);
           this.state = 'recover';
           this.stateT = 1.1;
@@ -682,6 +743,20 @@ export class Boss extends Creature {
     }
   }
 
+  // Nächster Punkt zum Ziel innerhalb des Steinkreises
+  leash(x, z) {
+    const a = this.arena, dx = x - a.x, dz = z - a.z, d = Math.hypot(dx, dz);
+    const k = d > LEASH ? LEASH / d : 1;
+    return [a.x + dx * k, a.z + dz * k];
+  }
+
+  // Angekündigter Rundumangriff (Stampfen oder Sprung): Mitte, Reichweite, Restzeit
+  areaAttack() {
+    const w = this.warning;
+    if (!w || (this.state !== 'windStomp' && this.state !== 'slam')) return null;
+    return { boss: this, x: w.args[0], z: w.args[2], r: w.args[3], t: w.remaining };
+  }
+
   chooseAttack(d, reach) {
     const g = this.game, t = this.target;
     const opts = this.attacks.filter((a) => a !== 'swipe' || d < reach + 1.5);
@@ -698,13 +773,14 @@ export class Boss extends Creature {
       this.warn('ring', this.pos.x + Math.sin(this.heading) * reach * 0.6, this.pos.y, this.pos.z + Math.cos(this.heading) * reach * 0.6, reach, 0.6);
     } else if (kind === 'stomp') {
       this.state = 'windStomp';
-      this.stateT = 0.8;
-      this.atkT = 0.8;
-      this.warn('ring', this.pos.x, this.pos.y, this.pos.z, 4.2, 0.8);
+      // Lang genug, dass der Spieler sein Rudel herausführen kann
+      this.stateT = 1.1;
+      this.atkT = 1.1;
+      this.warn('ring', this.pos.x, this.pos.y, this.pos.z, 4.2, 1.1);
     } else if (kind === 'slam') {
-      const tx = t.pos.x, tz = t.pos.z;
-      const T = 1.0;
-      this.vy = 14;
+      const [tx, tz] = this.leash(t.pos.x, t.pos.z);
+      const T = 1.25; // Flugzeit = Vorwarnung
+      this.vy = 14 * T;
       this.air = true;
       this.vel.set((tx - this.pos.x) / T, 0, (tz - this.pos.z) / T);
       this.heading = Math.atan2(tx - this.pos.x, tz - this.pos.z);

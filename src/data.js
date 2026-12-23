@@ -304,25 +304,25 @@ export const BOSSES = [
     key: 'monitor', title: 'Glutschuppe', subtitle: 'Königin der Glutschlucht', model: 'lizard', size: 2.2,
     params: { monitor: true },
     c: { main: 0xd2683a, belly: 0xffd890, dark: 0x8a3a1e, spot: 0xffe066, eye: 0x1a1420 },
-    hp: 3200, dmg: 34, tempo: 1.3, regen: 24, walk: 2.6, run: 12.5, xp: 600, food: 6, level: 9, attacks: ['charge', 'swipe', 'charge'],
+    hp: 3000, dmg: 34, tempo: 1.3, regen: 20, walk: 2.6, run: 12.5, xp: 600, food: 6, level: 9, attacks: ['charge', 'swipe', 'charge'],
   },
   {
     key: 'polarbear', title: 'Frostpranke', subtitle: 'König der Frostgipfel', model: 'quad', size: 2.1,
     params: { bodyW: 10, bodyH: 8, bodyL: 13, legH: 4.5, legW: 3.2, headW: 8.5, headH: 7.5, headL: 7.5, snoutL: 3, snoutW: 4.4, snoutH: 3.2, ears: 'round', earH: 2.4, tail: 'short', tailL: 2 },
     c: { main: 0xf6f8fc, belly: 0xffffff, dark: 0xc8d2e0, nose: 0x1a1a22, inner: 0xd8dfe8, tip: 0xe6ecf4 },
-    hp: 5200, dmg: 42, tempo: 1.4, regen: 85, families: 3, walk: 2.2, run: 10, xp: 900, food: 8, level: 11, attacks: ['slam', 'charge', 'swipe'],
+    hp: 5200, dmg: 42, tempo: 1.4, regen: 92, families: 3, walk: 2.2, run: 10, xp: 900, food: 8, level: 11, attacks: ['slam', 'charge', 'swipe'],
   },
   {
     key: 'turtle', title: 'Moospanzer', subtitle: 'Uralter Hüter des Kirschblütengartens', model: 'turtle', size: 2.5,
     params: { garden: true },
     c: { main: 0x6a7a52, belly: 0xd8c890, dark: 0x46553a, skin: 0x8a9a6a, eye: 0x1a1420, moss: 0x7ab04a, bloom: 0xffb0d0 },
-    hp: 6200, dmg: 47, tempo: 1.45, regen: 95, families: 3, walk: 1.9, run: 11, xp: 1300, food: 9, level: 13, attacks: ['slam', 'stomp', 'charge'], swim: true,
+    hp: 6200, dmg: 47, tempo: 1.45, regen: 120, families: 3, walk: 1.9, run: 11, xp: 1300, food: 9, level: 13, attacks: ['slam', 'stomp', 'charge'], swim: true,
   },
   {
     key: 'jaguar', title: 'Schattenpranke', subtitle: 'Königin des Lianendschungels', model: 'quad', size: 2.05,
     params: { bodyW: 8, bodyH: 7, bodyL: 14, legH: 5, legW: 2.8, headW: 8.5, headH: 7.5, headL: 7, snoutL: 2.6, snoutW: 4.6, snoutH: 3.2, ears: 'round', earH: 2.4, tail: 'thin', tailL: 11, pattern: 'spots', cheeks: true },
     c: { main: 0xe8a83a, belly: 0xfff0d2, dark: 0x3a2412, nose: 0x3a1c1c, inner: 0xffdca8, tip: 0x2c1a0e, spot: 0x3a2412 },
-    hp: 7200, dmg: 52, tempo: 1.5, regen: 108, families: 3, walk: 2.8, run: 13.5, xp: 1800, food: 10, level: 15, attacks: ['charge', 'swipe', 'slam', 'charge'],
+    hp: 7200, dmg: 52, tempo: 1.5, regen: 124, families: 3, walk: 2.8, run: 13.5, xp: 1800, food: 10, level: 15, attacks: ['charge', 'swipe', 'slam', 'charge'],
   },
 ];
 
@@ -402,6 +402,28 @@ export const PARTNER_NAMES = ['Luna', 'Rubin', 'Ronja', 'Bodo', 'Mira', 'Fenja',
 export function areaOpen(beaten, b) {
   if (b === 0 || beaten[b - 1] || beaten[b]) return true;
   return b >= 4 && b + 1 < BOSSES.length && areaOpen(beaten, b + 1);
+}
+
+// Futter in den Pfoten: reicht auch als Vorrat zum Heilen des Rudels im Kampf
+export function foodCapacity(level) {
+  return Math.round(2.5 * (3 + Math.floor(level / 2)));
+}
+export const FOOD_HEAL = 0.25; // Ein Futter heilt ein Viertel des Lebens
+// Heilung verteilen: zuerst das Spielertier, der Rest geht an das am schlimmsten verletzte Familienmitglied
+// (und was dann noch übrig ist, an das nächste). Gibt die geheilten Tiere mit ihren Lebenspunkten zurück.
+export function shareHeal(player, pack, share = FOOD_HEAL) {
+  const healed = [];
+  const lack = (c) => 1 - c.hp / c.maxHp;
+  const give = (c) => {
+    const part = Math.min(share, lack(c));
+    c.hp = Math.min(c.maxHp, c.hp + part * c.maxHp);
+    share -= part;
+    healed.push({ c, amount: part * c.maxHp });
+  };
+  if (lack(player) > 0.001) give(player);
+  const hurt = pack.filter((m) => !m.down && !m.resting && lack(m) > 0.001).sort((a, b) => lack(b) - lack(a));
+  for (const m of hurt) if (share > 0.001) give(m);
+  return healed;
 }
 
 export function playerDamage(stats, level) {

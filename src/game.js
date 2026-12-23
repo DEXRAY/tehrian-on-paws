@@ -2,12 +2,12 @@
 import * as THREE from '../vendor/three.module.js';
 import { World, biomeAt, WATER_Y } from './world.js';
 import { GARDEN } from './farlands.js';
-import { Creature, Boss } from './entities.js';
+import { Creature, Boss, isHurt } from './entities.js';
 import { Player } from './player.js';
 import { Particles, Overlay, Telegraphs } from './fx.js';
 import {
   PLAYABLE, PALETTES, WILD, BOSSES, BIOMES, QUESTS, SPECIES_UNLOCK, KID_NAMES, PARTNER_NAMES,
-  areaOpen, xpForLevel, kidSlotsForLevel, PARTNER_LEVEL, biteDamage, packDamage,
+  areaOpen, foodCapacity, shareHeal, xpForLevel, kidSlotsForLevel, PARTNER_LEVEL, biteDamage, packDamage,
 } from './data.js';
 import { makeFoodGeometry } from './decor.js';
 import { sharedMaterial, focusUniform } from './models.js';
@@ -662,7 +662,7 @@ export class Game {
   }
 
   foodCap() {
-    return 3 + Math.floor(this.s.level / 2);
+    return foodCapacity(this.s.level);
   }
 
   updateFoods(dt) {
@@ -697,14 +697,21 @@ export class Game {
   eat() {
     const s = this.s, p = this.player;
     if (s.food <= 0) { this.ui.toast('Du hast kein Futter dabei. Geh jagen!', 'warn'); return; }
-    if (s.hunger >= 99 && p.hp >= p.maxHp) { this.overlay.float('Satt!', p.pos.x, p.pos.y + 1.8, p.pos.z, 'pickup'); return; }
+    if (this.time < this.eatT) return; // erst fertig kauen
+    if (!this.wantsToEat()) { this.overlay.float('Satt!', p.pos.x, p.pos.y + 1.8, p.pos.z, 'pickup'); return; }
     s.food--;
     s.hunger = Math.min(100, s.hunger + 38);
-    p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * 0.25));
+    this.eatT = this.time + 0.4;
+    const healed = shareHeal(p, this.pack);
     p.happy = 1;
     this.audio.play('munch');
-    this.fx.burst(p.pos.x, p.pos.y + 1, p.pos.z, 6, { colors: [0xff8fb8, 0xffc0d8], spread: 2, up: 3, size: 0.14 });
-    this.overlay.float('Mampf!', p.pos.x, p.pos.y + 1.6, p.pos.z, 'pickup');
+    for (const { c, amount } of healed) {
+      if (amount < 1) continue;
+      c.happy = 1;
+      this.fx.burst(c.pos.x, c.pos.y + 1, c.pos.z, 6, { colors: [0xff8fb8, 0xffc0d8], spread: 2, up: 3, size: 0.14 });
+      this.overlay.float(`+${Math.round(amount)} ❤️`, c.pos.x, c.pos.y + c.rig.height + 0.5, c.pos.z, 'pickup');
+    }
+    if (!healed.length) this.overlay.float('Mampf!', p.pos.x, p.pos.y + 1.6, p.pos.z, 'pickup');
   }
 
   // -------------------------------------------------------------------------
@@ -731,7 +738,7 @@ export class Game {
 
   wantsToEat() {
     const s = this.s, p = this.player;
-    return s.food > 0 && (s.hunger < 99 || p.hp < p.maxHp);
+    return s.food > 0 && (s.hunger < 99 || p.hp < p.maxHp || this.pack.some((m) => !m.down && !m.resting && m.hp < m.maxHp));
   }
 
   // Symbol für den ✋-Knopf (Touch)
@@ -758,6 +765,8 @@ export class Game {
         const who = this.coop.active && !this.coop.isHost ? 'Hier zählt der Fortschritt des Gastgebers: Besiegt gemeinsam' : 'Besiege zuerst';
         return `🌿 Eine Dornenhecke versperrt den Weg ins Gebiet ${BIOMES[b].name}. ${who} ${need.title} (${BIOMES[b - 1].name}).`;
       }
+      const hurt = this.pack.filter(isHurt).length;
+      if (s.food > 0 && hurt && p.hp >= p.maxHp * 0.6) return act(`💔 Rudel heilen (${hurt} verletzt, 🍖 ${s.food})`);
       if (s.food > 0 && (s.hunger < 60 || p.hp < p.maxHp * 0.6)) return act(`Futter fressen (🍖 ${s.food})`);
       return null;
     }
@@ -1058,10 +1067,12 @@ export class Game {
         // Wer mitgekämpft hat, bekommt den Sieg auch dann, wenn er kurz vorher erschöpft umfällt.
         if (b.engaged) this.coop.bossSync.witness(b, players);
       }
+      if (guest && b.warning) b.warning.remaining = Math.max(0, b.warning.remaining - dt);
+      this.bossTips(b, guest);
       if (guest && this.coop.bossSync.ready && !b.engaged && b.state !== 'defeated' && !this.player.down && b.inArena(this.player, 14)
         && !(this.time < this.hostHintT)) {
         this.hostHintT = this.time + 25;
-        this.ui.toast(`Nur der Gastgeber kann den Kampf gegen ${b.def.title} beginnen. Ruf ihn her!`, 'tip');
+        this.ui.toast(`Nur der Gastgeber kann den Kampf gegen ${b.def.title} beginnen. Sammelt erst Futter, dann ruft ihn her!`, 'tip');
       }
       b.root.visible = b.dist(this.player) < 90 && (!guest || this.coop.bossSync.ready);
       if (b.root.visible) b.updateVisual(dt, this.time);
@@ -1069,6 +1080,20 @@ export class Game {
         if (this.engagedBoss !== b) this.onBossEngage(b);
         else this.ui.bossBar(b);
       } else this.onBossDisengage(b);
+    }
+  }
+
+  bossTips(b, guest) {
+    const s = this.s, p = this.player;
+    if (p.down || b.state === 'defeated' || !b.inArena(p)) return;
+    if (b.engaged) {
+      if (b.areaAttack() && !s.seenTips.area) {
+        s.seenTips.area = 1;
+        this.ui.toast('⚠️ Rundumangriff! Lauf weit weg vom König, dann bringt sich dein Rudel bei dir in Sicherheit.', 'warn');
+      }
+    } else if (!guest && !b.inArena(p, 14) && s.food < this.foodCap() / 2 && !(this.time < this.foodHintT)) {
+      this.foodHintT = this.time + 60;
+      this.ui.toast(`Gleich beginnt der Kampf gegen ${b.def.title}. Sammelt vorher Futter zum Heilen (🍖 ${s.food}/${this.foodCap()})!`, 'tip');
     }
   }
 
@@ -1168,6 +1193,7 @@ export class Game {
       m.physics(dt);
       m.updateVisual(dt, this.time);
     }
+    for (const c of [p, ...this.pack]) c.showHurt(isHurt(c));
     for (const b of this.babies) {
       b.think(dt, this.time);
       b.physics(dt);

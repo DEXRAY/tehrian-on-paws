@@ -206,8 +206,10 @@ try {
     await p.waitForFunction(() => __game.s.bosses[0] && __game.s.level === 2);
     assert.deepEqual(await p.evaluate(() => [__game.isBiomeOpen(1), __game.s.xp, __game.foods.length + __game.s.food]), [true, 73, 8]);
   }
+  // Nur je vier Plätze frei, damit sich beide die acht Bündel teilen
   for (const p of [a, b]) {
     await p.evaluate(() => {
+      __game.foodCap = () => 4;
       for (const f of __game.foods) {
         f.x = __game.player.pos.x;
         f.z = __game.player.pos.z;

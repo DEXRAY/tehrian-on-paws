@@ -78,7 +78,7 @@ auf GitHub Pages. Es gibt keinen eigenen Server und kein Konto.
 | Name | Richtung | Inhalt |
 |---|---|---|
 | `hi` | an alle | `{ v, rev, host, name, species, palette, level, avatar, family }` (`v` = Spielversion, `rev` = laufende Nummer), erneut bei jeder Änderung von Level oder Familie. `family` = `{ pack: [[Platz, Fellfarbe, Zustand]], babies: [Fellfarbe], den }` |
-| `st` | an alle, ~12/s | `[x, y, z, heading, speed, flags, bites, avatar, pack]`, `pack` nur im Kampf: `[Platz, x, z, heading, bites, hp %]` |
+| `st` | an alle, ~12/s | `[x, y, z, heading, speed, flags, bites, avatar, pack]`, `flags` ab Bit 5: schwer verletzte Tiere (Spieler, Partner, Junge), `pack` nur im Kampf: `[Platz, x, z, heading, bites, hp %]` |
 | `bs` | Gastgeber → alle, ~12/s | Nummer und Zustände der sieben Könige inkl. Warnungen, `null` nach Sieg, dazu `open` = Könige, deren Wege offen sind |
 | `hit` | Gast → Gastgeber | Angriff mit Königsnummer, Rudelplatz und Angriffsart |
 | `hurt` | Gastgeber → Gast | Schaden an Spieler oder Rudelmitglied |

@@ -3,7 +3,7 @@
 import { BossSync } from './boss-sync.js';
 import { LootSync } from './loot-sync.js';
 import { RemoteFamily, describeFamily, describeFight, readFamily, readFight } from './coop-family.js';
-import { Creature } from './entities.js';
+import { Creature, isHurt } from './entities.js';
 import { PLAYABLE } from './data.js';
 import { MAX_NAME_LENGTH } from './families.js';
 import { Net, makeRoomCode } from './net.js';
@@ -16,6 +16,7 @@ const SEND_HZ = 12;
 const INTERP_DELAY = 0.15; // Sekunden: so weit hinter dem Empfang wird gezeichnet (weiche Bewegung)
 const STALE = 8; // Sekunden ohne Nachricht: Mitspieler ausblenden
 const F_AIR = 1, F_CROUCH = 2, F_DOWN = 4, F_TIRED = 8, F_PAUSED = 16;
+const HURT_SHIFT = 5; // ab hier je ein Bit für schwer verletzte Tiere: Spieler, Partner, Junge 1..6
 
 const r2 = (v) => Math.round(v * 100) / 100;
 
@@ -248,6 +249,7 @@ export class Coop {
       p.pack.sync(p.info.species, p.info.family, p.fox);
       this.changed();
     }
+    p.hurt = f >> HURT_SHIFT;
     p.last = this.clock;
     p.fox.push({ t: this.clock, x, y, z, h, v, f, b });
   }
@@ -333,7 +335,8 @@ export class Coop {
       if (me.atkT > 0.2 && !this.atkSent) { this.bites++; this.atkSent = true; }
       if (me.atkT <= 0) this.atkSent = false;
       const f = (me.air ? F_AIR : 0) | (me.crouch ? F_CROUCH : 0) | (me.down ? F_DOWN : 0)
-        | (me.tired > 0.6 ? F_TIRED : 0) | (g.ui.isBlocking() ? F_PAUSED : 0);
+        | (me.tired > 0.6 ? F_TIRED : 0) | (g.ui.isBlocking() ? F_PAUSED : 0)
+        | [me, ...g.pack].reduce((bits, m) => bits | (isHurt(m) ? 1 << (HURT_SHIFT + (m === me ? 0 : m.slot + 1)) : 0), 0);
       // Zuerst die Familie melden: Neue Mitglieder dürfen erst danach mitkämpfen.
       const status = this.status();
       if (status !== this.sentStatus) {
@@ -374,6 +377,8 @@ export class Coop {
       fox.tag.visible = fox.root.visible;
       if (fox.root.visible) fox.updateVisual(dt, g.time);
       p.pack.update(dt, fox, p.fight, !stale);
+      fox.showHurt(!!(p.hurt & 1) && !fox.down);
+      for (const m of p.pack.members.values()) if (m.slot !== null) m.showHurt(!!(p.hurt & (2 << m.slot)) && !m.down);
     }
   }
 

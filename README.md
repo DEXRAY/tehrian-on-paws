@@ -94,6 +94,7 @@ Für die Tests müssen ein lokaler Webserver, Playwright und Chromium verfügbar
 - `node tools/families_coop_test.mjs http://127.0.0.1:8000/` prüft den Bosskampf und die Spielstände in
   zwei Browserprofilen mit lokalem Nachrichtentransport. Optional kann `CHROMIUM` den Pfad zum Browser
   angeben. Mit `RENDER=1` wird auch die 3D-Szene während des Tests gezeichnet.
+- `node tools/heal_test.mjs http://127.0.0.1:8000/` prüft Heilung, Verletzt-Symbol und das Ausweichen des Rudels.
 - `node tools/loot_coop_test.mjs http://127.0.0.1:8000/` prüft mit drei Spielern geteilte Beute, Siege pro Familie und
   offene Gebiete.
 - `node tools/coop_family_test.mjs http://127.0.0.1:8000/` prüft mit drei Spielern, dass alle dieselben
@@ -165,7 +166,12 @@ Alle Bilder und Texturen werden beim Laden im Code erzeugt, es gibt keine Bildda
   ab Level 3 bis 8 kommt jeweils ein Platz für ein Junges dazu.
 - **Höhle als Zuhause**: Hier schlaft ihr bis zum Morgen, und hier liegt das Nest. Junge werden beim
   Schlafen geboren und müssen 3x gefüttert werden, dann jagen sie mit.
-- **Aufgaben**, Glückspilze zum Sammeln, Beerensträucher, ein Tag-Nacht-Wechsel mit Glühwürmchen
+- **Rudel heilen**: Ein 💔 über dem Tier zeigt, dass es weniger als die Hälfte seiner Lebenspunkte hat. Fressen (E bzw. ✋)
+  heilt zuerst dein eigenes Tier, der Rest geht an das am schlimmsten verletzte Familienmitglied. Sammelt also vor einem
+  König genug Futter: Auf Level 1 passen 8 Bündel in die Pfoten, auf Level 11 schon 20.
+- **Rundumangriffe**: Stampft ein König auf oder springt er, erscheint ein Warnkreis. Läufst du heraus, folgt dir dein Rudel
+  in Sicherheit. Bleibst du am König stehen, greift es weiter an und wird mit getroffen.
+- **Aufgaben**, Glückspilze zum Sammeln, vereinzelte Beerensträucher, ein Tag-Nacht-Wechsel mit Glühwürmchen
   und ein Mäusesprung (Sprungangriff, auch direkt aus dem Schleichen – unbemerkt gibt es einen
   Überraschungsbonus).
 - **Anschleichen**: Beute wird unruhig, wenn man sich knapp außerhalb ihrer Entdeckungsweite anschleicht
@@ -187,7 +193,7 @@ Alle Bilder und Texturen werden beim Laden im Code erzeugt, es gibt keine Bildda
 | C | Schleichen |
 | Leertaste | Springen, im Lauf oder beim Schleichen: Sprungangriff |
 | F / Mausklick | Zuschnappen |
-| E | Macht, was gerade passt: Höhle beziehen, Junge füttern, Beeren naschen, Freunde finden, sonst Futter fressen |
+| E | Macht, was gerade passt: Höhle beziehen, Junge füttern, Beeren naschen, Freunde finden, sonst Futter fressen und das Rudel heilen |
 | E 3 Sekunden halten | In der eigenen Höhle schlafen |
 | Q / M | Aufgaben / große Karte (auch per Klick auf die Minikarte) |
 | Maus ziehen, Mausrad | Kamera drehen, zoomen |

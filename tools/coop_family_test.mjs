@@ -117,6 +117,14 @@ try {
   await c.waitForFunction(() => __game.bosses[0].hp < __game.bosses[0].maxHp);
   console.log('✅ Bisse der Familie sind bei allen sichtbar und schaden dem gemeinsamen König');
 
+  // Schwer verletzte Tiere tragen bei allen das Symbol
+  await b.evaluate(() => { const m = __game.pack[0]; m.hp = m.maxHp * 0.3; });
+  const marked = () => [...__game.coop.peers.values()].find((p) => p.info.name === 'Luna').pack.members.get(0).hurtMarker?.visible;
+  for (const p of [a, c]) await p.waitForFunction(marked);
+  await b.evaluate(() => { const g = __game; g.s.food = 1; g.player.hp = g.player.maxHp; g.eatT = 0; g.eat(); });
+  for (const p of [a, c]) await p.waitForFunction(`!(${marked})()`);
+  console.log('✅ Verletzt-Symbol und Heilung sind bei allen sichtbar');
+
   await b.evaluate(() => { const m = __game.pack[1]; m.invuln = 0; m.takeHit(1e6, __game.bosses[0]); });
   const states = async (page) => (await seen(page, 'Luna')).map((m) => m[3]);
   for (const p of [a, c]) {
