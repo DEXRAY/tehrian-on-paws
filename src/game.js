@@ -406,8 +406,7 @@ export class Game {
     this.fx.poof(pos.x, m.pos.y + 0.5, pos.z, 0.6);
   }
 
-  slotPosition(m) {
-    const p = this.player;
+  slotPosition(m, p = this.player) {
     const [ox, oz] = SLOTS[Math.min(m.slot || 0, SLOTS.length - 1)];
     const h = p.heading;
     const rx = -Math.cos(h), rz = Math.sin(h);
@@ -1143,14 +1142,7 @@ export class Game {
         c.think(dt, this.time);
         c.physics(dt);
         c.root.visible = d < this.viewR;
-        if (LOW_DETAIL) {
-          // Auf dem Handy werfen nur nahe Tiere Schatten
-          const sh = d < 22;
-          if (c.castsShadow !== sh) {
-            c.castsShadow = sh;
-            c.root.traverse((o) => { if (o.isMesh) o.castShadow = sh; });
-          }
-        }
+        c.nearShadow(d);
         if (c.root.visible) c.updateVisual(dt, this.time);
       } else c.root.visible = false;
     }
@@ -1463,6 +1455,7 @@ void main() {
     for (const b of this.babies) test(b);
     for (const b of this.bosses) test(b);
     for (const w of this.wild) test(w);
+    for (const m of this.coop.familyMembers()) test(m);
     test(this.stranger);
   }
 

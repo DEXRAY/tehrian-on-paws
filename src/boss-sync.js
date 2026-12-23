@@ -90,7 +90,7 @@ export class BossSync {
 
   // Aktuelle Kollisionsziele statt der zeitverzögert gezeichneten Mitspieler.
   // Slot -1 = Spieler, 0 = Partner, 1..6 = Junge. Stabile Objekte für den Ansturm (hitSet).
-  updateTeam(id, peer, x, z, down, paused, pack) {
+  updateTeam(id, peer, x, z, down, paused) {
     const team = peer.team;
     for (const t of team.values()) t.down = true;
     peer.paused = paused ? { pos: { x, z } } : null;
@@ -111,13 +111,7 @@ export class BossSync {
       t.down = false;
     };
     update(-1, x, z);
-    if (!Array.isArray(pack)) return;
-    for (const item of pack.slice(0, 7)) {
-      if (!Array.isArray(item)) continue;
-      const [slot, px, pz] = item;
-      if (Number.isInteger(slot) && slot >= 0 && slot <= 6 && finite(px) && finite(pz)
-        && Math.hypot(px - x, pz - z) < 42) update(slot, px, pz);
-    }
+    for (const [slot, f] of peer.fight) update(slot, f.x, f.z);
   }
 
   addGuests(players, threats, paused) {

@@ -4,6 +4,7 @@ import { createRig, animateRig } from './models.js';
 import { creatureMaterial } from './materials.js';
 import { GFX } from './gfx.js';
 import { biomeAt, WORLD_R, WATER_Y } from './world.js';
+import { LOW_DETAIL } from './device.js';
 import { turnTowards, angleDiff } from './util.js';
 
 const tmp2 = [0, 0];
@@ -38,6 +39,7 @@ export class Creature {
     this.atkT = 0;
     this.atk = 0;
     this.atkCd = 0;
+    this.biteCount = 0;
     this.windup = 0;
     this.flash = 0;
     this.speedNow = 0;
@@ -158,6 +160,16 @@ export class Creature {
 
   startAttack() {
     this.atkT = 0.28;
+    this.biteCount++;
+  }
+
+  // Auf dem Handy werfen nur nahe Tiere Schatten
+  nearShadow(d) {
+    if (!LOW_DETAIL) return;
+    const sh = d < 22;
+    if (this.castsShadow === sh) return;
+    this.castsShadow = sh;
+    this.root.traverse((o) => { if (o.isMesh) o.castShadow = sh; });
   }
 
   // Weich durchsichtig werden, wenn das Tier die Sicht auf die Spielfigur versperrt

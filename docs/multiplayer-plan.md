@@ -65,7 +65,9 @@ auf GitHub Pages. Es gibt keinen eigenen Server und kein Konto.
 - Beim Verlassen des Raums oder wenn der Gastgeber geht, wird die eigene Einzelspielerwelt wiederhergestellt.
 
 ### Phase 4: Feinschliff
-- Rudel der Gäste (Partner und Junge) sichtbar.
+- Familien aller Mitspieler sichtbar ✅ Jeder meldet in `hi` seine Familie samt Zustand (fit, umgefallen, ruht).
+  Nur dort als fit gemeldete Mitglieder zählen im Kampf. Laufwege rechnet jeder Client selbst,
+  Positionen, Bisse und Lebenspunkte des Rudels werden nur im Kampf übertragen.
 - Wiederverbinden, wenn das Handy kurz im Hintergrund war.
 - Datenmenge und Rechenlast auf dem Handy begrenzen.
 
@@ -73,8 +75,8 @@ auf GitHub Pages. Es gibt keinen eigenen Server und kein Konto.
 
 | Name | Richtung | Inhalt |
 |---|---|---|
-| `hi` | an neue Mitspieler | `{ v, host, name, species, palette, level, avatar }` (`v` = Spielversion) |
-| `st` | an alle, ~12/s | `[x, y, z, heading, speed, flags, bites, avatar, pack]` |
+| `hi` | an alle | `{ v, rev, host, name, species, palette, level, avatar, family }` (`v` = Spielversion, `rev` = laufende Nummer), erneut bei jeder Änderung von Level oder Familie. `family` = `{ pack: [[Platz, Fellfarbe, Zustand]], babies: [Fellfarbe], den }` |
+| `st` | an alle, ~12/s | `[x, y, z, heading, speed, flags, bites, avatar, pack]`, `pack` nur im Kampf: `[Platz, x, z, heading, bites, hp %]` |
 | `bs` | Gastgeber → alle, ~12/s | Nummer und Zustände der fünf Könige inkl. Warnungen, `null` nach Sieg |
 | `hit` | Gast → Gastgeber | Angriff mit Königsnummer, Rudelplatz und Angriffsart |
 | `hurt` | Gastgeber → Gast | Schaden an Spieler oder Rudelmitglied |

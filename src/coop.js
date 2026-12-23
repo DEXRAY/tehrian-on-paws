@@ -1,6 +1,7 @@
 // Gemeinsames Spiel mit Mitspielern, Emotes, gemeinsamer Tageszeit und Königen.
 // Jeder steuert seinen eigenen Fuchs und schickt seine Position an die anderen.
 import { BossSync } from './boss-sync.js';
+import { RemoteFamily, describeFamily, describeFight, readFamily, readFight } from './coop-family.js';
 import { Creature } from './entities.js';
 import { PLAYABLE } from './data.js';
 import { MAX_NAME_LENGTH } from './families.js';
@@ -83,14 +84,15 @@ export class Coop {
     this.active = false;
     this.isHost = false;
     this.code = null;
-    this.peers = new Map(); // peerId -> { info, fox, last }
+    this.peers = new Map(); // peerId -> { info, fox, last, team, pack, fight }
     this.hostId = null;
     this.hostTime = null; // { frac, at }
     this.sendT = 0;
     this.timeT = 0;
     this.clock = 0;
     this.bites = 0;
-    this.sentLevel = 0;
+    this.rev = 0; // laufende Nummer der eigenen Vorstellung
+    this.sentStatus = '';
     this.waitT = 0;
     this.onChange = null; // UI aktualisieren
     const n = this.net;
@@ -128,7 +130,7 @@ export class Coop {
     this.hostId = null;
     this.hostTime = null;
     this.waitT = 0;
-    this.sentLevel = 0;
+    this.sentStatus = '';
     this.changed();
     try {
       await this.net.join(this.code);
@@ -160,14 +162,22 @@ export class Coop {
   // ---------------------------------------------------------------------------
   familyChanged() {
     this.avatar++;
-    this.sentLevel = this.game.s.level;
+    this.sentStatus = this.status();
     this.sendT = 0;
     this.sendHello();
   }
 
+  // Ändert sich davon etwas, erfahren es alle Mitspieler
+  status() {
+    return JSON.stringify([this.game.s.level, describeFamily(this.game)]);
+  }
+
   myInfo() {
     const s = this.game.s;
-    return { v: BUILD, avatar: this.avatar, host: this.isHost, name: s.name, species: s.species, palette: s.palette, level: s.level };
+    return {
+      v: BUILD, rev: ++this.rev, avatar: this.avatar, host: this.isHost, name: s.name,
+      species: s.species, palette: s.palette, level: s.level, family: describeFamily(this.game),
+    };
   }
 
   sendHello(target) {
@@ -186,17 +196,20 @@ export class Coop {
       this.versionHint(d.v);
       return;
     }
-    if (!Object.hasOwn(PLAYABLE, d.species) || !Number.isSafeInteger(d.avatar)
+    if (!Object.hasOwn(PLAYABLE, d.species) || !Number.isSafeInteger(d.avatar) || !Number.isSafeInteger(d.rev)
       || !Number.isInteger(d.level) || d.level < 1 || d.level > 10000) return;
     if (d.host && (this.isHost || (this.hostId && this.hostId !== id))) return;
     let p = this.peers.get(id);
     if (!p && this.isHost && this.peers.size + 1 >= MAX_PLAYERS) { this.net.send('full', 1, id); return; }
     const name = String(d.name || PLAYABLE[d.species].name).slice(0, MAX_NAME_LENGTH);
-    if (p && d.avatar < p.info.avatar) return;
-    const info = { name, avatar: d.avatar, species: d.species, palette: String(d.palette || ''), level: d.level | 0, host: !!d.host };
+    if (p && (d.avatar < p.info.avatar || d.rev <= p.info.rev)) return;
+    const info = {
+      name, rev: d.rev, avatar: d.avatar, species: d.species, palette: String(d.palette || ''), level: d.level | 0, host: !!d.host,
+      family: readFamily(d.family, this.game.world.caves),
+    };
     if (info.host && !this.isHost) this.hostId = id;
     if (!p) {
-      p = { info, fox: null, last: this.clock, team: new Map() };
+      p = { info, fox: null, last: this.clock, team: new Map(), pack: new RemoteFamily(this.game), fight: new Map() };
       this.peers.set(id, p);
       // Beim ersten Kontakt auch selbst vorstellen (falls der andere uns noch nicht kennt)
       this.sendHello(id);
@@ -205,9 +218,16 @@ export class Coop {
     }
     const look = p.info.avatar !== info.avatar || p.info.species !== info.species || p.info.palette !== info.palette;
     p.info = info;
-    if (look) p.team.clear();
-    if (p.fox && look) { p.fox.remove(); p.fox = null; }
-    if (p.fox) p.fox.setName(name);
+    if (look) {
+      p.team.clear();
+      p.fight.clear();
+      p.pack.remove();
+      if (p.fox) { p.fox.remove(); p.fox = null; }
+    }
+    if (p.fox) {
+      p.fox.setName(name);
+      p.pack.sync(info.species, info.family, p.fox);
+    }
     this.changed();
   }
 
@@ -216,10 +236,13 @@ export class Coop {
     if (!this.active || !p || !Array.isArray(d) || d.length < 7) return;
     const [x, y, z, h, v, f, b, avatar, pack] = d;
     if (avatar !== p.info.avatar || ![x, y, z, h, v].every(n => Number.isFinite(n) && Math.abs(n) < 10000)) return;
-    if (this.isHost) this.bossSync.updateTeam(id, p, x, z, f & F_DOWN, f & F_PAUSED, pack);
+    p.fight = readFight(pack, p.info.family, x, z);
+    if (this.isHost) this.bossSync.updateTeam(id, p, x, z, f & F_DOWN, f & F_PAUSED);
     if (!p.fox) {
       p.fox = new RemoteFox(this.game, { ...p.info, colors: this.game.paletteColors(p.info.species, p.info.palette) }, x, z);
       p.fox.bites = b;
+      p.fox.pos.y = y;
+      p.pack.sync(p.info.species, p.info.family, p.fox);
       this.changed();
     }
     p.last = this.clock;
@@ -278,6 +301,7 @@ export class Coop {
     const p = this.peers.get(id);
     if (!p) return;
     if (p.fox) p.fox.remove();
+    p.pack.remove();
     this.peers.delete(id);
     if (id === this.hostId) {
       this.hostId = null;
@@ -307,14 +331,14 @@ export class Coop {
       if (me.atkT <= 0) this.atkSent = false;
       const f = (me.air ? F_AIR : 0) | (me.crouch ? F_CROUCH : 0) | (me.down ? F_DOWN : 0)
         | (me.tired > 0.6 ? F_TIRED : 0) | (g.ui.isBlocking() ? F_PAUSED : 0);
-      const pack = !this.isHost && g.bosses.some(b => b.dist(me) < 40)
-        ? g.pack.filter(m => !m.down && !m.resting).map(m => [m.slot, r2(m.pos.x), r2(m.pos.z)]) : [];
-      this.net.send('st', [r2(me.pos.x), r2(me.pos.y), r2(me.pos.z), r2(me.heading), r2(me.speedNow), f, this.bites, this.avatar, pack]);
+      // Zuerst die Familie melden: Neue Mitglieder dürfen erst danach mitkämpfen.
+      const status = this.status();
+      if (status !== this.sentStatus) {
+        this.sentStatus = status;
+        this.sendHello();
+      }
+      this.net.send('st', [r2(me.pos.x), r2(me.pos.y), r2(me.pos.z), r2(me.heading), r2(me.speedNow), f, this.bites, this.avatar, describeFight(g)]);
       if (this.isHost) this.bossSync.send();
-    }
-    if (g.s && g.s.level !== this.sentLevel) {
-      this.sentLevel = g.s.level;
-      this.sendHello();
     }
 
     // Tageszeit: Gastgeber gibt sie vor
@@ -346,6 +370,7 @@ export class Coop {
       fox.root.visible = !stale && d < g.viewR;
       fox.tag.visible = fox.root.visible;
       if (fox.root.visible) fox.updateVisual(dt, g.time);
+      p.pack.update(dt, fox, p.fight, !stale);
     }
   }
 
@@ -362,6 +387,11 @@ export class Coop {
     const out = [];
     for (const p of this.peers.values()) if (this.present(p)) out.push(p.fox);
     return out;
+  }
+
+  // Partner, Junge und Babys aller Mitspieler
+  familyMembers() {
+    return [...this.peers.values()].flatMap((p) => [...p.pack.members.values()]);
   }
 
   shareLink() {

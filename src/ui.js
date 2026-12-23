@@ -11,6 +11,7 @@ import { K, keys } from './keys.js';
 import { BUILD } from './version.js';
 import { getPublishedVersion, checkForUpdate, applyUpdate } from './update.js';
 import { EMOTES, MAX_PLAYERS } from './coop.js';
+import { familyCount } from './coop-family.js';
 import { normalizeCode, isValidCode } from './net.js';
 
 const $ = (id) => document.getElementById(id);
@@ -527,7 +528,10 @@ export class UI {
     $('coop-code').textContent = coop.code;
     $('coop-count').textContent = `${coop.count}/${MAX_PLAYERS}`;
     $('invite-code').textContent = coop.code;
-    const names = [...coop.peers.values()].map((p) => p.info.name);
+    const names = [...coop.peers.values()].map((p) => {
+      const n = familyCount(p.info.family);
+      return `${p.info.name} (🐾 ${n.fit}/${n.all}${n.babies ? `, 🍼 ${n.babies}` : ''})`;
+    });
     $('invite-players').textContent = names.length ? `Dabei: ${names.join(', ')}` : 'Warte auf Mitspieler …';
   }
 

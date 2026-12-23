@@ -56,6 +56,10 @@ Bis zu 4 Spieler können gemeinsam durch die Welt laufen. Jeder spielt mit seine
 - Die anderen tippen auf **🐾 Zusammen spielen**, geben den Code ein und tippen auf **🚪 Beitreten**.
 - Mitspieler erscheinen mit Namensschild in der Welt und als Symbol auf Karte und Minikarte (Tierart in ihrer Fellfarbe; wer außerhalb der Minikarte ist, erscheint blass an ihrem Rand). Mit den Knöpfen
   👋 ❤️ 😄 🎉 (Tasten 1–4) kann man sich grüßen. Die Tageszeit gibt der Gastgeber vor.
+- Auch die Familien der Mitspieler sind zu sehen, mit passender Tierart und Fellfarbe: Partner und Junge laufen
+  mit, Babys bleiben in ihrer Höhle. Wer erschöpft ist, verschwindet bei allen, bis er wieder fit ist. Nur
+  Mitglieder, die vor Ort sind, kämpfen gegen die Könige mit. Ein Tipp auf den Raum-Code zeigt pro Mitspieler,
+  wie viele Tiere gerade dabei sind (z. B. 🐾 2/3, 🍼 1). Die Laufwege können sich leicht unterscheiden.
 - Jeder neue Raum startet auf der Sonnenwiese mit allen fünf Königen. Ihr seht dieselben Könige,
   Angriffswarnungen und Lebenspunkte. Alle können mit ihrem Rudel angreifen. Die Dornenhecken öffnen
   sich im Raum für alle, auch für später beigetretene Spieler. Wilde Tiere bleiben lokal.
@@ -68,12 +72,14 @@ Die Verbindung läuft direkt von Browser zu Browser (WebRTC mit [Trystero](https
 Zum Finden nutzt das Spiel öffentliche Nostr-Relays, es braucht keinen eigenen Server. In manchen Mobilfunknetzen
 klappt die direkte Verbindung nicht, dann hilft WLAN.
 
-Für beide Tests müssen ein lokaler Webserver, Playwright und Chromium verfügbar sein.
+Für die Tests müssen ein lokaler Webserver, Playwright und Chromium verfügbar sein.
 
 - `node tools/coop_test.mjs` prüft die Verbindung mit öffentlichen Relays und WebRTC auf Port 8000.
 - `node tools/families_coop_test.mjs http://127.0.0.1:8000/` prüft den Bosskampf und die Spielstände in
   zwei Browserprofilen mit lokalem Nachrichtentransport. Optional kann `CHROMIUM` den Pfad zum Browser
   angeben. Mit `RENDER=1` wird auch die 3D-Szene während des Tests gezeichnet.
+- `node tools/coop_family_test.mjs http://127.0.0.1:8000/` prüft mit drei Spielern, dass alle dieselben
+  Familien sehen und nur einsatzbereite Mitglieder mitkämpfen.
 
 ### Lokal starten
 
@@ -204,6 +210,7 @@ Auf Tablets und Handys erscheinen automatisch ein Joystick und Touch-Knöpfe.
 | `src/player.js` | Spielfigur |
 | `src/families.js` | Spielstände pro Familie und Übernahme des früheren Spielstands |
 | `src/coop.js`, `src/net.js`, `src/boss-sync.js` | Raum, Mitspieler und gemeinsame Bosskämpfe |
+| `src/coop-family.js` | Partner, Junge und Babys der Mitspieler |
 | `src/game.js` | Spiellogik, Rudel, Höhle, Level, Aufgaben, Tag/Nacht, Speichern |
 | `src/ui.js` | Menüs, HUD, Karte |
 | `src/input.js` | Tastatur, Maus, Touch-Joystick |
