@@ -223,6 +223,7 @@ export class Creature {
 
   remove() {
     this.alive = false;
+    if (this.marker) this.game.overlay.removeMarker(this.marker);
     if (this.fearMarker) { this.game.overlay.removeMarker(this.fearMarker); this.fearMarker = null; }
     this.game.scene.remove(this.root);
     this.material.dispose();
@@ -290,9 +291,9 @@ export class Creature {
     }
   }
 
-  nearestThreat(radiusFn) {
+  nearestThreat(radiusFn, threats = this.game.threats) {
     let best = null, bd = Infinity;
-    for (const t of this.game.threats) {
+    for (const t of threats) {
       if (!t.alive || t.down) continue;
       const d = this.dist(t);
       const R = radiusFn(t);
@@ -531,41 +532,46 @@ export class Boss extends Creature {
     this.radius = Math.max(0.6, this.rig.length * 0.22);
   }
 
-  think(dt, time) {
-    const g = this.game, p = g.player, a = this.arena;
-    if (this.state === 'defeated') {
-      this.steer(0, 0, 0, dt);
-      return;
-    }
-    if (this.atkCd > 0) this.atkCd -= dt;
-    const pdA = Math.hypot(p.pos.x - a.x, p.pos.z - a.z);
+  takeHit(amount, from) {
+    const coop = this.game.coop;
+    if (coop.active && !coop.isHost) return coop.bossSync.requestHit(this, from);
+    return super.takeHit(amount, from);
+  }
+
+  inArena(p, range = 24) {
+    return Math.hypot(p.pos.x - this.arena.x, p.pos.z - this.arena.z) < range;
+  }
+
+  think(dt, players, threats, waiting) {
+    const g = this.game, a = this.arena;
+    const p = this.nearestThreat(t => this.inArena(t) ? Infinity : 0, players);
     const homeD = Math.hypot(this.pos.x - a.x, this.pos.z - a.z);
 
     if (!this.engaged) {
-      this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.1 * dt);
+      if (!waiting.some(t => this.inArena(t))) this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.1 * dt);
       if (homeD > 2) this.steer(a.x - this.pos.x, a.z - this.pos.z, this.def.walk * 1.5, dt, 5);
       else {
         this.steer(0, 0, 0, dt);
-        if (pdA < 24) this.face(p, dt, 2);
+        if (p) this.face(p, dt, 2);
       }
-      if (pdA < 14 && !p.down) {
+      if (players.some(t => !t.down && this.inArena(t, 14))) {
         this.engaged = true;
         this.state = 'chase';
         this.nextAtk = 1.2;
-        g.onBossEngage(this);
       }
       return;
     }
-    if (pdA > 24 || p.down) {
+    if (!p) {
       this.engaged = false;
       this.state = 'idle';
       this.windup = 0;
-      g.onBossDisengage(this);
+      this.clearWarning();
+      this.vel.set(0, 0, 0);
       return;
     }
     // Ziel: Spieler oder nahes Rudelmitglied
     let t = p;
-    const near = this.nearestThreat(() => 4);
+    const near = this.nearestThreat(() => 4, threats);
     if (near && near !== p && this.dist(p) > 6) t = near;
     this.target = t;
     const dx = t.pos.x - this.pos.x, dz = t.pos.z - this.pos.z;
@@ -597,7 +603,7 @@ export class Boss extends Creature {
         const sp = this.def.run;
         this.vel.x = Math.sin(this.heading) * sp;
         this.vel.z = Math.cos(this.heading) * sp;
-        for (const th of g.threats) {
+        for (const th of threats) {
           if (th.down || this.hitSet.has(th)) continue;
           if (this.dist(th) < this.radius + th.radius + 0.4) {
             this.hitSet.add(th);
@@ -618,7 +624,7 @@ export class Boss extends Creature {
         this.face(t, dt, 4);
         if (this.stateT <= 0) {
           this.startAttack();
-          for (const th of g.threats) {
+          for (const th of threats) {
             if (th.down) continue;
             const dd = this.dist(th);
             const ang = Math.abs(angleDiff(this.heading, Math.atan2(th.pos.x - this.pos.x, th.pos.z - this.pos.z)));
@@ -633,7 +639,7 @@ export class Boss extends Creature {
         this.stateT -= dt;
         this.steer(0, 0, 0, dt);
         if (this.stateT <= 0) {
-          this.shockwave(this.pos.x, this.pos.z, 4.2);
+          this.shockwave(4.2, threats);
           this.state = 'recover';
           this.stateT = 0.8;
         }
@@ -641,7 +647,7 @@ export class Boss extends Creature {
       }
       case 'slam': {
         if (!this.air) {
-          this.shockwave(this.pos.x, this.pos.z, this.slamR);
+          this.shockwave(this.slamR, threats);
           this.vel.set(0, 0, 0);
           this.state = 'recover';
           this.stateT = 0.9;
@@ -668,16 +674,16 @@ export class Boss extends Creature {
       this.state = 'windCharge';
       this.stateT = 0.95;
       this.heading = Math.atan2(t.pos.x - this.pos.x, t.pos.z - this.pos.z);
-      g.telegraphs.line(this.pos.x, this.pos.y, this.pos.z, this.heading, Math.min(14, this.def.run * 1.1), this.radius * 2.2, 0.95);
+      this.warn('line', this.pos.x, this.pos.y, this.pos.z, this.heading, Math.min(14, this.def.run * 1.1), this.radius * 2.2, 0.95);
     } else if (kind === 'swipe') {
       this.state = 'windSwipe';
       this.stateT = 0.6;
-      g.telegraphs.ring(this.pos.x + Math.sin(this.heading) * reach * 0.6, this.pos.y, this.pos.z + Math.cos(this.heading) * reach * 0.6, reach, 0.6);
+      this.warn('ring', this.pos.x + Math.sin(this.heading) * reach * 0.6, this.pos.y, this.pos.z + Math.cos(this.heading) * reach * 0.6, reach, 0.6);
     } else if (kind === 'stomp') {
       this.state = 'windStomp';
       this.stateT = 0.8;
       this.atkT = 0.8;
-      g.telegraphs.ring(this.pos.x, this.pos.y, this.pos.z, 4.2, 0.8);
+      this.warn('ring', this.pos.x, this.pos.y, this.pos.z, 4.2, 0.8);
     } else if (kind === 'slam') {
       const tx = t.pos.x, tz = t.pos.z;
       const T = 1.0;
@@ -687,18 +693,36 @@ export class Boss extends Creature {
       this.heading = Math.atan2(tx - this.pos.x, tz - this.pos.z);
       this.slamR = 3.6;
       this.state = 'slam';
-      g.telegraphs.ring(tx, g.world.groundAt(tx, tz), tz, this.slamR, T);
+      this.warn('ring', tx, g.world.groundAt(tx, tz), tz, this.slamR, T);
     }
   }
 
-  shockwave(x, z, r) {
-    const g = this.game;
-    g.shake(0.35);
-    g.fx.burst(x, this.pos.y + 0.2, z, 26, { colors: [0xd8c8a8, 0xffffff, 0xc8b898], spread: r * 2.5, up: 3, size: 0.28 });
-    g.audio.play('thud');
-    for (const th of g.threats) {
+  warn(shape, ...args) {
+    const duration = args.pop();
+    this.warning = { shape, args, remaining: duration };
+    this.telegraph = this.game.telegraphs[shape](...args, duration);
+  }
+
+  clearWarning() {
+    this.warning = null;
+    if (this.telegraph) this.telegraph.life = 0;
+    this.telegraph = null;
+  }
+
+  shockwave(r, threats) {
+    const { x, z } = this.pos;
+    this.showShockwave(r);
+    for (const th of threats) {
       if (th.down) continue;
       if (Math.hypot(th.pos.x - x, th.pos.z - z) < r + th.radius) th.takeHit(this.dmg, this);
     }
+  }
+
+  showShockwave(r) {
+    const g = this.game, { x, z } = this.pos;
+    if (this.dist(g.player) > 30) return;
+    g.shake(0.35);
+    g.fx.burst(x, this.pos.y + 0.2, z, 26, { colors: [0xd8c8a8, 0xffffff, 0xc8b898], spread: r * 2.5, up: 3, size: 0.28 });
+    g.audio.play('thud');
   }
 }

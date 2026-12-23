@@ -35,13 +35,15 @@ export class Net {
 
   async join(code) {
     if (this.room) await this.leave();
-    const { joinRoom } = await import('../vendor/trystero.js');
     this.code = code;
+    const { joinRoom } = await import('../vendor/trystero.js');
+    if (this.code !== code) return; // Raum während des Ladens bereits verlassen
     this.room = joinRoom({ appId: APP_ID, password: 'paws-' + code }, 'raum-' + code, {
       onJoinError: (e) => console.warn('Raum-Fehler', e),
     });
-    this.room.onPeerJoin = (id) => { if (this.onPeerJoin) this.onPeerJoin(id); };
-    this.room.onPeerLeave = (id) => { if (this.onPeerLeave) this.onPeerLeave(id); };
+    const room = this.room;
+    room.onPeerJoin = (id) => { if (this.room === room && this.onPeerJoin) this.onPeerJoin(id); };
+    room.onPeerLeave = (id) => { if (this.room === room && this.onPeerLeave) this.onPeerLeave(id); };
     for (const name of Object.keys(this.handlers)) this._bind(name);
   }
 
@@ -53,7 +55,9 @@ export class Net {
 
   _bind(name) {
     if (!this.actions[name]) this.actions[name] = this.room.makeAction(name);
+    const room = this.room;
     this.actions[name].onMessage = (data, ctx) => {
+      if (this.room !== room) return;
       const fn = this.handlers[name];
       if (fn) fn(data, ctx.peerId);
     };

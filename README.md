@@ -28,6 +28,17 @@ erschöpft ist, wacht in der Höhle wieder auf.
   die Formen sind gröber und es gibt weniger Gras. So läuft das Spiel flüssiger. Ruckelt es trotzdem,
   hilft eine niedrigere Grafikstufe oder „Schatten: Aus“ im Pausenmenü unter 🎨 **Grafik**.
 
+### Meine Familien
+
+- **Neues Abenteuer** legt eine weitere Familie an, auch wenn dein Tier noch allein ist. Der bisherige
+  Spielstand bleibt erhalten. Alle Familien werden im aktuellen Browser gespeichert.
+- Bei mehreren Familien öffnet **Familie wählen** die Liste mit Tier, Level, Partner, Jungen und Solo-Kronen.
+  Jede Familie hat ihre eigene Einzelspielerwelt mit eigenem Standort, eigenen Aufgaben, Höhlen und Königen.
+  Freigeschaltete Tierarten und Fellfarben gelten weiterhin für alle Familien.
+- Unter **Zusammen spielen** kannst du vor dem Öffnen oder Betreten eines Raums eine Familie auswählen.
+  Über **Pause → Familie wechseln** geht das auch im laufenden Spiel. Im Raum bleibst du am selben Ort,
+  deine Mitspieler können weiterkämpfen.
+
 ### Zusammen spielen
 
 Bis zu 4 Spieler können gemeinsam durch die Welt laufen. Jeder spielt mit seinem eigenen Tier und Speicherstand.
@@ -38,14 +49,24 @@ Bis zu 4 Spieler können gemeinsam durch die Welt laufen. Jeder spielt mit seine
 - Die anderen tippen auf **🐾 Zusammen spielen**, geben den Code ein und tippen auf **🚪 Beitreten**.
 - Mitspieler erscheinen mit Namensschild in der Welt und als Symbol auf Karte und Minikarte (Tierart in ihrer Fellfarbe; wer außerhalb der Minikarte ist, erscheint blass an ihrem Rand). Mit den Knöpfen
   👋 ❤️ 😄 🎉 (Tasten 1–4) kann man sich grüßen. Die Tageszeit gibt der Gastgeber vor.
-- Noch hat jeder seine eigenen wilden Tiere und Könige. Eine gemeinsame Welt kommt in den nächsten Schritten,
-  siehe [`docs/multiplayer-plan.md`](docs/multiplayer-plan.md).
+- Jeder neue Raum startet auf der Sonnenwiese mit allen fünf Königen. Ihr seht dieselben Könige,
+  Angriffswarnungen und Lebenspunkte. Alle können mit ihrem Rudel angreifen. Die Dornenhecken öffnen
+  sich im Raum für alle, auch für später beigetretene Spieler. Wilde Tiere bleiben lokal.
+- Beim Sieg erhalten die aktiven Spieler in der Arena jeweils EP und eigene Futterbündel zum Einsammeln.
+  EP, Level, eingesammeltes Futter, Partner und die Entwicklung der Jungen bleiben bei der jeweiligen Familie.
+  Die Solo-Könige, Wege und königsgebundenen Freischaltungen bleiben getrennt. Geht der Gastgeber,
+  kehrst du an deinen vorherigen Einzelspielerort zurück.
 
 Die Verbindung läuft direkt von Browser zu Browser (WebRTC mit [Trystero](https://github.com/dmotz/trystero)).
 Zum Finden nutzt das Spiel öffentliche Nostr-Relays, es braucht keinen eigenen Server. In manchen Mobilfunknetzen
 klappt die direkte Verbindung nicht, dann hilft WLAN.
 
-Test mit zwei Browsern (Webserver muss laufen): `node tools/coop_test.mjs`
+Für beide Tests müssen ein lokaler Webserver, Playwright und Chromium verfügbar sein.
+
+- `node tools/coop_test.mjs` prüft die Verbindung mit öffentlichen Relays und WebRTC auf Port 8000.
+- `node tools/families_coop_test.mjs http://127.0.0.1:8000/` prüft den Bosskampf und die Spielstände in
+  zwei Browserprofilen mit lokalem Nachrichtentransport. Optional kann `CHROMIUM` den Pfad zum Browser
+  angeben. Mit `RENDER=1` wird auch die 3D-Szene während des Tests gezeichnet.
 
 ### Lokal starten
 
@@ -171,6 +192,8 @@ Auf Tablets und Handys erscheinen automatisch ein Joystick und Touch-Knöpfe.
 | `src/world.js` | Gelände, Biome, Dornenhecken, Minikarte |
 | `src/entities.js` | Tier-KI (Flucht, Angriff, Rudel, Bosse) |
 | `src/player.js` | Spielfigur |
+| `src/families.js` | Spielstände pro Familie und Übernahme des früheren Spielstands |
+| `src/coop.js`, `src/net.js`, `src/boss-sync.js` | Raum, Mitspieler und gemeinsame Bosskämpfe |
 | `src/game.js` | Spiellogik, Rudel, Höhle, Level, Aufgaben, Tag/Nacht, Speichern |
 | `src/ui.js` | Menüs, HUD, Karte |
 | `src/input.js` | Tastatur, Maus, Touch-Joystick |

@@ -78,8 +78,18 @@
         <button id="btn-help-title">❓ Steuerung</button>
         <button id="btn-sound-title">🔊 Ton: An</button>
       </div>
-      <div class="foot">Dein Fortschritt wird automatisch im Browser gespeichert.</div>
+      <div class="foot">Jedes neue Abenteuer bekommt einen eigenen Spielstand.</div>
       <div id="ios-hint" class="foot hidden">📱 Tipp: Teilen → „Zum Home-Bildschirm“ startet das Spiel im Vollbild.</div>
+    </div>
+  </div>
+
+  <!-- Familienauswahl -->
+  <div id="screen-families" class="screen hidden">
+    <div class="panel menu-box family-box">
+      <h2>🐾 Meine Familien</h2>
+      <p class="coop-text" id="family-hint"></p>
+      <div id="family-list"></div>
+      <button id="btn-family-back">← Zurück</button>
     </div>
   </div>
 
@@ -89,7 +99,8 @@
       <h2>🐾 Zusammen spielen</h2>
       <p id="coop-nosave" class="hidden">Erstelle zuerst dein Tier mit <b>✨ Neues Abenteuer</b>. Danach kannst du mit Freunden spielen.</p>
       <div id="coop-choices">
-        <p class="coop-text">Bis zu 4 Spieler laufen gemeinsam durch eine Welt. Jeder spielt mit seinem eigenen Tier und behält seinen Fortschritt.</p>
+        <p class="coop-text">Bis zu vier Spieler kämpfen gemeinsam. EP, Futter und Nachwuchs bleiben bei eurer Familie. Solo-Könige bleiben getrennt.</p>
+        <button id="btn-coop-family"></button>
         <button id="btn-coop-host" class="big">🏠 Raum öffnen</button>
         <div class="coop-or">oder Code von einem Freund eingeben:</div>
         <div class="row coop-join">
@@ -138,6 +149,7 @@
     <div class="panel menu-box">
       <h2>⏸ Pause</h2>
       <button id="btn-resume" class="big">▶ Weiter</button>
+      <button id="btn-family-switch">🐾 Familie wechseln</button>
       <button id="btn-help">❓ Steuerung</button>
       <button id="btn-sound">Ton</button>
       <button id="btn-gfx">🎨 Grafik</button>

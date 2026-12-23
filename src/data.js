@@ -301,6 +301,17 @@ export const QUESTS = [
 export const KID_NAMES = ['Flocke', 'Tapsi', 'Krümel', 'Pünktchen', 'Wuschel', 'Funke', 'Moos', 'Beere', 'Nebel', 'Kiesel', 'Sternchen', 'Zimt', 'Hummel', 'Knopf', 'Wolke', 'Eichel', 'Pfötchen', 'Socke'];
 export const PARTNER_NAMES = ['Luna', 'Rubin', 'Ronja', 'Bodo', 'Mira', 'Fenja', 'Silas', 'Nala', 'Jasper', 'Kira', 'Milo', 'Ylvi'];
 
+// Gleiche Schadensberechnung für lokale Angriffe und die Anfragen der Gäste.
+export function playerDamage(stats, level) {
+  return Math.round(stats.dmg * (1 + 0.12 * (level - 1)) * 10) / 10;
+}
+export function packDamage(dmg, bonus, partner) {
+  return Math.round(dmg * (partner ? 0.7 : 0.42) * bonus * 10) / 10;
+}
+export function biteDamage(dmg, pouncing) {
+  return Math.max(1, Math.round(dmg * (0.9 + Math.random() * 0.2) * (pouncing ? 1.4 : 1)));
+}
+
 export function xpForLevel(level) {
   return Math.round(55 + 32 * Math.pow(level, 1.45));
 }

@@ -1,6 +1,6 @@
 // Die Spielfigur: Steuerung, Sprungangriff, Ausdauer.
 import { Creature } from './entities.js';
-import { PLAYABLE } from './data.js';
+import { PLAYABLE, playerDamage } from './data.js';
 
 export class Player extends Creature {
   constructor(game, o) {
@@ -23,7 +23,7 @@ export class Player extends Creature {
   applyLevel(level) {
     const k = level - 1;
     this.maxHp = Math.round(this.stats.hp * (1 + 0.14 * k));
-    this.dmg = Math.round(this.stats.dmg * (1 + 0.12 * k) * 10) / 10;
+    this.dmg = playerDamage(this.stats, level);
     this.walkSpeed = this.stats.walk;
     this.runSpeed = this.stats.run + Math.min(1.2, k * 0.1);
   }

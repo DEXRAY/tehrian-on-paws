@@ -445,3 +445,15 @@ body.compact .floater.emote { font-size: 26px; }
 /* ---------- Grafik-Menü: Schalter ---------- */
 .gfx-toggles { display: flex; gap: 8px; }
 .gfx-toggles button { flex: 1; }
+
+/* Familienauswahl */
+#screen-families { background: rgba(40, 30, 60, 0.45); }
+.family-box, .coop-box, #screen-pause .menu-box { max-height: 94vh; overflow-y: auto; touch-action: pan-y; }
+.family-box { width: min(460px, 92vw); }
+#family-list { display: grid; gap: 10px; padding: 3px 0 5px; overflow-y: auto; touch-action: pan-y; }
+.family-option { display: flex; align-items: center; gap: 12px; text-align: left; }
+.family-option.current, #btn-coop-family { background: #ffe0a8; border-color: #e0682a; }
+.family-icon { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border: 2px solid var(--ink); border-radius: 50%; font-size: 24px; }
+.family-option small { display: block; font-size: 0.8em; margin-top: 3px; opacity: 0.8; }
+#btn-coop-family { display: block; margin: 10px auto; font-size: 0.95em; }
+#coop-choices .row { flex-wrap: wrap; }

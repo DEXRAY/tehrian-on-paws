@@ -1,5 +1,6 @@
 // Menüs, HUD, Minikarte, Aufgabenbuch.
 import { PLAYABLE, PALETTES, QUESTS, BIOMES, BOSSES, SPECIES_UNLOCK, xpForLevel, kidSlotsForLevel, PARTNER_LEVEL } from './data.js';
+import { families } from './families.js';
 import { paletteOf } from './game.js';
 import { WORLD_R, forestRadius } from './world.js';
 import { storage } from './storage.js';
@@ -41,14 +42,19 @@ export class UI {
     this.open = name;
     if (name === 'title') {
       this.game.mode = 'title';
-      $('btn-continue').classList.toggle('hidden', !this.game.hasSave());
+      const count = families().length;
+      $('btn-continue').classList.toggle('hidden', !count);
+      $('btn-continue').textContent = count > 1 ? '▶ Familie wählen' : '▶ Weiterspielen';
       this.showHUD(false);
     }
-    if (name === 'pause') this.refreshCoop();
+    if (name === 'pause') {
+      this.refreshCoop();
+      $('btn-family-switch').classList.toggle('hidden', families().length < 2);
+    }
   }
 
   isBlocking() {
-    return ['pause', 'quests', 'map', 'help', 'victory'].includes(this.open) && this.game.mode !== 'title' && this.game.mode !== 'create';
+    return ['pause', 'families', 'quests', 'map', 'help', 'victory'].includes(this.open) && this.game.mode !== 'title' && this.game.mode !== 'create';
   }
 
   click() {
@@ -60,11 +66,10 @@ export class UI {
     const g = this.game;
     $('btn-continue').onclick = () => {
       this.click();
-      this.withUpdateCheck('continue', () => {
-        this.showScreen(null);
-        if (!g.continueGame()) { this.toast('Spielstand konnte nicht geladen werden.', 'warn'); this.showScreen('title'); }
-      });
+      this.withUpdateCheck('continue', () => this.chooseSolo());
     };
+    $('btn-family-switch').onclick = () => { this.click(); this.openFamilies('pause'); };
+    $('btn-coop-family').onclick = () => { this.click(); this.openFamilies('coop'); };
     $('btn-new').onclick = () => {
       this.click();
       this.withUpdateCheck('new', () => this.openCreate());
@@ -78,13 +83,9 @@ export class UI {
     };
     $('btn-start').onclick = () => {
       this.click();
-      const go = () => {
-        const name = $('inp-name').value.trim() || PLAYABLE[this.sel.species].name;
-        this.showScreen(null);
-        g.newGame({ species: this.sel.species, palette: this.sel.palette, name });
-      };
-      if (g.hasSave()) this.ask('Ein neues Abenteuer ersetzt deinen alten Spielstand. Freigeschaltete Tiere und Fellfarben bleiben erhalten.', 'Neu starten', go);
-      else go();
+      const name = $('inp-name').value.trim() || PLAYABLE[this.sel.species].name;
+      this.showScreen(null);
+      g.newGame({ species: this.sel.species, palette: this.sel.palette, name });
     };
     $('btn-resume').onclick = () => { this.click(); this.showScreen(null); };
     $('btn-help').onclick = () => { this.click(); this.helpReturn = 'pause'; this.showScreen('help'); };
@@ -118,6 +119,67 @@ export class UI {
     $('btn-victory').onclick = () => { this.click(); this.showScreen(null); };
     $('dialog').onclick = () => $('dialog').classList.add('hidden');
     this.refreshSettings();
+  }
+
+  resetSession() {
+    this.bossBar(null);
+    this.holdRing(null);
+    this.fade(false);
+    this.showHUD(false);
+    $('dialog').classList.add('hidden');
+    $('banner').classList.remove('show');
+  }
+
+  chooseSolo() {
+    if (families().length > 1) return this.openFamilies('title');
+    this.showScreen(null);
+    if (!this.game.continueGame()) this.showScreen('title');
+  }
+
+  openFamilies(from) {
+    const g = this.game;
+    const all = families();
+    const current = from === 'pause' ? g.s.id : from === 'coop' ? this.coopFamily : all[0]?.id;
+    const box = $('family-list');
+    box.replaceChildren();
+    $('family-hint').textContent = from === 'title' ? 'Mit wem möchtest du weiterspielen?'
+      : from === 'coop' ? 'Wer kommt mit in den Raum?'
+      : g.coop.active ? 'Du bleibst am selben Ort im Raum. Der Kampf läuft weiter.' : 'Dein bisheriges Abenteuer wird gespeichert.';
+    for (const s of all) {
+      const btn = document.createElement('button');
+      btn.className = 'family-option' + (s.id === current ? ' current' : '');
+      const icon = document.createElement('span');
+      icon.className = 'family-icon';
+      icon.style.background = hex(paletteOf(s.species, s.palette).c.main);
+      icon.textContent = ICON[s.species];
+      const label = document.createElement('span');
+      label.textContent = `${s.name} · ${PLAYABLE[s.species].name} · Lv. ${s.level}`;
+      const detail = document.createElement('small');
+      detail.textContent = (s.partner ? `💕 ${s.partner.name} · ${s.kids.length} Junge` : 'Noch ohne Partner')
+        + ` · Solo 👑 ${s.bosses.filter(Boolean).length}/${BOSSES.length}`;
+      label.append(detail);
+      btn.append(icon, label);
+      btn.onclick = () => {
+        this.click();
+        if (from === 'coop') {
+          this.selectCoopFamily(s);
+          this.showScreen('coop');
+          return;
+        }
+        const ok = from === 'pause' ? g.switchFamily(s.id) : g.continueGame(s.id);
+        if (ok) this.showScreen(null);
+        else this.toast('Familienwechsel gerade nicht möglich.', 'warn');
+      };
+      box.append(btn);
+    }
+    $('btn-family-back').onclick = () => { this.click(); this.showScreen(from); };
+    this.showScreen('families');
+    box.scrollTop = 0;
+  }
+
+  selectCoopFamily(s) {
+    this.coopFamily = s.id;
+    $('btn-coop-family').textContent = `${ICON[s.species]} ${s.name} · Lv. ${s.level} · Familie wählen`;
   }
 
   // Feste Texte passend zum Gerät (auf Touch-Geräten keine Tastennamen)
@@ -231,7 +293,7 @@ export class UI {
     const enter = (fn) => {
       this.withUpdateCheck('coop', () => {
         this.showScreen(null);
-        if (!g.continueGame()) { this.toast('Spielstand konnte nicht geladen werden.', 'warn'); this.showScreen('title'); return; }
+        if (!g.continueGame(this.coopFamily)) { this.toast('Spielstand konnte nicht geladen werden.', 'warn'); this.showScreen('title'); return; }
         fn();
       });
     };
@@ -290,7 +352,9 @@ export class UI {
   }
 
   openCoop(code) {
-    const has = this.game.hasSave();
+    const [first] = families();
+    const has = !!first;
+    if (has) this.selectCoopFamily(first);
     $('coop-nosave').classList.toggle('hidden', has);
     $('coop-choices').classList.toggle('hidden', !has);
     $('coop-error').textContent = '';
@@ -307,7 +371,10 @@ export class UI {
     const coop = this.game.coop;
     $('coop-hud').classList.toggle('hidden', !coop.active);
     $('btn-coop-pause').textContent = coop.active ? `🚪 Raum ${coop.code} verlassen` : '🐾 Freunde einladen';
-    if (!coop.active) return;
+    if (!coop.active) {
+      if (this.open === 'invite') this.showScreen(null);
+      return;
+    }
     $('coop-code').textContent = coop.code;
     $('coop-count').textContent = `${coop.count}/${MAX_PLAYERS}`;
     $('invite-code').textContent = coop.code;
@@ -326,6 +393,7 @@ export class UI {
   openCreate() {
     const g = this.game;
     this.showScreen('create');
+    $('inp-name').value = '';
     g.mode = 'create';
     g.camYaw = 0.5;
     if (!g.isSpeciesUnlocked(this.sel.species)) this.sel.species = 'fox';
@@ -471,7 +539,7 @@ export class UI {
   refreshQuests() {
     const g = this.game, s = g.s;
     if (!s) return;
-    const open = QUESTS.filter((q) => !s.done.includes(q.id)).slice(0, 3);
+    const open = QUESTS.filter((q) => !s.done.includes(q.id) && !(g.solo && q.type === 'wolfcall')).slice(0, 3);
     $('quest-tracker').innerHTML = `<div class="qt-title">📜 Aufgaben${IS_TOUCH ? '' : ' <span>(Q)</span>'}</div>` + open.map((q) => {
       const p = Math.min(q.n, g.questProgress(q));
       return `<div class="qt"><div class="qt-name">${q.title}</div><div class="qt-desc">${keys(q.desc)}</div>${q.n > 1 ? `<div class="qt-prog"><div style="width:${100 * p / q.n}%"></div><span>${p}/${q.n}</span></div>` : ''}</div>`;
@@ -482,12 +550,12 @@ export class UI {
     const g = this.game, s = g.s;
     this.showScreen('quests');
     const list = $('quest-list');
-    list.innerHTML = QUESTS.map((q) => {
+    list.innerHTML = QUESTS.filter(q => !(g.solo && q.type === 'wolfcall')).map((q) => {
       const done = s.done.includes(q.id);
       const p = Math.min(q.n, g.questProgress(q));
       return `<div class="ql ${done ? 'done' : ''}"><div class="ql-check">${done ? '✅' : '⬜'}</div><div class="ql-body"><div class="ql-title">${q.title}</div><div class="ql-desc">${keys(q.desc)}</div>` +
         `${!done && q.n > 1 ? `<div class="qt-prog"><div style="width:${100 * p / q.n}%"></div><span>${p}/${q.n}</span></div>` : ''}` +
-        `<div class="ql-reward">${q.xp ? `+${q.xp} EP` : ''}${q.reward ? ` · 🎁 ${q.reward}` : ''}</div></div></div>`;
+        `<div class="ql-reward">${q.xp ? `+${q.xp} EP` : ''}${q.reward && g.questPersists(q) ? ` · 🎁 ${q.reward}` : ''}</div></div></div>`;
     }).join('');
     // Freischaltungen
     const sp = Object.keys(PLAYABLE).map((k) => `<span class="unl ${g.isSpeciesUnlocked(k) ? '' : 'no'}">${g.isSpeciesUnlocked(k) ? ICON[k] : '🔒'} ${PLAYABLE[k].name}</span>`).join('');
@@ -568,7 +636,8 @@ export class UI {
     }
     for (const b of g.bosses) {
       if (!g.isBiomeOpen(b.index)) continue;
-      const [x, y] = toC(b.arena.x, b.arena.z);
+      if (b.state === 'defeated') continue;
+      const [x, y] = toC(b.pos.x, b.pos.z);
       this.mapIcon(ctx, '👑', x, y, ic + 2);
     }
     if (g.stranger) {
@@ -751,7 +820,7 @@ export class UI {
 
   questDone(q, newUnlock) {
     this.toast(`✅ Aufgabe erfüllt: ${q.title}`, 'big');
-    if (q.reward) setTimeout(() => this.toast(`🎁 ${newUnlock ? 'Freigeschaltet' : 'Belohnung'}: ${q.reward}`, 'big'), 900);
+    if (q.reward && this.game.questPersists(q)) setTimeout(() => this.toast(`🎁 ${newUnlock ? 'Freigeschaltet' : 'Belohnung'}: ${q.reward}`, 'big'), 900);
   }
 
   bossBar(b) {

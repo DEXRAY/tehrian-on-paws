@@ -115,7 +115,12 @@ function start() {
       ui.handleInput();
       if (ui.isBlocking()) {
         // Im gemeinsamen Spiel laufen Mitspieler und Verbindung auch im Menü weiter
-        if (game.coop.active) { game.coop.update(dt); game.overlay.update(dt); }
+        if (game.coop.active) {
+          game.updateBosses(dt, true);
+          game.coop.update(dt);
+          game.overlay.update(dt);
+          game.telegraphs.update(dt, game.time);
+        }
         input.endFrame();
       } else game.update(dt);
       if (post) post.render(dt);
@@ -132,7 +137,7 @@ function start() {
     storage.remove('top_after_update');
     if (after === 'new') ui.openCreate();
     else if (after === 'coop') ui.openCoop();
-    else if (game.hasSave()) { ui.showScreen(null); if (!game.continueGame()) ui.showScreen('title'); }
+    else if (game.hasSave()) ui.chooseSolo();
     setTimeout(() => ui.toast('✨ Das Spiel wurde auf die neueste Version aktualisiert.', 'big'), 600);
   }
   // Nach einem Grafikwechsel direkt weiterspielen

@@ -9,14 +9,14 @@ auf GitHub Pages. Es gibt keinen eigenen Server und kein Konto.
   (z. B. `K7PM`) oder einen Link mit `?raum=K7PM`. Gäste geben den Code ein oder öffnen den Link.
 - **Jeder steuert seinen eigenen Fuchs selbst.** Die Steuerung reagiert dadurch ohne Verzögerung. Die anderen
   bekommen die Position etwa 12-mal pro Sekunde und sehen eine weich geglättete Bewegung.
-- **Der Gastgeber entscheidet über die Welt** (ab Phase 2): wilde Tiere, Könige, Futter, Beeren, Tageszeit,
-  Dornenhecken. Gäste zeigen nur an, was er schickt, und schicken Anfragen („Ich habe Tier 37 gebissen“).
-- **Jeder behält seinen eigenen Speicherstand:** Level, XP, Familie, Glückspilze. Ein Gast „besucht“ die Welt
-  des Gastgebers und nimmt seine Erfahrung mit nach Hause.
+- **Der Gastgeber entscheidet über die Welt**. Könige, Dornenhecken und Tageszeit sind bereits gemeinsam.
+  Wilde Tiere, Futter und Beeren sind noch lokal. Gäste zeigen nur an, was er schickt, und schicken Anfragen („Ich habe Tier 37 gebissen“).
+- **Jeder behält seinen eigenen Speicherstand:** Level, XP, Familie, Glückspilze. Jeder Raum hat eine eigene Welt.
+  EP, Futter und die Familie gehen mit nach Hause. Solo-Könige bleiben getrennt.
 - **Technik:** [Trystero](https://github.com/dmotz/trystero) 0.26 (MIT) liegt gebündelt in `vendor/trystero.js`.
   Die Browser finden sich über öffentliche Nostr-Relays. Danach gehen alle Daten direkt und verschlüsselt
   von Browser zu Browser. Der Raum-Code ist zugleich das Passwort für den Verbindungsaufbau.
-- **Kinderschutz:** kein Text-Chat. Übertragen werden nur Tiername, Art, Fellfarbe, Level und feste Emotes
+- **Kinderschutz:** kein Text-Chat. Übertragen werden Tiername, Art, Fellfarbe, Level, Bewegungs- und Kampfdaten sowie feste Emotes
   (👋 ❤️ 😄 🎉). Mitspielen kann nur, wer den Code kennt.
 
 ## Entscheidungen
@@ -24,8 +24,8 @@ auf GitHub Pages. Es gibt keinen eigenen Server und kein Konto.
 | Frage | Entscheidung |
 |---|---|
 | Spielerzahl | höchstens 4 (Gastgeber + 3 Gäste) |
-| Fortschritt der Gäste | XP, Futter und König-Belohnungen gehen in den eigenen Speicherstand, die Familie bleibt zu Hause |
-| Dornenhecken | im gemeinsamen Spiel gilt der Fortschritt des Gastgebers (ab Phase 3) |
+| Fortschritt der Gäste | EP, Futter und Familienentwicklung bleiben bei der aktiven Familie |
+| Dornenhecken | gemeinsamer Raumfortschritt ab der Sonnenwiese |
 | Name über dem Kopf | der Tiername wird angezeigt |
 
 ## Phasen
@@ -52,23 +52,33 @@ auf GitHub Pages. Es gibt keinen eigenen Server und kein Konto.
 - Futter und Beeren: wer zuerst kommt. Der Gastgeber entscheidet.
 - Treffer durch grummelige Tiere an Gästen werden als Ereignis geschickt.
 
-### Phase 3: „Könige gemeinsam besiegen“
-- Position, Zustand, Lebensleiste und angekündigte Angriffe der Könige werden übertragen.
-- Jeder Mitspieler, der beim Sieg dabei war, bekommt die Belohnung in seinen Speicherstand.
-- Dornenhecken folgen dem Fortschritt des Gastgebers.
+### Phase 3: „Könige gemeinsam besiegen“ ✅
+- Der Gastgeber simuliert alle fünf Arenen, auch bei geöffnetem Menü und außerhalb der eigenen Sicht.
+  Gäste schicken Angriffe und die Positionen ihrer kämpfenden Rudelmitglieder. Der Gastgeber prüft
+  Reichweite und Abklingzeit und berechnet den Schaden aus Tierart, Level und Angriff.
+- Aktive Spieler innerhalb von 24 Einheiten um die Arena bekommen bei einem Sieg einmalig EP und
+  eigene Futterbündel. Alle im Raum bekommen den offenen Weg. Ein späterer Beitritt gewährt keine EP.
+- Ein Familienwechsel ersetzt Spieler und Rudel. Die Raum-Könige und die Uhr bleiben bestehen.
+  Eine laufende Nummer pro Spieler verhindert, dass verspätete Treffer die nächste Familie treffen.
+- Der lokale Spielstand enthält keine Raum-Könige. EP, Futter, Partner, Junge und Familienaufgaben
+  bleiben erhalten. Für neu geborene Junge ohne eigenes Solo-Nest wird eine zugängliche Höhle gewählt.
+- Beim Verlassen des Raums oder wenn der Gastgeber geht, wird die eigene Einzelspielerwelt wiederhergestellt.
 
 ### Phase 4: Feinschliff
 - Rudel der Gäste (Partner und Junge) sichtbar.
 - Wiederverbinden, wenn das Handy kurz im Hintergrund war.
-- Der Gastgeber geht: Hinweis, Fortschritt sichern, zurück in die eigene Welt.
 - Datenmenge und Rechenlast auf dem Handy begrenzen.
 
-## Nachrichten (Phase 1)
+## Nachrichten
 
 | Name | Richtung | Inhalt |
 |---|---|---|
-| `hi` | an neue Mitspieler | `{ v, host, name, species, palette, level }` (`v` = Spielversion) |
-| `st` | an alle, ~12/s | `[x, y, z, heading, speed, flags, hp]` |
+| `hi` | an neue Mitspieler | `{ v, host, name, species, palette, level, avatar }` (`v` = Spielversion) |
+| `st` | an alle, ~12/s | `[x, y, z, heading, speed, flags, bites, avatar, pack]` |
+| `bs` | Gastgeber → alle, ~12/s | Nummer und Zustände der fünf Könige inkl. Warnungen, `null` nach Sieg |
+| `hit` | Gast → Gastgeber | Angriff mit Königsnummer, Rudelplatz und Angriffsart |
+| `hurt` | Gastgeber → Gast | Schaden an Spieler oder Rudelmitglied |
+| `win` | Gastgeber → Teilnehmer der Arena | Einmalige Belohnung und Position des Königs |
 | `tm` | Gastgeber → alle, alle 2 s | Tageszeit |
 | `em` | an alle | Emote-Nummer |
 | `full` | Gastgeber → Neuer | Raum ist voll |
@@ -81,6 +91,8 @@ Spieler mit einer anderen Spielversion werden nicht angezeigt. Beide bekommen ei
   sich beide den Speicherstand.
 - Automatisch: `node tools/coop_test.mjs` öffnet zwei Browser, verbindet sie und prüft, dass der Fuchs aus
   Fenster A in Fenster B ankommt.
+- `node tools/families_coop_test.mjs http://127.0.0.1:8000/` testet die Kampflogik und Spielstände
+  über einen lokalen Ersatz für Trystero.
 - Echt: nach jeder Phase zwei Handys im WLAN und über Mobilfunk.
 
 ## Risiken
