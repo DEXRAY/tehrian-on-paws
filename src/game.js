@@ -235,6 +235,8 @@ export class Game {
       setFamilyNames(this.solo || this.s, names);
       this.player.name = this.s.name;
       for (const m of [...this.pack, ...this.babies]) m.name = m.data.name;
+      this.player.applyLevel(this.s.level); // der Testname ändert den Schaden
+      this.updatePackStats();
       this.ui.refreshAll();
       this.coop.sendHello();
     }

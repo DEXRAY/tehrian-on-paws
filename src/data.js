@@ -480,8 +480,12 @@ export function shareHeal(player, pack, share = FOOD_HEAL) {
   return healed;
 }
 
-export function playerDamage(stats, level) {
-  return Math.round(stats.dmg * (1 + 0.12 * (level - 1)) * 10) / 10;
+// Zum Durchtesten der Gebiete: Unter diesem Namen macht das ganze Rudel zehnfachen Schaden
+const TEST_NAME = 'CHEATER', TEST_DAMAGE = 10;
+
+// Grundschaden des Spielers. Der Schaden von Partner und Jungen leitet sich davon ab.
+export function playerDamage(stats, level, name) {
+  return Math.round(stats.dmg * (1 + 0.12 * (level - 1)) * 10) / 10 * (name === TEST_NAME ? TEST_DAMAGE : 1);
 }
 export function packDamage(dmg, bonus, partner) {
   return Math.round(dmg * (partner ? 0.7 : 0.42) * bonus * 10) / 10;

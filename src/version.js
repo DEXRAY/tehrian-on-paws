@@ -1,5 +1,5 @@
 // Automatisch erzeugt von tools/stamp_version.py – nicht von Hand ändern.
-export const BUILD = '20261224-190736';
+export const BUILD = '20261224-191919';
 export const FILES = {
  "icons/icon-180.png": "48001b48143f",
  "icons/icon-192.png": "5d54f99b80cf",
@@ -7,11 +7,11 @@ export const FILES = {
  "index.html": "d1299e591faf",
  "manifest.webmanifest": "d6ca42b7631d",
  "src/audio.js": "394388af9955",
- "src/boss-sync.js": "a61058541c49",
+ "src/boss-sync.js": "2dbf7ae67915",
  "src/coast.js": "575f58963ad1",
  "src/coop-family.js": "b77c5a0ba1cc",
  "src/coop.js": "a87d292da1a9",
- "src/data.js": "e604762e7b95",
+ "src/data.js": "74dbb791b4be",
  "src/decor.js": "839ea2b9f3e3",
  "src/den.js": "11b8363486e5",
  "src/device.js": "90358a795689",
@@ -22,7 +22,7 @@ export const FILES = {
  "src/food.js": "c15b41a1133a",
  "src/fur.js": "5045f18d7140",
  "src/fx.js": "67f729547ff1",
- "src/game.js": "e4abd35925ae",
+ "src/game.js": "27edf3461022",
  "src/gfx.js": "2f7b906c226b",
  "src/grass.js": "5748b9d27587",
  "src/input.js": "95d10b19424a",
@@ -34,7 +34,7 @@ export const FILES = {
  "src/moves.js": "35ff8c80b103",
  "src/net.js": "bca99d666abc",
  "src/perf.js": "9fe5de330b87",
- "src/player.js": "ba10a8ea2051",
+ "src/player.js": "077207efc730",
  "src/props.js": "d742a8b043d3",
  "src/realanimals.js": "ee917a2a9fec",
  "src/realdecor.js": "e1eab025dc52",

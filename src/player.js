@@ -30,7 +30,7 @@ export class Player extends Creature {
   applyLevel(level) {
     const k = level - 1;
     this.maxHp = Math.round(this.stats.hp * (1 + 0.14 * k));
-    this.dmg = playerDamage(this.stats, level);
+    this.dmg = playerDamage(this.stats, level, this.name);
     this.walkSpeed = this.stats.walk;
     this.runSpeed = this.stats.run + Math.min(1.2, k * 0.1);
   }

@@ -106,6 +106,7 @@ Für die Tests müssen ein lokaler Webserver, Playwright und Chromium verfügbar
 - `node tools/heal_test.mjs http://127.0.0.1:8000/` prüft Heilung, Verletzt-Symbol, Ausweichen, Gefahrenzonen, Rückkehr und Klettern des Rudels.
 - `node tools/flight_test.mjs http://127.0.0.1:8000/` prüft Flucht aus dem Bild, Rückkehr vom Bildrand und Heimkehr vor dem Schlafen.
 - `node tools/hop_test.mjs http://127.0.0.1:8000/` prüft das Springen auf und über Steine, Baumstämme, Büsche und das Boot.
+- `node tools/cheater_test.mjs http://127.0.0.1:8000/` prüft den zehnfachen Schaden mit dem Testnamen.
 - `node tools/beach_test.mjs http://127.0.0.1:8000/` prüft den Muschelstrand: Wassergrenze, Beute, Rotschere und die Fellfarbe Weinrot.
 - `node tools/loot_coop_test.mjs http://127.0.0.1:8000/` prüft mit drei Spielern geteilte Beute, Siege pro Familie und
   offene Gebiete.
@@ -196,6 +197,8 @@ Alle Bilder und Texturen werden beim Laden im Code erzeugt, es gibt keine Bildda
 - **Rudel im Kampf** – Sobald der König ausholt, laufen Partner und Junge zu ihrem Spieler. Führt sie aus der
   Gefahrenzone. Zwischen den Angriffen kämpfen gesunde Rudelmitglieder mit, wenn ihr höchstens sechs Meter
   vom König entfernt seid.
+- **Testmodus**: Heißt der Spieler `CHEATER` (genau so, in Großbuchstaben), macht das ganze Rudel zehnfachen Schaden, auch
+  im gemeinsamen Spiel. So lassen sich alle Gebiete schnell durchtesten. Umbenennen genügt zum Ein- und Ausschalten.
 - **Gefahrenzonen** – Die leuchtenden Flächen am Boden zeigen, wo der Angriff trifft. Die Füllung verrät,
   wie viel Zeit zum Ausweichen bleibt. **Spezialangriffe** kündigen sich mit Namen, Alarmton und Lichtwand an.
   Sie reichen 13 bis 16 Meter weit und damit über den Steinkreis hinaus.
