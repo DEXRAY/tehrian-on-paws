@@ -11,7 +11,7 @@ import { GFX } from './gfx.js';
 import { terrainMaterial, baseMaterial, patchMaterial, timeUniform } from './materials.js';
 import { OccluderGrid } from './seethrough.js';
 import { realTerrainMaterial } from './realmat.js';
-import { makeRealDecor, makeRealBerries, realMaterials, makeRealLuckyShroom } from './realdecor.js';
+import { makeRealCave, caveLights, caveGlow, makeRealNest, makeRealDecor, makeRealBerries, realMaterials, makeRealLuckyShroom } from './realdecor.js';
 import {
   GARDEN, JUNGLE, FAR_CAVES, FAR_ARENAS, PATHS, bridges, structures, lanterns, waterfalls, Decks,
   shoreDist, cliffHeight, farReserved, structureDist, buildStructure, bridgeGeometry, makeWaterfall, polar,
@@ -24,6 +24,7 @@ export const WATER_Y = 0.35;
 export const EXT = WORLD_R + 16;
 export const N = EXT * 2;
 const Q = Math.PI / 4;
+const NEST_LIGHT = new THREE.Color(0xffdcad);
 const SECTOR_CENTER = { 1: 0, 4: Math.PI / 2, 3: Math.PI, 2: -Math.PI / 2 };
 
 export function forestRadius(th) {
@@ -246,8 +247,8 @@ export class World {
     for (const c of this.caves) {
       biomeWeights(c.x, c.z, w);
       c.h = Math.max(WATER_Y + 0.65, Math.round(this._rawHeight(c.x, c.z, w) * 2) / 2);
-      c.denX = c.x + c.fwdX * 3.2;
-      c.denZ = c.z + c.fwdZ * 3.2;
+      c.denX = c.x + c.fwdX * 1.77;
+      c.denZ = c.z + c.fwdZ * 1.77;
       this.flatZones.push({ x: c.x + c.fwdX * 1.5, z: c.z + c.fwdZ * 1.5, r0: 5.5, r1: 9, h: c.h });
     }
     for (const s of structures) {
@@ -858,10 +859,40 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
   // -------------------------------------------------------------------------
   _buildCaves() {
     const rockCols = { 0: [0x9a9a9a, 0x7ac04a], 1: [0x8a8a96, 0x5aa040], 2: [0x6e7066, 0x4a7a3a], 3: [0xc8864e, 0xe0b070], 4: [0x9aa4b8, 0xf4f8ff], [GARDEN]: [0x8c8a84, 0x6fae4c], [JUNGLE]: [0x6c6e5e, 0x3f8a3a] };
-    this.nestGeo = makeNestGeometry();
+    this.nestGeo = this.smooth ? makeRealNest() : makeNestGeometry();
+    this.nestMaterial = this.real ? realMaterials().foliage : baseMaterial({ side: THREE.DoubleSide });
+    this.caveMaterial = this.real ? realMaterials().cave : baseMaterial();
+    this.caveMaterial.emissive.setHex(0x263552);
+    const lamps = caveLights(this.smooth);
+    this.glowMaterial = caveGlow();
+    this.lampMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    // Nur eine echte Lichtquelle im Umkreis der Kamera, auch auf kleinen Geräten.
+    this.caveLight = new THREE.PointLight(0xffb35b, 0, 6);
+    this.group.add(this.caveLight);
     for (const c of this.caves) {
       const [rc, mc] = rockCols[c.biome];
-      const m = new THREE.Mesh(makeCaveGeometry(rc, mc, c.id + 3), this.real ? this._caveMaterial() : sharedMaterial);
+      const cave = this.smooth && makeRealCave(rc, mc, c.id + 3, this.real && c.biome !== 3 && c.biome !== 4);
+      const m = new THREE.Mesh(cave ? cave.rock : makeCaveGeometry(rc, mc, c.id + 3), this.caveMaterial);
+      if (cave?.leaves) m.add(new THREE.Mesh(cave.leaves, realMaterials().foliage));
+      // Platz für das Nest unter dem Felsbogen. Pilze behalten ihre runde Form.
+      m.scale.set(1.38, 1.3, 1);
+      const lights = new THREE.Mesh(lamps, this.lampMaterial);
+      lights.scale.set(1 / m.scale.x, 1 / m.scale.y, 1);
+      m.add(lights);
+      for (const side of [-1, 1]) {
+        const glow = new THREE.Sprite(this.glowMaterial);
+        glow.position.set(side * 2.14, 0.64, 1.99);
+        glow.scale.setScalar(1.62);
+        lights.add(glow);
+        const across = side * (this.smooth ? 2.57 : 2.16);
+        this._addCollider(c.x + c.fwdX * 0.72 + c.fwdZ * across, c.z + c.fwdZ * 0.72 - c.fwdX * across, 1.03);
+      }
+      // Am Eingang darf kein Gras durch das Nest oder schlafende Junge wachsen.
+      for (let x = Math.floor(c.denX) - 6; x <= c.denX + 6; x++) {
+        for (let z = Math.floor(c.denZ) - 6; z <= c.denZ + 6; z++) {
+          if (Math.hypot(x + 0.5 - c.denX, z + 0.5 - c.denZ) < 3.3 || Math.hypot(x + 0.5 - c.x, z + 0.5 - c.z) < 2) this.dens[(z + EXT) * N + x + EXT] = 0;
+        }
+      }
       m.position.set(c.x, c.h, c.z);
       m.rotation.y = c.rot;
       m.castShadow = true;
@@ -870,31 +901,48 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
       c.mesh = m;
       m.updateMatrixWorld();
       this.occ.add(m, -1, m.matrixWorld);
-      this._addCollider(c.x - c.fwdX * 0.6, c.z - c.fwdZ * 0.6, 2.0);
-      this._addCollider(c.x - c.fwdX * 0.6 + c.fwdZ * 1.4, c.z - c.fwdZ * 0.6 - c.fwdX * 1.4, 1.4);
-      this._addCollider(c.x - c.fwdX * 0.6 - c.fwdZ * 1.4, c.z - c.fwdZ * 0.6 + c.fwdX * 1.4, 1.4);
+      // Die Rückwand sperrt den Fels, die Nische davor bleibt begehbar.
+      for (const x of [-2.26, 0, 2.26]) {
+        this._addCollider(c.x - c.fwdX * 1.19 + c.fwdZ * x, c.z - c.fwdZ * 1.19 - c.fwdX * x, 1.52);
+      }
     }
   }
 
-  // Höhlenfelsen in der realistischen Grafik: Steinstruktur über den bisherigen Farben
-  _caveMaterial() {
-    if (!this.caveMat) {
-      const rock = realMaterials().rock;
-      this.caveMat = rock;
+  lightCaves(day, cam, rest = 0) {
+    this.caveMaterial.emissiveIntensity = (1 - day) * (this.real ? 0.36 : 0.12);
+    this.glowMaterial.visible = day < 0.98;
+    this.glowMaterial.opacity = 0.58 * (1 - day);
+    this.lampMaterial.color.setScalar(1 + 1.8 * (1 - day));
+    let nearest, distance = 28;
+    for (const c of this.caves) {
+      const d = Math.hypot(cam.x - c.denX, cam.z - c.denZ);
+      if (d < distance) { nearest = c; distance = d; }
     }
-    return this.caveMat;
+    const light = this.caveLight;
+    if (nearest) {
+      const c = nearest;
+      const offset = 2.5 + rest * 0.92;
+      light.position.set(c.x + c.fwdX * offset, c.h + 1.7 + rest * 0.68, c.z + c.fwdZ * offset);
+    }
+    // Sanftes Licht von vorn, damit man im Nest auch nachts die Gesichter erkennt.
+    light.color.setHex(0xffb35b).lerp(NEST_LIGHT, rest);
+    const strength = 1.3 + (this.real ? 10 : 6) * (1 - day);
+    light.intensity = strength * (1 + 0.92 * rest) * (1 - smoothstep(13, 28, distance));
   }
 
-  showNest(cave) {
-    if (this.nestMesh) this.group.remove(this.nestMesh);
-    if (!cave) { this.nestMesh = null; return; }
-    const m = new THREE.Mesh(this.nestGeo, sharedMaterial);
-    m.position.set(cave.x + cave.fwdX * 2.2, this.groundAt(cave.x + cave.fwdX * 2.2, cave.z + cave.fwdZ * 2.2), cave.z + cave.fwdZ * 2.2);
+  makeNest(cave, radius) {
+    const m = new THREE.Mesh(this.nestGeo, this.nestMaterial);
     m.receiveShadow = true;
+    m.position.set(cave.denX, this.groundAt(cave.denX, cave.denZ), cave.denZ);
+    m.rotation.y = cave.rot;
+    m.scale.set(radius, 1, radius);
     this.group.add(m);
-    this.nestMesh = m;
-    cave.nestX = m.position.x;
-    cave.nestZ = m.position.z;
+    return m;
+  }
+
+  showNest(cave, radius) {
+    if (this.nestMesh) this.group.remove(this.nestMesh);
+    this.nestMesh = cave ? this.makeNest(cave, radius) : null;
   }
 
   _buildArenas() {

@@ -13,6 +13,7 @@ Die ersten fünf Gebiete liegen rund um die Sonnenwiese. Dahinter warten zwei we
 **Lianendschungel** (Urwaldriesen, Wasserfälle, Höhlen, überwucherte Ruinen).
 
 Jede Familie merkt sich selbst, welche Könige sie besiegt hat. Ein Gebiet öffnet sich, sobald der König davor besiegt ist.
+Nach 60 Sekunden kehrt der König mit voller Gesundheit zurück. Er greift erst an, wenn ihn jemand trifft.
 Hilfst du im Koop außer der Reihe bei einem späteren König, öffnen sich auch sein Gebiet und der Weg dorthin.
 Moospanzer schaltet die Fellfarbe **Rosa** frei, Schattenpranke die Fellfarbe **Grün**, jeweils für alle Tierarten.
 
@@ -71,11 +72,10 @@ Bis zu 4 Spieler können gemeinsam durch die Welt laufen. Jeder spielt mit seine
   mit, Babys bleiben in ihrer Höhle. Wer erschöpft ist, verschwindet bei allen, bis er wieder fit ist. Nur
   Mitglieder, die vor Ort sind, kämpfen gegen die Könige mit. Ein Tipp auf den Raum-Code zeigt pro Mitspieler,
   wie viele Tiere gerade dabei sind (z. B. 🐾 2/3, 🍼 1). Die Laufwege können sich leicht unterscheiden.
-- Jeder neue Raum startet auf der Sonnenwiese mit allen sieben Königen, auch mit denen, die der Gastgeber schon
-  besiegt hat. So kann er Freunden helfen. Offen sind für alle die Gebiete, die der Gastgeber sich erspielt hat,
+- Jeder neue Raum startet auf der Sonnenwiese und übernimmt laufende Wartezeiten des Gastgebers. Offen sind für alle die Gebiete, die der Gastgeber sich erspielt hat,
   dazu jedes Gebiet, das ihr im Raum freikämpft.
-- Position, Zustand und Lebenspunkte der Könige bestimmt der Gastgeber. **Nur er kann einen Kampf beginnen**, indem er
-  die Arena betritt. Danach kämpfen alle mit ihrem Rudel mit, auch wenn der Gastgeber zwischendurch umfällt.
+- Position, Zustand und Lebenspunkte der Könige bestimmt der Gastgeber. Beim ersten Kampf muss er die Arena betreten.
+  Einen zurückgekehrten König können auch Gäste durch einen Treffer herausfordern. Danach kämpfen alle mit ihrem Rudel mit, auch wenn der Gastgeber zwischendurch umfällt.
 - Der Sieg (EP, Krone, Fellfarbe, neues Gebiet) zählt für jede Familie, die in diesem Kampf in der Arena war, auch wenn sie
   vorher erschöpft umgefallen ist. Er gilt auch im Einzelspiel.
 - **Beute gehört allen:** Jedes Futterbündel ist für alle sichtbar, egal wer das Tier oder den König besiegt hat.
@@ -94,6 +94,7 @@ Für die Tests müssen ein lokaler Webserver, Playwright und Chromium verfügbar
 - `node tools/families_coop_test.mjs http://127.0.0.1:8000/` prüft den Bosskampf und die Spielstände in
   zwei Browserprofilen mit lokalem Nachrichtentransport. Optional kann `CHROMIUM` den Pfad zum Browser
   angeben. Mit `RENDER=1` wird auch die 3D-Szene während des Tests gezeichnet.
+- `node tools/den_test.mjs http://127.0.0.1:8000/` prüft Nestgröße, Schlafplätze und Aufwachen.
 - `node tools/heal_test.mjs http://127.0.0.1:8000/` prüft Heilung, Verletzt-Symbol, Ausweichen, Gefahrenzonen, Rückkehr und Klettern des Rudels.
 - `node tools/loot_coop_test.mjs http://127.0.0.1:8000/` prüft mit drei Spielern geteilte Beute, Siege pro Familie und
   offene Gebiete.
@@ -164,8 +165,12 @@ Alle Bilder und Texturen werden beim Laden im Code erzeugt, es gibt keine Bildda
 - **Levelsystem mit Erfahrungspunkten**: Jedes Level macht dich stärker und erweitert das Rudel.
 - **Rudel aus bis zu 8 Tieren**: du, 1 Partner und 6 Junge. Ab Level 2 triffst du einen Partner,
   ab Level 3 bis 8 kommt jeweils ein Platz für ein Junges dazu.
-- **Höhle als Zuhause**: Hier schlaft ihr bis zum Morgen, und hier liegt das Nest. Junge werden beim
-  Schlafen geboren und müssen 3x gefüttert werden, dann jagen sie mit.
+- **Höhle als Zuhause** – Goldene Leuchtpilze zeigen euch nachts den Eingang. Ein goldener Bogen auf der Minikarte markiert die Eingangsseite.
+  Das Nest wächst mit der Familie und reicht bis unter den Felsbogen.
+  Haltet dort die Aktionstaste drei Sekunden gedrückt. Die Eltern legen sich unter den Überhang,
+  die Jungen kuscheln sich an ihre Seiten und vor ihre Pfoten. Bis zum Morgen könnt ihr ihnen
+  beim Atmen zusehen. Ab und zu steigt ein kleines „zzZ“ auf.
+  Junge werden beim Schlafen geboren. Nach drei Fütterungen jagen sie mit.
 - **Rudel heilen**: Ein 💔 über dem Tier zeigt, dass es weniger als die Hälfte seiner Lebenspunkte hat. Fressen (E bzw. ✋)
   heilt zuerst dein eigenes Tier, der Rest geht an das am schlimmsten verletzte Familienmitglied. Sammelt also vor einem
   König genug Futter. Beim Rudel wirkt Futter dreimal so stark (75 % statt 25 %): Auf Level 1 passen 8 Bündel in die Pfoten, auf Level 11 schon 20.

@@ -794,7 +794,20 @@ export class UI {
     for (const c of w.caves) {
       if (!s.caves.includes(c.id)) continue;
       const [x, y] = toC(c.x, c.z);
-      this.mapIcon(ctx, s.den === c.id ? '🏠' : '🕳️', x, y, s.den === c.id ? ic + 4 : ic - 2);
+      const size = s.den === c.id ? ic + 4 : ic - 2;
+      this.mapIcon(ctx, s.den === c.id ? '🏠' : '🕳️', x, y, size);
+      // Goldener Bogen auf der Seite der Leuchtpilze.
+      if (!full) {
+        const a = Math.atan2(c.fwdZ, c.fwdX);
+        ctx.beginPath();
+        ctx.arc(x, y, size / 2 + 3, a - 0.62, a + 0.62);
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#502c19';
+        ctx.stroke();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#ffdc69';
+        ctx.stroke();
+      }
     }
     for (const b of g.bosses) {
       if (!g.isBiomeOpen(b.index)) continue;

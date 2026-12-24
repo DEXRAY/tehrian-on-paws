@@ -814,7 +814,9 @@ export function realMaterials() {
   foliage.userData.ghost = () => ({ depth: foliageMaterial({ depth: true }), color: foliageMaterial({ ghost: true }) });
   const rock = rockMaterial();
   rock.userData.ghost = () => ({ depth: rockMaterial({ depth: true }), color: rockMaterial({ ghost: true }) });
-  mats = { foliage, rock, foliageShadow: foliageMaterial({ shadow: true }) };
+  const cave = rockMaterial();
+  cave.userData.ghost = rock.userData.ghost;
+  mats = { foliage, rock, cave, foliageShadow: foliageMaterial({ shadow: true }) };
   return mats;
 }
 
@@ -865,4 +867,116 @@ export function makeRealDecor(type, seed = 1) {
 
 export function makeRealLuckyShroom() {
   return makeMushroom('lucky', 7);
+}
+
+// Höhle in lokalen Koordinaten, Eingang nach +Z. Hinter dem Überhang
+// bleibt ein echter Hohlraum, mit dunklem Fels im Inneren.
+export function makeRealCave(rock, cover, seed, leafy) {
+  const r = rng(seed), g = new GB(), plants = new GB();
+  const stone = new THREE.Color(rock), moss = new THREE.Color(cover);
+  function slab(x, y, z, w, h, d, shade = 1) {
+    const off = r() * 80;
+    const base = stone.clone().multiplyScalar(shade * (0.8 + r() * 0.3));
+    g.blob(new V3(x, y, z), w, h, d, w < 0.5 ? 1 : LITE || !GFX.real ? 3 : 5, REG.white, n => {
+      const grit = fbm3(off + n.x * 4, n.y * 6, n.z * 4);
+      const ledge = noise3(off + n.x, n.y * 2.8, n.z);
+      // Abgeflachte Bruchkanten statt runder Findlinge
+      const shape = Math.pow(n.x ** 4 + n.y ** 4 + n.z ** 4, -0.21);
+      const c = base.clone().multiplyScalar(0.55 + grit * 0.65 + n.y * 0.23);
+      if (shade > 0.45) c.lerp(moss, THREE.MathUtils.smoothstep(n.y + grit * 0.85, 0.91, 1.38) * 0.84);
+      return { d: shape - 1 + (ledge - 0.5) * 0.3 + (grit - 0.5) * 0.16, c: c.toArray() };
+    }, still());
+  }
+  slab(0, 0.84, -1.36, 2.45, 1.61, 1.2, 0.45);
+  slab(0, 0.72, -0.52, 1.84, 1.38, 0.61, 0.036);
+  for (const s of [-1, 1]) {
+    slab(s * 2.12, 0.48, -0.36, 0.92, 1.39, 1.46);
+    slab(s * 1.82, 0.42, 0.78, 0.75, 0.83, 0.94);
+    slab(s * 1.63, 1.34, 0.49, 0.71, 0.77, 1.03);
+    slab(s * 1.38, 1.87, 0.35, 0.76, 0.54, 1.22);
+    for (let j = 0; j < 8; j++) {
+      const w = 0.1 + r() * 0.32;
+      slab(s * (1.84 + r() * 1.1), 0.03, 1.2 + r() * 0.7, w, w * 0.73, w * 0.84);
+    }
+  }
+  slab(0.09, 2.26, 0.03, 1.78, 0.59, 1.73);
+  slab(-0.54, 2.6, -0.82, 1.76, 0.82, 1.32);
+  slab(1.33, 2.23, -0.76, 1.05, 0.66, 1.1);
+  if (leafy) {
+    for (const s of [-1, 1]) {
+      const p = new V3(s * 2.31, 0.36, 1.54);
+      leafCards(plants, r, p, 12, 0.87, REG.leafBush, p, WHITE, 0.035);
+      for (let i = 0; i < 4; i++) {
+        const x = s * (0.48 + i * 0.29), len = 0.3 + r() * 0.62;
+        const vine = [0, 0.32, 0.62, 1].map(t => new V3(x + Math.sin(i + t * 5) * 0.055, 2.6 - t * len, 1.25 + 0.55 * Math.sin(t * 1.9)));
+        plants.tube(vine, [0.026, 0.02, 0.014, 0.007], 4, REG.white, col(0x59612a), still);
+        for (const v of vine) leafCards(plants, r, v, 3, 0.32, REG.leafBush, v, WHITE, 0.01, 0, 0.7);
+      }
+    }
+  }
+  const geo = g.geometry();
+  if (!GFX.real) geo.setAttribute('gloss', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count), 1));
+  return { rock: geo, leaves: leafy ? plants.geometry() : null };
+}
+
+// Kleine Leuchtpilze flankieren ausschließlich die Eingangsseite.
+export function caveLights(smooth) {
+  const g = new GB();
+  for (const side of [-1, 1]) {
+    for (const [x, z, h] of [[2.14, 1.85, 0.68], [2.47, 1.97, 0.42], [1.95, 2.03, 0.29]]) {
+      const p = new V3(side * x, 0, z);
+      g.tube([p, p.clone().add(new V3(side * 0.05, h * 0.5, 0)), p.clone().setY(h)],
+        [h * 0.13, h * 0.082, h * 0.12], smooth ? 7 : 4, REG.white, col(0xffdfa0), still);
+      g.blob(p.clone().setY(h), h * 0.39, h * 0.28, h * 0.39, smooth ? 2 : 0, REG.white, n => ({
+        d: n.y < 0 ? n.y * 0.64 : 0, c: col(n.y > 0.35 ? 0xff9229 : 0xffde73),
+      }), still());
+    }
+  }
+  return g.geometry();
+}
+
+// Weicher Lichtschein dicht an den Pilzkappen, auch ohne Nachbearbeitung.
+export function caveGlow() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  const halo = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  halo.addColorStop(0, '#fff');
+  halo.addColorStop(0.35, 'rgba(255,255,255,0.42)');
+  halo.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(0, 0, 64, 64);
+  return new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), color: 0xffaa44,
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+}
+
+// Gepolsterter Boden mit gewundenen Zweigen und losen Halmen am Rand.
+// Einheitsradius, die Höhe bleibt bei allen Familien gleich.
+export function makeRealNest() {
+  const g = new GB(), r = rng(198);
+  const at = (a, rad, y) => new V3(Math.cos(a) * rad, y, Math.sin(a) * rad);
+  g.blob(new V3(0, 0.015, 0), 0.98, 0.092, 0.98, 8, REG.white, n => ({
+    d: r() * 0.025, c: col(n.y > 0.52 ? 0xbe894c : 0x85542e),
+  }), still());
+  const firstTwig = g.i.length;
+  for (let i = 0; i < (GFX.real ? 14 : 8); i++) {
+    const branch = [];
+    for (let j = 0; j <= 48; j++) {
+      const a = j * Math.PI / 24;
+      branch.push(at(a, 0.89 + Math.sin(i * 5 + a * 4) * 0.066, 0.055 + i * 0.009 + 0.04 * Math.cos(i * 3 + a * 5)));
+    }
+    g.tube(branch, branch.map(() => 0.024 + r() * 0.013), 5, REG.barkOak, col(i % 3 ? 0xffca87 : 0xa6643e), still, 1);
+  }
+  const straw = [0xffcf72, 0xe9a856, 0xc07e38, 0x985e31, 0xffde94];
+  for (let i = 0; i < (GFX.real ? 520 : 270); i++) {
+    const a = r() * Math.PI * 2, rad = i % 3 ? 0.79 + r() * 0.18 : Math.sqrt(r()) * 0.82;
+    const y = i % 3 ? 0.12 + r() * 0.084 : 0.105 - rad * rad * 0.05;
+    const span = 0.08 + r() * 0.24;
+    g.tube([at(a - span, rad - 0.07, y - 0.01), at(a, rad, y + 0.017), at(a + span, rad + r() * 0.09, y)],
+      [0.005, 0.013, 0.002], 3, REG.white, col(straw[i % straw.length]), still);
+  }
+  // Die Röhren haben nach innen gewickelte Dreiecke. Für Licht auf
+  // den Oberseiten der Halme die Außenseite nach außen drehen.
+  for (let i = firstTwig; i < g.i.length; i += 3) [g.i[i], g.i[i + 1]] = [g.i[i + 1], g.i[i]];
+  return g.geometry();
 }

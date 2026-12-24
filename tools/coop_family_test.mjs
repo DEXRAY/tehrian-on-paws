@@ -172,9 +172,31 @@ try {
   for (const p of [b, c]) {
     await p.waitForFunction(() => { const m = [...__game.coop.peers.values()].find((p) => p.info.name === 'Rubi').pack.members; return m.size === 3 && m.has(2); });
   }
+  // Zwei Familien teilen sich denselben Höhlenplatz. Der Zuschauer sieht
+  // genau ein Nest, die schlafenden Spieler jeweils ihre eigene Familie.
+  await Promise.all([a, b].map(page => page.evaluate(() => {
+    const g = __game;
+    g.player.pos.copy(g.world.nestMesh.position);
+    g.engagedBoss = null;
+    g.sleep();
+  })));
+  for (const page of [a, b, c]) {
+    await page.waitForFunction(() => {
+      const g = __game;
+      const beds = [...g.coop.peers.values()].map(peer => peer.pack.bedtime).filter(Boolean);
+      return beds.length + Number(!!g.bedtime) === 2 && beds.every(b => b.elapsed > 1.6);
+    });
+    assert.deepEqual(await page.evaluate(() => {
+      const g = __game;
+      const nests = g.world.group.children.filter(m => m.geometry === g.world.nestGeo && m.visible);
+      return [nests.length, g.world.nestMesh.visible];
+    }), [1, page !== c]);
+  }
+  await c.waitForFunction(() => __game.world.nestMesh.visible && [...__game.coop.peers.values()].every(p => !p.pack.bedtime));
+  console.log('✅ Familien teilen sich eine Höhle ohne doppelte Nester');
   const before = await c.evaluate(() => __game.scene.children.length);
   await b.evaluate(() => __game.coop.leave());
-  await c.waitForFunction(() => __game.coop.familyMembers().length === 3);
+  await c.waitForFunction(() => __game.coop.familyMembers().length === 4);
   assert.ok(await c.evaluate(() => __game.scene.children.length) <= before - 3);
   await a.evaluate(() => __game.coop.leave());
   await c.waitForFunction(() => !__game.coop.active && __game.coop.familyMembers().length === 0);

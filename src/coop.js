@@ -367,6 +367,11 @@ export class Coop {
 
     // Mitspieler zeichnen
     const t = this.clock - INTERP_DELAY;
+    // Bei gleichzeitigem Schlafen in derselben Höhle gehört die Nahaufnahme
+    // der eigenen Familie. Nie mehrere Nester übereinander zeichnen.
+    const occupied = new Set();
+    if (g.bedtime) occupied.add(g.bedtime.cave.id);
+    if (g.world.nestMesh) g.world.nestMesh.visible = true;
     for (const p of this.peers.values()) {
       const fox = p.fox;
       if (!fox) continue;
@@ -375,6 +380,16 @@ export class Coop {
       const d = fox.dist(me);
       fox.root.visible = !stale && d < g.viewR;
       fox.tag.visible = fox.root.visible;
+      if (p.pack.bedtime) {
+        const den = p.pack.bedtime.cave.id;
+        if (occupied.has(den)) fox.root.visible = fox.tag.visible = false;
+        if (fox.root.visible) {
+          occupied.add(den);
+          if (den === g.s.den) g.world.nestMesh.visible = false;
+        }
+        p.pack.sleep(dt, fox);
+        continue;
+      }
       if (fox.root.visible) fox.updateVisual(dt, g.time);
       p.pack.update(dt, fox, p.fight, !stale);
       fox.showHurt(!!(p.hurt & 1) && !fox.down);

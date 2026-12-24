@@ -110,7 +110,7 @@ try {
   await a.click('#names-cancel');
   await pick(a, 'Rubi');
   assert.deepEqual(await a.evaluate(() => [__game.s.level, __game.pack[0].name, __game.babies[0].data.fed,
-    __game.s.den, __game.bosses[0].index]), [4, 'Milo', 2, 1, 1]);
+    __game.s.den, __game.bosses[0].passive]), [4, 'Milo', 2, 1, true]);
   console.log('✅ Alter Spielstand und zweite Familie');
   await a.click('#btn-menu');
   await a.click('#btn-coop-pause');
@@ -153,17 +153,17 @@ try {
   // Offene Wege gibt der Gastgeber vor: Rubina hat den ersten König solo besiegt, Luna nicht.
   await b.waitForFunction(() => __game.isBiomeOpen(1));
   assert.deepEqual(await b.evaluate(() => [__game.s.bosses[0], __game.isBiomeOpen(2)]), [false, false]);
-  // Ein Gast allein kann keinen Kampf beginnen und den ruhenden König nicht verletzen.
+  // Nähe allein weckt den zurückgekehrten König nicht.
   await arena(b);
   await a.waitForFunction(() => { const t = [...__game.coop.peers.values()][0].team.get(-1); return t && __game.bosses[0].inArena(t, 5); });
-  await b.evaluate(() => __game.playerBite());
   await b.waitForTimeout(1200);
   assert.deepEqual(await a.evaluate(() => [__game.bosses[0].engaged, __game.bosses[0].hp === __game.bosses[0].maxHp]), [false, true]);
-  // Der Gastgeber beginnt den Kampf und geht. Der Gast kämpft allein weiter.
+  // Der Gast kann ihn durch einen Treffer herausfordern.
+  await b.evaluate(() => __game.playerBite());
   await arena(a);
   await a.waitForFunction(() => __game.bosses[0].engaged);
   await a.evaluate(() => { __game.player.pos.set(0, 1, 3); });
-  console.log('✅ Wege vom Gastgeber, nur er beginnt den Kampf');
+  console.log('✅ Wege vom Gastgeber, Gast weckt den besiegten König durch Treffer');
   await a.evaluate(() => {
     const b = __game.bosses[0];
     b.attacks = ['swipe'];
@@ -254,7 +254,16 @@ try {
     g.doInteract({ type: 'claim', cave: g.world.caves[0] });
     g.sleep();
   });
+  await b.waitForFunction(() => {
+    const peer = [...__game.coop.peers.values()][0];
+    return peer.pack.bedtime?.places.length === 2 && peer.pack.bedtime.places.every(({ m }) => m.rig.sleep === 1);
+  });
   await a.waitForFunction(() => __game.mode === 'play' && __game.babies.length === 1);
+  await b.waitForFunction(() => {
+    const peer = [...__game.coop.peers.values()][0];
+    return !peer.pack.bedtime && peer.pack.members.has('b0') && !peer.fox.rig.sleep;
+  });
+  console.log('✅ Mitspieler sehen das Paar einschlafen und mit dem Baby aufwachen');
   const family = await a.evaluate(() => {
     const g = __game;
     g.s.food = 3;

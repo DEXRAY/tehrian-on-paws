@@ -4,6 +4,7 @@
 // Laufwege rechnet jeder selbst aus. Genaue Positionen kommen nur im Kampf.
 import { Creature } from './entities.js';
 import { PLAYABLE } from './data.js';
+import { nestRadius, sleepingPlaces, updateSleep } from './den.js';
 
 export const FIT = 0, DOWN = 1, RESTING = 2; // einsatzbereit, gerade umgefallen, ruht sich aus
 const FIGHT_RANGE = 40;
@@ -20,7 +21,7 @@ export function describeFamily(g) {
   return {
     pack: g.pack.map((m) => [m.slot, m.data.palette, stateOf(m)]),
     babies: g.babies.map((b) => b.data.palette),
-    den: g.s.den,
+    den: g.s.den, sleeping: !!g.bedtime,
   };
 }
 
@@ -48,7 +49,7 @@ export function readFamily(d, caves) {
   }
   const den = Number.isInteger(d?.den) && caves[d.den] ? d.den : null;
   if (den != null && Array.isArray(d.babies)) babies.push(...d.babies.slice(0, 6).map(String));
-  return { pack, babies, den };
+  return { pack, babies, den, sleeping: den != null && d.sleeping === true };
 }
 
 // Nur einsatzbereite Mitglieder aus der gemeldeten Familie dürfen mitkämpfen
@@ -187,6 +188,28 @@ export class RemoteFamily {
         m.memberState = FIT;
       } else m.setState(family.pack.get(w.slot).state, fox);
     }
+    const elapsed = this.bedtime?.elapsed || 0;
+    this.endSleep();
+    if (family.sleeping) {
+      const group = [fox, ...Array.from(wanted.keys(), key => this.members.get(key))];
+      const nest = this.game.world.makeNest(cave, nestRadius(group));
+      this.bedtime = { cave, nest, elapsed, places: sleepingPlaces(group, cave) };
+    }
+  }
+
+  endSleep() {
+    if (!this.bedtime) return;
+    this.bedtime.nest.removeFromParent();
+    for (const { m } of this.bedtime.places) m.sleepPose = null;
+    this.bedtime = null;
+  }
+
+  // Schlafplätze aus der gemeinsamen Höhlennummer berechnen, ohne weitere
+  // Positionspakete. Bei derselben Höhle nur ein Nest zeichnen.
+  sleep(dt, fox) {
+    const b = this.bedtime;
+    b.nest.visible = fox.root.visible;
+    updateSleep(b, dt, fox.root.visible);
   }
 
   update(dt, fox, fight, present) {
@@ -208,6 +231,7 @@ export class RemoteFamily {
   }
 
   remove() {
+    this.endSleep();
     for (const m of this.members.values()) m.remove();
     this.members.clear();
   }

@@ -91,7 +91,7 @@ export class Overlay {
     el.className = 'floater ' + cls;
     el.textContent = text;
     this.el.appendChild(el);
-    this.floaters.push({ el, x, y, z, t: cls === 'heavy' ? -0.9 : 0 }); // Ansagen bleiben länger stehen
+    this.floaters.push({ el, x, y, z, sleep: cls === 'sleep', t: cls === 'heavy' ? -0.9 : 0 }); // Ansagen bleiben länger stehen
   }
 
   marker(text, cls = '') {
@@ -114,8 +114,13 @@ export class Overlay {
     for (let i = this.floaters.length - 1; i >= 0; i--) {
       const f = this.floaters[i];
       f.t += dt;
-      const p = this.project(f.x, f.y + f.t * 1.2, f.z);
+      const p = this.project(f.x, f.y + f.t * (f.sleep ? 0.48 : 1.2), f.z);
       if (!p || f.t > 1.3) { f.el.remove(); this.floaters.splice(i, 1); continue; }
+      if (f.sleep) {
+        f.el.style.transform = `translate(${p.x + 10 * Math.sin(f.t * 3)}px, ${p.y}px) translate(-50%, -50%) rotate(-14deg) scale(${0.72 + f.t * 0.34})`;
+        f.el.style.opacity = String(Math.sin(f.t / 1.3 * Math.PI));
+        continue;
+      }
       f.el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%) scale(${1 + Math.max(0, 0.3 - f.t)})`;
       f.el.style.opacity = String(Math.min(1, (1.3 - f.t) * 2));
     }

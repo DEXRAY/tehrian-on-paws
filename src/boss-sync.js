@@ -32,7 +32,7 @@ export class BossSync {
       if (b.state === 'defeated') continue;
       list[b.index] = [
         round(b.pos.x), round(b.pos.y), round(b.pos.z), round(b.heading),
-        round(b.vel.x), round(b.vel.z), round(b.hp), b.state, b.air, b.warning || null,
+        round(b.vel.x), round(b.vel.z), round(b.hp), b.state, b.air, b.warning || null, b.passive,
       ];
     }
     const open = this.game.room.beaten.map(Number);
@@ -46,22 +46,30 @@ export class BossSync {
     this.sequence = d.seq;
     const g = this.game;
     d.open.forEach((won, i) => { if (won) g.room.beaten[i] = true; });
-    for (const b of g.bosses) {
-      if (b.state === 'defeated') continue;
-      const snap = d.list[b.index];
+    for (const [i, snap] of d.list.entries()) {
+      let b = g.bosses.find(b => b.index === i);
+      if (snap === null && (!b || b.state === 'defeated')) continue;
       if (snap === null) {
         // Auch beim späten Beitritt die Wege öffnen, aber keine Belohnung nachreichen.
         if (this.ready) g.bossDefeated(b);
         else {
-          g.room.down[b.index] = true;
           b.state = 'defeated';
           b.defeatT = 0;
         }
         continue;
       }
       if (!Array.isArray(snap)) continue;
-      const [x, y, z, h, vx, vz, hp, state, air, warning] = snap;
-      if (![x, y, z, h, vx, vz, hp].every(finite) || hp < 0 || hp > b.maxHp || !states.includes(state)) continue;
+      const [x, y, z, h, vx, vz, hp, state, air, warning, passive] = snap;
+      if (![x, y, z, h, vx, vz, hp].every(finite) || hp < 0 || hp > BOSSES[i].hp || !states.includes(state)) continue;
+      if (!b || b.state === 'defeated') {
+        if (b) {
+          b.remove();
+          g.bosses.splice(g.bosses.indexOf(b), 1);
+        }
+        b = g.spawnBoss(i);
+        this.rewarded.delete(i);
+      }
+      b.passive = !!passive;
       b.pos.set(x, y, z);
       b.heading = h;
       b.vel.set(vx, 0, vz);
@@ -154,7 +162,7 @@ export class BossSync {
     if (!c.active || !c.isHost || !peer || !c.present(peer) || d?.avatar !== peer.info.avatar) return;
     const b = this.game.bosses.find(b => b.index === d.index);
     const t = peer.team.get(d.slot);
-    if (!b || !b.engaged || b.state === 'defeated' || !t || t.down || !this.game.isBiomeOpen(b.index)) return;
+    if (!b || (!b.engaged && !b.passive) || b.state === 'defeated' || !t || t.down || !this.game.isBiomeOpen(b.index)) return;
     // Etwas Spielraum für die Laufzeit der letzten Positionsnachricht.
     if (b.dist(t) > b.radius + t.radius + 3.2) return;
     const player = d.slot === -1, pounce = player && d.pounce;

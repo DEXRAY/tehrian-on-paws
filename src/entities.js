@@ -139,7 +139,7 @@ export class Creature {
   }
 
   takeHit(amount, from) {
-    if (!this.alive || this.down || this.invuln > 0) return false;
+    if (!this.alive || this.down || this.sleepPose != null || this.invuln > 0) return false;
     if (this.kind === 'boss' && this.state === 'defeated') return false;
     this.hp -= amount;
     this.flash = 0.2;
@@ -198,7 +198,9 @@ export class Creature {
     animateRig(this.rig, dt, {
       move: Math.min(1, this.speedNow / ref),
       time, attack: this.atk, crouch: this.crouch, air: this.air,
-      down: this.down, hop: this.def.hop, happy: this.happy > 0, tired: this.tired || 0, fear: this.fear || 0,
+      sleep: this.sleepPose, side: this.sleepSide, turn: this.sleepTurn,
+      down: this.down && this.sleepPose == null, hop: this.def.hop,
+      happy: this.happy > 0, tired: this.sleepPose == null ? this.tired || 0 : 0, fear: this.fear || 0,
     });
     if (this.happy > 0) this.happy -= dt;
     // Angst sichtbar machen: ❓ unruhig, ❗ erschrocken
@@ -663,7 +665,16 @@ export class Boss extends Creature {
   takeHit(amount, from) {
     const coop = this.game.coop;
     if (coop.active && !coop.isHost) return coop.bossSync.requestHit(this, from);
-    return super.takeHit(amount, from);
+    const hit = super.takeHit(amount, from);
+    if (hit && this.passive && !this.engaged && this.hp > 0) this.engage();
+    return hit;
+  }
+
+  engage() {
+    this.engaged = true;
+    this.witnesses.clear();
+    this.state = 'chase';
+    this.nextAtk = 1.2;
   }
 
   inArena(p, range = 24) {
@@ -682,13 +693,8 @@ export class Boss extends Creature {
         this.steer(0, 0, 0, dt);
         if (p) this.face(p, dt, 2);
       }
-      // Im Koop beginnt nur der Gastgeber einen Kampf. Danach geht er weiter, solange jemand in der Arena steht.
-      if (players.some(t => t.kind !== 'remote' && !t.down && this.inArena(t, 14))) {
-        this.engaged = true;
-        this.witnesses.clear();
-        this.state = 'chase';
-        this.nextAtk = 1.2;
-      }
+      // Nur der Gastgeber startet den ersten Kampf durch Annäherung.
+      if (!this.passive && players.some(t => t.kind !== 'remote' && !t.down && this.inArena(t, 14))) this.engage();
       return;
     }
     if (!p) {

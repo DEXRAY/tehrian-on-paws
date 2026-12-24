@@ -267,6 +267,10 @@ kbd { background: #fff; border: 2px solid var(--ink); border-bottom-width: 4px; 
   position: absolute; left: 0; top: 0; font-weight: 900; font-size: 20px; color: #fff; white-space: nowrap;
   text-shadow: 0 2px 0 var(--ink), 2px 0 0 var(--ink), -2px 0 0 var(--ink), 0 -2px 0 var(--ink);
 }
+.floater.sleep {
+  color: #fff5cf; font: italic 900 clamp(18px, 2.6vw, 30px) Georgia, serif;
+  letter-spacing: 1px; text-shadow: 0 2px 3px #241733, 0 0 5px #342145, 0 0 12px #ffd681;
+}
 .floater.small { font-size: 15px; }
 .floater.dmg { color: #fff7a8; }
 .floater.hurt { color: #ffb0c8; }

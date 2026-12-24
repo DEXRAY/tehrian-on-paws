@@ -24,6 +24,7 @@ import { SeeThrough, blocksView } from './seethrough.js';
 import { RealSky } from './realism.js';
 import { families, familyId, saveFamily, saveFamilyNames, setFamilyNames } from './families.js';
 import { Coop } from './coop.js';
+import { nestRadius, sleepingPlaces, updateSleep, sleepCloseUp, SLEEP_DURATION } from './den.js';
 
 const WORLD_SEED = 4242;
 const META_KEY = 'tehrian_meta_v1';
@@ -200,7 +201,7 @@ export class Game {
     this.save();
     this.roomFamilies = new Map();
     this.solo = this.s;
-    this.room = { beaten: BOSSES.map((_, i) => this.coop.isHost && !!this.s.bosses[i]), down: BOSSES.map(() => false) };
+    this.room = { beaten: BOSSES.map((_, i) => this.coop.isHost && !!this.s.bosses[i]), bossRespawnAt: this.coop.isHost ? [...(this.s.bossRespawnAt || [])] : [] };
     const s = this.roomFamily(this.solo);
     Object.assign(s, { x: 0, z: 3, heading: Math.PI });
     this.loadFamily(s);
@@ -256,7 +257,7 @@ export class Game {
     this.save();
     const s = this.solo;
     this.solo = null;
-    this.room = null; // Koop: { beaten, down } = offene Wege und im Raum besiegte Könige
+    this.room = null; // Koop: offene Wege und Respawn-Zeiten
     this.roomFamilies = null;
     this.loadFamily(s);
   }
@@ -279,6 +280,7 @@ export class Game {
     this.audio.waterfall(0);
     this.useHold = null;
     this.threats = [];
+    this.bedtime = null;
     this.ui.resetSession();
   }
 
@@ -289,16 +291,14 @@ export class Game {
     this.camYaw = s.heading + Math.PI;
     this.camTarget.set(s.x, this.world.groundAt(s.x, s.z) + 1, s.z);
     // Bosse
-    if (!keepRoom) BOSSES.forEach((def, i) => {
-      if (this.room ? this.room.down[i] : s.bosses[i]) return;
-      const a = this.world.arenas[i];
-      a.h = this.world.groundAt(a.x, a.z);
-      this.bosses.push(new Boss(this, { index: i, arena: a, key: def.key, def, colors: def.c, x: a.x, z: a.z, hp: def.hp, home: i, dmg: def.dmg, heading: Math.random() * 6 }));
+    s.bossRespawnAt ??= [];
+    if (!keepRoom) BOSSES.forEach((_, i) => {
+      if (!((this.room || s).bossRespawnAt[i] > Date.now())) this.spawnBoss(i);
     });
     // Höhle und Rudel
-    this.world.showNest(s.den != null ? this.world.caves[s.den] : null);
     if (s.partner) this.addPartnerCreature();
     for (const k of s.kids) this.addKidCreature(k);
+    this.refreshNest();
     // Glückspilze
     for (const sh of this.world.shrooms) {
       sh.taken = s.shrooms.includes(sh.id);
@@ -427,10 +427,14 @@ export class Game {
     return { x: p.pos.x + rx * ox + fx * oz, z: p.pos.z + rz * ox + fz * oz };
   }
 
+  refreshNest() {
+    this.world.showNest(this.world.caves[this.s.den], nestRadius([this.player, ...this.pack, ...this.babies]));
+  }
+
   nestPos() {
     if (!this.s || this.s.den == null) return null;
     const c = this.world.caves[this.s.den];
-    return { x: c.nestX ?? c.denX, z: c.nestZ ?? c.denZ };
+    return { x: c.denX, z: c.denZ };
   }
 
   packSize() {
@@ -557,7 +561,8 @@ export class Game {
 
   bossDefeated(b) {
     if (b.state === 'defeated') return;
-    if (this.room) this.room.down[b.index] = this.room.beaten[b.index] = true;
+    if (this.room) this.room.beaten[b.index] = true;
+    (this.room || this.s).bossRespawnAt[b.index] = Date.now() + 60000;
     b.state = 'defeated';
     b.engaged = false;
     b.defeatT = 4;
@@ -585,6 +590,7 @@ export class Game {
   rewardBoss(index, pos) {
     const def = BOSSES[index];
     this.s.bosses[index] = true;
+    if (this.room) this.s.bossRespawnAt[index] = this.room.bossRespawnAt[index];
     this.audio.play('victory');
     const next = BIOMES[index + 1];
     const line = next ? `„Du bist wirklich stark! Der Weg zum Gebiet ${next.name} ist jetzt frei.“` : '„Du bist der wahre Hüter der Lande! Alle Tiere verneigen sich vor dir.“';
@@ -627,7 +633,7 @@ export class Game {
     m.vel.set(0, 0, 0);
     this.ui.toast(`${m.name} ist erschöpft und ruht sich aus.`, 'warn');
     this.timers.push({ t: 2, fn: () => {
-      if (!m.down || m.restNo !== no) return; // inzwischen ausgeschlafen
+      if (!m.down || m.restNo !== no || this.bedtime) return; // inzwischen ausgeschlafen
       this.fx.poof(m.pos.x, m.pos.y + 0.5, m.pos.z, 0.6);
       m.resting = REST_TIME;
       m.root.visible = false;
@@ -852,6 +858,7 @@ export class Game {
         st.remove();
         this.stranger = null;
         this.addPartnerCreature(at);
+        this.refreshNest();
         this.ui.toast(`💕 ${s.partner.name} gehört jetzt zu deinem Rudel!`, 'big');
         if (s.den == null) this.timers.push({ t: 3, fn: () => this.ui.toast('Mit einer Höhle könnt ihr Junge bekommen. Schlaft dort gemeinsam!', 'tip') });
         else this.timers.push({ t: 3, fn: () => this.ui.toast('Schlaft gemeinsam in eurer Höhle ([hold]), dann kommt vielleicht ein Junges zur Welt!', 'tip') });
@@ -861,7 +868,7 @@ export class Game {
       }
       case 'claim': {
         s.den = it.cave.id;
-        this.world.showNest(it.cave);
+        this.refreshNest();
         for (const b of this.babies) { const n = this.nestPos(); b.pos.set(n.x, this.world.groundAt(n.x, n.z), n.z); b.home = biomeAt(n.x, n.z); }
         this.audio.play('quest');
         this.fx.burst(it.cave.denX, this.world.groundAt(it.cave.denX, it.cave.denZ) + 0.5, it.cave.denZ, 16, { colors: [0xffe14a, 0xffffff], spread: 4, up: 4, size: 0.16 });
@@ -905,6 +912,7 @@ export class Game {
       b.remove();
       this.babies.splice(this.babies.indexOf(b), 1);
       this.addKidCreature(b.data, at);
+      this.refreshNest();
       this.ui.toast(`🐾 ${b.data.name} ist groß genug und jagt jetzt mit dem Rudel!`, 'big');
       this.checkQuests();
     } else {
@@ -916,16 +924,37 @@ export class Game {
   sleep() {
     const s = this.s, p = this.player;
     if (this.engagedBoss) { this.ui.toast('Jetzt nicht schlafen – ein König ist in der Nähe!', 'warn'); return; }
+    if (this.mode !== 'play' || p.down) return;
     this.mode = 'sleeping';
     p.down = true;
     p.vel.set(0, 0, 0);
-    this.ui.fade(true, '💤 Zzz …');
-    this.timers.push({ t: 1.6, fn: () => {
+    const cave = this.world.caves[s.den];
+    if (cave) {
+      this.packTarget = null;
+      p.pouncing = false;
+      const places = sleepingPlaces([p, ...this.pack, ...this.babies], cave);
+      this.bedtime = { cave, places, elapsed: 0 };
+      this.ui.showHUD(false);
+      for (const { m, x, z } of places) {
+        if (m === p) continue;
+        // Zurückgebliebene Tiere am Eingang abholen, statt sie durch Felsen zu ziehen.
+        const behind = (m.pos.x - cave.x) * cave.fwdX + (m.pos.z - cave.z) * cave.fwdZ < 1;
+        if (m.resting || m.down || behind || Math.hypot(m.pos.x - x, m.pos.z - z) > 7) {
+          m.pos.set(x + cave.fwdX * 1.6, cave.h, z + cave.fwdZ * 1.6);
+        }
+      }
+    }
+    this.timers.push({ t: cave ? SLEEP_DURATION : 2.4, fn: () => {
       s.time = Math.floor(s.time) + 1 + 0.27;
       s.day++;
       p.hp = p.maxHp;
       s.hunger = Math.max(15, s.hunger - 15);
-      for (const m of this.pack) { m.hp = m.maxHp; if (m.down) this.recoverMember(m); }
+      for (const m of this.pack) {
+        m.hp = m.maxHp;
+        if (m.down && !cave) this.recoverMember(m);
+        m.resting = 0;
+        m.down = false;
+      }
       let born = null;
       const slots = kidSlotsForLevel(s.level);
       if (s.partner && s.kids.length < slots) {
@@ -936,22 +965,25 @@ export class Game {
         born = { name, palette, stage: 'baby', fed: 0 };
         s.kids.push(born);
         this.addKidCreature(born);
+        this.refreshNest();
       }
       this.updateDayNight(0, s.time);
       this.save();
-      this.timers.push({ t: 0.8, fn: () => {
-        p.down = false;
-        this.mode = 'play';
-        this.ui.fade(false);
-        this.ui.toast(`☀️ Tag ${s.day} – ihr seid ausgeschlafen!`, 'big');
-        if (born) {
-          this.audio.play('baby');
-          this.timers.push({ t: 1.5, fn: () => this.ui.toast(`🍼 Ein Junges ist geboren: ${born.name}! Füttere es 3x mit Futter ([use] in der Höhle).`, 'big') });
-        } else if (s.partner && s.kids.length >= slots && s.kids.length < 6) {
-          this.timers.push({ t: 1.5, fn: () => this.ui.toast(`Für mehr Junge braucht ihr Level ${s.level + 1}.`, 'tip') });
-        }
-        this.checkQuests();
-      } });
+      if (this.bedtime) {
+        for (const { m } of this.bedtime.places) m.sleepPose = null;
+        this.bedtime = null;
+        this.ui.showHUD(true);
+      }
+      p.down = false;
+      this.mode = 'play';
+      this.ui.toast(`☀️ Tag ${s.day} – ihr seid ausgeschlafen!`, 'big');
+      if (born) {
+        this.audio.play('baby');
+        this.timers.push({ t: 1.5, fn: () => this.ui.toast(`🍼 Ein Junges ist geboren: ${born.name}! Füttere es 3x mit Futter ([use] in der Höhle).`, 'big') });
+      } else if (s.partner && s.kids.length >= slots && s.kids.length < 6) {
+        this.timers.push({ t: 1.5, fn: () => this.ui.toast(`Für mehr Junge braucht ihr Level ${s.level + 1}.`, 'tip') });
+      }
+      this.checkQuests();
     } });
   }
 
@@ -1043,8 +1075,25 @@ export class Game {
   // Bosse
   // -------------------------------------------------------------------------
   // Nur der Gastgeber simuliert die Könige. Das lokale HUD folgt der eigenen Arena.
+  spawnBoss(i) {
+    const def = BOSSES[i];
+    const a = this.world.arenas[i];
+    a.h = this.world.groundAt(a.x, a.z);
+    const boss = new Boss(this, { index: i, arena: a, key: def.key, def, colors: def.c, x: a.x, z: a.z, hp: def.hp, home: i, dmg: def.dmg, heading: Math.random() * 6 });
+    boss.passive = !!(this.room ? this.room.beaten : this.s.bosses)[i];
+    (this.room || this.s).bossRespawnAt[i] = 0;
+    this.bosses.push(boss);
+    return boss;
+  }
+
   updateBosses(dt, paused = false) {
     const guest = this.coop.active && !this.coop.isHost;
+    if (!guest) {
+      const now = Date.now();
+      (this.room || this.s).bossRespawnAt.forEach((at, i) => {
+        if (at && at <= now && !this.bosses.some(b => b.index === i)) this.spawnBoss(i);
+      });
+    }
     const players = paused ? [] : [this.player];
     const threats = paused ? [] : [...this.threats];
     const waiting = paused ? [this.player] : [];
@@ -1074,7 +1123,7 @@ export class Game {
       }
       if (guest && b.warning) b.warning.remaining = Math.max(0, b.warning.remaining - dt);
       this.bossTips(b, guest);
-      if (guest && this.coop.bossSync.ready && !b.engaged && b.state !== 'defeated' && !this.player.down && b.inArena(this.player, 14)
+      if (guest && !b.passive && this.coop.bossSync.ready && !b.engaged && b.state !== 'defeated' && !this.player.down && b.inArena(this.player, 14)
         && !(this.time < this.hostHintT)) {
         this.hostHintT = this.time + 25;
         this.ui.toast(`Nur der Gastgeber kann den Kampf gegen ${b.def.title} beginnen. Sammelt erst Futter, dann ruft ihn her!`, 'tip');
@@ -1103,7 +1152,7 @@ export class Game {
         s.seenTips.area = 1;
         this.ui.toast('⚠️ Rundumangriff! Lauf weit weg vom König, dann bringt sich dein Rudel bei dir in Sicherheit.', 'warn');
       }
-    } else if (!guest && !b.inArena(p, 14) && s.food < this.foodCap() / 2 && !(this.time < this.foodHintT)) {
+    } else if (!guest && !b.passive && !b.inArena(p, 14) && s.food < this.foodCap() / 2 && !(this.time < this.foodHintT)) {
       this.foodHintT = this.time + 60;
       this.ui.toast(`Gleich beginnt der Kampf gegen ${b.def.title}. Sammelt vorher Futter zum Heilen (🍖 ${s.food}/${this.foodCap()})!`, 'tip');
     }
@@ -1172,20 +1221,8 @@ export class Game {
     }
   }
 
-  updatePlay(dt) {
-    const s = this.s, p = this.player, input = this.input;
-    if (this.mode === 'play') {
-      p.control(dt, input, this.camYaw);
-      this.updateUse(dt, this.findInteraction());
-      if (this.mode === 'play') {
-        const it = this.findInteraction();
-        this.ui.prompt(this.interactionPrompt(it));
-        this.ui.useIcon(this.useIcon(it));
-      } else this.ui.prompt(null);
-    } else {
-      this.ui.prompt(null);
-      if (this.useHold) { this.useHold = null; this.ui.holdRing(null); }
-    }
+  updateFamily(dt) {
+    const p = this.player;
     p.physics(dt);
     p.updateVisual(dt, this.time);
 
@@ -1216,6 +1253,26 @@ export class Game {
       b.marker.visible = b.data.fed < 3 && b.dist(p) < 30;
     }
     if (this.packTarget && (!this.packTarget.alive || this.packTarget.dist(p) > 30 || (this.packTarget.kind === 'boss' && this.packTarget.state === 'defeated'))) this.packTarget = null;
+  }
+
+  updatePlay(dt) {
+    const s = this.s, p = this.player, input = this.input;
+    if (this.mode === 'play') {
+      p.control(dt, input, this.camYaw);
+      this.updateUse(dt, this.findInteraction());
+      if (this.mode === 'play') {
+        const it = this.findInteraction();
+        this.ui.prompt(this.interactionPrompt(it));
+        this.ui.useIcon(this.useIcon(it));
+      } else this.ui.prompt(null);
+    } else {
+      this.ui.prompt(null);
+      if (this.useHold) { this.useHold = null; this.ui.holdRing(null); }
+    }
+    if (this.bedtime) {
+      this.threats = [];
+      updateSleep(this.bedtime, dt);
+    } else this.updateFamily(dt);
 
     // Wilde Tiere
     for (const c of this.wild) {
@@ -1362,9 +1419,15 @@ export class Game {
     let t;
     if (fixed !== undefined) t = fixed;
     else {
-      this.s.time += dt / DAY_LEN;
+      if (!this.bedtime) this.s.time += dt / DAY_LEN;
       if (Math.floor(this.s.time) + 1 > this.s.day) this.s.day = Math.floor(this.s.time) + 1;
       t = this.s.time % 1;
+      if (this.bedtime) {
+        // Das Morgenlicht langsam einfallen lassen, ohne die Spieluhr vorzeitig umzustellen.
+        const dawn = smoothstep(SLEEP_DURATION - 2, SLEEP_DURATION, this.bedtime.elapsed);
+        const morning = t > 0.7 ? 1.27 : 0.27;
+        t += (morning - t) * dawn;
+      }
     }
     this.dayT = t;
     const ang = (t - 0.25) * Math.PI * 2;
@@ -1372,6 +1435,7 @@ export class Game {
     const dayF = smoothstep(-0.18, 0.22, elev);
     const dusk = Math.max(0, 1 - Math.abs(elev - 0.05) / 0.3);
     this.dayF = dayF;
+    this.world.lightCaves(dayF, this.camera.position, this.bedtime ? sleepCloseUp(this.bedtime.elapsed) : 0);
     if (this.realSky) { this._realDayNight(dt, fixed, ang, elev, dayF); return; }
     const sky = SKY.night.clone().lerp(SKY.day, dayF).lerp(SKY.dusk, dusk * 0.45);
     this.scene.background.copy(sky);
@@ -1500,6 +1564,17 @@ void main() {
         target.z += Math.sin(yaw) * k;
         dist = 4.6;
       }
+    } else if (this.bedtime) {
+      const { cave, elapsed } = this.bedtime;
+      const k = sleepCloseUp(elapsed);
+      const radius = this.world.nestMesh.scale.x;
+      target = this.player.pos.clone();
+      target.y += 1;
+      target.lerp(this.world.nestMesh.position, k);
+      target.y += k * 0.47;
+      yaw = this.camYaw + angleDiff(this.camYaw, cave.rot + 0.23) * k;
+      pitch = this.camPitch + (0.49 - this.camPitch) * k;
+      dist = this.camDist + (radius * 2.38 / Math.min(1, cam.aspect * 0.92) - this.camDist) * k;
     } else {
       this.camYaw -= input.dragX * 0.006;
       this.camPitch = clamp(this.camPitch + input.dragY * 0.004, 0.1, 1.25);
@@ -1551,7 +1626,7 @@ void main() {
       if (!m || !m.alive || !m.root.visible) return;
       const near = Math.abs(m.pos.x - p.pos.x) + Math.abs(m.pos.z - p.pos.z) < 30;
       const on = near && blocksView(c.x, c.y, c.z, p.pos.x, fy, p.pos.z, m.pos.x, m.pos.z, Math.max(m.radius, m.rig.length * 0.45), m.pos.y, m.pos.y + m.rig.height);
-      m.setSeeThrough(on, dt);
+      m.setSeeThrough(on && m.sleepPose == null, dt);
     };
     for (const m of this.pack) test(m);
     for (const b of this.babies) test(b);
@@ -1570,7 +1645,7 @@ void main() {
     s.x = this.player.pos.x; s.z = this.player.pos.z; s.heading = this.player.heading; s.hp = this.player.hp;
     if (this.solo) {
       const solo = this.solo;
-      Object.assign(solo, { xp: s.xp, level: s.level, food: s.food, partner: s.partner, kids: s.kids, bosses: [...s.bosses] });
+      Object.assign(solo, { xp: s.xp, level: s.level, food: s.food, partner: s.partner, kids: s.kids, bosses: [...s.bosses], bossRespawnAt: [...s.bossRespawnAt] });
       solo.stats.raised = s.stats.raised;
       // Im Raum geborene Junge brauchen auch im Einzelspiel ein erreichbares Nest.
       if (solo.den == null && s.kids.length && s.den != null) {

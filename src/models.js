@@ -192,7 +192,12 @@ function buildQuad(p, c, opt) {
   if (ey + es > hy1 - 0.6) ey = hy1 - 0.6 - es;
   const ex = Math.max(es / 2 + 0.6, hw * 0.27 + 0.2);
   const irisReal = p.ears === 'pointy' || p.ears === 'tuft' ? 0xc58a2a : 0x3a2214; // Raubtiere: bernsteinfarben
-  addEyes(hb, SM ? ex * 0.86 : ex, ey, hz1, es, { patch: p.headPattern === 'eyepatch' ? dark : null, iris: REAL ? irisReal : undefined });
+  if (opt.asleep) {
+    for (const side of [-1, 1]) {
+      const x = side * ex * (SM ? 0.86 : 1);
+      hb.boxMin(x - es / 2, ey + 0.5, hz1 - 0.2, x + es / 2, ey + 0.95, hz1 + 0.12, EYE, null, 'decal');
+    }
+  } else addEyes(hb, SM ? ex * 0.86 : ex, ey, hz1, es, { patch: p.headPattern === 'eyepatch' ? dark : null, iris: REAL ? irisReal : undefined });
 
   // Wangen
   if (p.cheeks) {
@@ -274,6 +279,8 @@ function buildQuad(p, c, opt) {
     }
   }
   if (opt.crown) addCrown(hb, 0, hy1, hz0 + hl * 0.45, p.antlers ? 1.2 : 2.3);
+
+  if (opt.asleep) return { head: hb.geometry() };
 
   // Schwanz (Drehpunkt hinten am Körper)
   const tb = new VoxBuilder('animal');
@@ -550,7 +557,7 @@ const BUILDERS = { quad: (p, c, opt) => (REAL && p.kind ? buildRealPredator(p, c
 const partsCache = new Map();
 
 function getParts(model, params, colors, opt) {
-  const key = model + JSON.stringify(params) + JSON.stringify(colors) + (opt.crown ? 'C' : '') + (opt.tongue ? 'T' : '');
+  const key = model + JSON.stringify(params) + JSON.stringify(colors) + (opt.asleep ? 'S' : '') + (opt.crown ? 'C' : '') + (opt.tongue ? 'T' : '');
   let parts = partsCache.get(key);
   if (!parts) {
     parts = BUILDERS[model](params, colors, opt);
@@ -591,7 +598,13 @@ export function createRig(model, params, colors, size, opt = {}) {
   body.add(mk(parts.body));
   const head = new THREE.Group();
   head.position.set(...parts.headPos);
-  head.add(mk(parts.head));
+  const face = mk(parts.head);
+  head.add(face);
+  function closeEyes(closed) {
+    const geo = closed ? getParts(model, params, colors, { asleep: true }).head : parts.head;
+    face.geometry = geo;
+    if (furOn) face.children[0].geometry = geo;
+  }
   body.add(head);
   let tongue = null;
   if (parts.tongue) {
@@ -624,7 +637,7 @@ export function createRig(model, params, colors, size, opt = {}) {
     return g;
   });
   return {
-    root, inner, body, head, tail, legs, wings, model, tongue, fur, furMat,
+    root, inner, body, head, tail, legs, wings, model, tongue, fur, furMat, closeEyes,
     scale,
     legH: parts.legH,
     headBase: head.position.clone(),
@@ -716,7 +729,33 @@ export function animateRig(rig, dt, a) {
     w.rotation.z = s * flap;
   }
 
-  // Liegen / Schlafen
+  // Schlafen: Pfoten anziehen, den Kopf ablegen, Schwanz seitlich anlegen.
+  // Anders als bei Erschöpfung bleibt der Bauch dabei auf dem Nest.
+  const sleep = a.sleep || 0;
+  if (sleep || rig.sleep) {
+    if ((sleep > 0.55) !== (rig.sleep > 0.55)) rig.closeEyes(sleep > 0.55);
+    rig.sleep = sleep;
+    const floor = REAL ? 1.45 : 0.95;
+    rig.body.position.y += (floor - bodyY) * sleep;
+    rig.body.rotation.x += (REAL ? 0.22 : 0.04) * sleep;
+    const inhale = Math.sin(t * (2.35 + 0.17 * Math.cos(rig.seed)) + rig.seed);
+    rig.body.scale.y += (1 + inhale * 0.085 - breath) * sleep;
+    rig.body.scale.x += inhale * 0.032 * sleep;
+    rig.body.position.y += (1 + inhale) * 0.12 * sleep;
+    rig.legs.forEach((leg, i) => {
+      leg.position.y = rig.legH + (floor - rig.legH) * sleep;
+      leg.rotation.x += ((i < 2 ? -1.42 : -1.28) - leg.rotation.x) * sleep;
+    });
+    rig.head.position.y += ((REAL ? 2.1 : 2.35) - rig.head.position.y) * sleep;
+    rig.head.rotation.x += ((REAL ? -0.02 : 0.075) - rig.head.rotation.x) * sleep;
+    rig.head.rotation.y += (a.turn - rig.head.rotation.y) * sleep;
+    if (rig.tail) {
+      rig.tail.rotation.y += (a.side * 1.37 - rig.tail.rotation.y) * sleep;
+      rig.tail.rotation.x *= 1 - sleep;
+      rig.tail.rotation.z = a.side * (REAL ? 0.55 : 0.37) * sleep;
+    }
+  }
+  // Erschöpft auf die Seite fallen
   rig.inner.rotation.z = rig.lie * 1.35;
   rig.inner.position.y += rig.lie * rig.height * 0.05;
 }

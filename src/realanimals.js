@@ -135,9 +135,12 @@ export function buildRealPredator(p, c, opt) {
   // Augen: flach in die Oberfläche gesetzt, mandelförmig
   const [ex, ey, ez, erx, ery] = S.eye;
   for (const s of [-1, 1]) {
-    hb.boxMin(s * ex - erx, ey - ery, ez - 0.1, s * ex + erx, ey + ery, ez + 0.1, S.iris, null, 'eyer');
+    if (opt.asleep) hb.boxMin(s * ex - erx, ey - 0.12, ez - 0.1, s * ex + erx, ey + 0.12, ez + 0.1, 0x221916, null, 'decalS');
+    else hb.boxMin(s * ex - erx, ey - ery, ez - 0.1, s * ex + erx, ey + ery, ez + 0.1, S.iris, null, 'eyer');
   }
   for (const s of [-1, 1]) earBlobs(hb, s, S.ear, c);
+
+  if (opt.asleep) return { head: hb.geometry() };
 
   // Schwanz
   const tb = new VoxBuilder('realanimal');

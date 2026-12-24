@@ -577,23 +577,21 @@ export const DECOR_INFO = {
 export function makeCaveGeometry(rockCol = 0x8a8a96, mossCol = 0x5aa040, seed = 3) {
   const rnd = mulberry32(seed);
   const b = new VoxBuilder();
-  // Hügel aus Felsblöcken, Öffnung zeigt nach +z
-  bm(b, -9, -2, -8, 9, 6, 5, rockCol);
-  bm(b, -7, 6, -6.5, 7, 10, 3.5, darken(rockCol, 1.06));
-  bm(b, -4.5, 10, -4.5, 4.5, 12.5, 1.5, darken(rockCol, 1.1));
-  bm(b, -8, 9.8, -6, 0, 10.6, 3, mossCol);
-  bm(b, -4, 12.4, -4, 3, 13, 1, mossCol);
-  for (let i = 0; i < 7; i++) {
-    const x = (rnd() - 0.5) * 16, y = rnd() * 8;
-    bm(b, x - 1.2, y, 4.9, x + 1.2, y + 1.6, 5.4, darken(rockCol, 0.9 + rnd() * 0.2));
+  // Echte Nische auch im Pixelmodus, damit die Tiere unter dem Dach liegen.
+  bm(b, -9, -2, -8, 9, 7, 0, rockCol);
+  bm(b, -4.5, -1, 0, 4.5, 6.5, 0.25, 0x221a24);
+  for (const side of [-1, 1]) {
+    bm(b, side * 4.45, -1, 0, side * 9, 7, 6, rockCol);
+    bm(b, side * 3.7, 5, 0, side * 6.4, 6.5, 6.5, darken(rockCol, 0.85));
+    for (let j = 0; j < 4; j++) {
+      const x = 5.65 + rnd() * 2.35, y = j * 1.45;
+      bm(b, side * (x - 1), y, 5.95, side * (x + 1), y + 1.3, 6.3, darken(rockCol, 0.8 + rnd() * 0.3));
+    }
   }
-  // dunkle Öffnung
-  bm(b, -3.6, -0.5, 5.0, 3.6, 5.5, 5.5, 0x1e1a24);
-  bm(b, -2.6, 5.5, 5.0, 2.6, 6.6, 5.5, 0x1e1a24);
-  // Türrahmen
-  bm(b, -4.4, -1, 4.9, -3.6, 6.5, 6.0, darken(rockCol, 0.85));
-  bm(b, 3.6, -1, 4.9, 4.4, 6.5, 6.0, darken(rockCol, 0.85));
-  bm(b, -3.6, 6.6, 4.9, 3.6, 7.4, 6.0, darken(rockCol, 0.85));
+  bm(b, -7, 6.4, -6.5, 7, 10, 6.6, darken(rockCol, 1.06));
+  bm(b, -4.5, 10, -4.5, 4.5, 12.5, 1.5, darken(rockCol, 1.1));
+  bm(b, -7, 9.8, -6, 0, 10.6, 5.8, mossCol);
+  bm(b, -4, 12.4, -4, 3, 13, 1, mossCol);
   return b.geometry(U);
 }
 
@@ -603,11 +601,10 @@ export function makeNestGeometry() {
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2;
     const x = Math.cos(a) * 5, z = Math.sin(a) * 5;
-    bm(b, x - 1.4, 0, z - 1.4, x + 1.4, 1.4 + (i % 2) * 0.4, z + 1.4, i % 3 ? straw : twig);
+    bm(b, x - 1.4, 0, z - 1.4, x + 1.4, 0.78 + (i % 2) * 0.16, z + 1.4, i % 3 ? straw : twig);
   }
-  bm(b, -4, 0, -4, 4, 0.5, 4, 0xc89a48);
-  bm(b, -2, 0.5, -1, 1, 0.9, 1, 0xf4e4c0);
-  return b.geometry(U);
+  bm(b, -4.55, 0, -4.55, 4.55, 0.45, 4.55, 0xc89a48);
+  return b.geometry(U).scale(0.625, 1, 0.625);
 }
 
 export function makeLuckyShroomGeometry() {
