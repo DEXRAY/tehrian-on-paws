@@ -188,7 +188,7 @@ export class Decks {
 
 // ---------------------------------------------------------------------------
 // Bauwerke (Maße in Welteinheiten, Vorderseite zeigt nach +z)
-// Rückgabe: Bauplan, Kollisionskreise [x, z, r] und begehbare Flächen [x, z, halbe Breite, halbe Tiefe, Höhe]
+// Rückgabe: Bauplan, Kollisionskreise [x, z, r, Höhe zum Hinaufspringen oder true = Rumpf] und begehbare Flächen [x, z, halbe Breite, halbe Tiefe, Höhe]
 // ---------------------------------------------------------------------------
 const MOSS = [0x5f8a3a, 0x6e9a44, 0x527a34];
 
@@ -353,7 +353,7 @@ const BUILD = {
       for (let y = 0.85; y < h; y += 0.7) box(x - 0.36, y, z - 0.36, x + 0.36, Math.min(h, y + 0.68), z + 0.36, worn(stone, 0.26));
       moss(x, h, z, 0.45);
       if (h > 2) vine(x + 0.2, h, z + 0.4, h - 1);
-      solid.push([x, z, 0.55]);
+      solid.push(h < 1.5 ? [x, z, 0.55, Math.max(0.85, h)] : [x, z, 0.55]);
     }
     // Torbogen in der Rückwand
     for (let x = -2.6; x < 2.6; x += 0.86) {
@@ -364,7 +364,7 @@ const BUILD = {
     for (const x of [-2, -0.6, 0.5, 1.2]) vine(x, 3.5, -2.02, 1 + rnd() * 1.2);
     // Umgestürzte Säule und Steinkopf
     for (let x = 1.4; x < 4.6; x += 0.8) box(x, 0.5, 0, x + 0.76, 1.15, 0.65, worn(stone, 0.26));
-    solid.push([1.9, 0.33, 0.45], [2.7, 0.33, 0.45], [3.5, 0.33, 0.45], [4.2, 0.33, 0.45]);
+    for (const x of [1.9, 2.7, 3.5, 4.2]) solid.push([x, 0.33, 0.45, 1.15]);
     box(-3.6, 0.4, -0.7, -2.2, 2.0, 0.7, worn(0x98947e)); box(-3.75, 2.0, -0.85, -2.05, 2.35, 0.85, worn(stone));
     for (const s of [-1, 1]) box(-2.9 + s * 0.2, 1.35, 0.7, -2.9 + s * 0.5, 1.6, 0.76, 0x2c2a22);
     box(-3.05, 0.95, 0.7, -2.75, 1.35, 0.86, worn(stone)); box(-3.3, 0.65, 0.7, -2.5, 0.8, 0.76, 0x2c2a22);
@@ -402,15 +402,15 @@ const BUILD = {
     box(2.3, -0.2, -1.5, 3.2, 0.62, -0.6, worn(0x9a7448)); box(2.24, 0.1, -1.56, 3.26, 0.22, -0.54, worn(frame));
     for (const [y, w] of [[-0.2, 0.36], [0.05, 0.43], [0.45, 0.43], [0.7, 0.36]]) box(-2.9 - w, y, -2.4 - w, -2.9 + w, y + 0.28, -2.4 + w, worn(0x7c5434));
     box(-3.36, 0.3, -2.86, -2.44, 0.4, -1.94, 0x4a4a50);
-    for (let z = -3; z <= 3.4; z += 0.8) for (const x of [-1, 1]) solid.push([x * wide(z) * 0.7, z, 0.55]);
-    solid.push([0, 3.6, 0.45], [2.75, -1.05, 0.55], [-2.9, -2.4, 0.5]);
-    return { b, solid, decks: [] };
+    for (let z = -3; z <= 3.4; z += 0.8) for (const x of [-1, 1]) solid.push([x * wide(z) * 0.7, z, 0.55, true]);
+    solid.push([0, 3.6, 0.45], [2.75, -1.05, 0.55, 0.62], [-2.9, -2.4, 0.5, 0.98]);
+    return { b, solid, decks: [], hull: [1.5, [1.9, 3.7]] }; // begehbar bis 1,5 m Höhe, ohne den Mast
   },
 };
 
 export function buildStructure(type) {
-  const { b, solid, decks } = BUILD[type]();
-  return { geo: b.geometry(1), solid, decks };
+  const { b, ...rest } = BUILD[type]();
+  return { geo: b.geometry(1), ...rest };
 }
 
 // Brücke: Länge 2*half entlang z, h(t) = Höhe der Fahrbahn über y = 0 bei t ∈ [-1, 1]

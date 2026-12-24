@@ -77,7 +77,7 @@ export function fleeStep(game, m, dt) {
     f.turnT = 0.5;
   }
   const dx = Math.sin(f.angle), dz = Math.cos(f.angle);
-  m.leap(dx, dz);
+  m.leap(dx * 4, dz * 4);
   m.steer(dx, dz, Math.max(m.chaseSpeed, m.def.stats.run) * 1.15, dt, 13);
   m.physics(dt);
   // Außerhalb noch kurz weiterrennen, falls sich die Kamera hinterherdreht

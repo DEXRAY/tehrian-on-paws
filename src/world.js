@@ -18,6 +18,7 @@ import {
 } from './farlands.js';
 import { rockDist, deepDist, beachDist, beachHeight, inBay, EAST, WEST, SEA_FLOOR } from './coast.js';
 import { Shore } from './shore.js';
+import { Props, surfaceOf, discOf, FOOTING } from './props.js';
 
 export const INNER_R = 150; // Rand der ersten fünf Gebiete
 export const WORLD_R = 206; // Rand der fernen Gebiete
@@ -138,6 +139,7 @@ export class World {
     if (this.real) this.surf = new Float32Array(N * N * 8); // Bodenarten je Feld (realistische Grafik)
     this.smooth = !!GFX.smooth;
     this.colliderGrid = new Map();
+    this.props = new Props();
     this.group = new THREE.Group();
     scene.add(this.group);
     this.flatZones = [];
@@ -682,8 +684,9 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
   // -------------------------------------------------------------------------
   // Kollision
   // -------------------------------------------------------------------------
-  _addCollider(x, z, r) {
-    const c = { x, z, r };
+  // prop: Hindernis mit begehbarer Oberfläche. top: ab dieser Höhe kommt man darüber hinweg
+  _addCollider(x, z, r, prop = null, top = prop ? this.props.peak(prop, x, z, r) : Infinity) {
+    const c = { x, z, r, prop, top };
     const cx0 = Math.floor((x - r) / 4), cx1 = Math.floor((x + r) / 4);
     const cz0 = Math.floor((z - r) / 4), cz1 = Math.floor((z + r) / 4);
     for (let a = cx0; a <= cx1; a++) {
@@ -696,8 +699,10 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
     }
   }
 
-  // Schiebt einen Kreis aus Hindernissen heraus. Gibt [x,z] zurück.
-  resolveCollision(x, z, r, out) {
+  // Schiebt einen Kreis aus Hindernissen heraus. Gibt [x,z] zurück, dazu ein niedriges Hindernis, das im Weg war.
+  // y: Höhe eines springenden oder oben stehenden Tieres, perch: worauf es steht
+  resolveCollision(x, z, r, out, y = -Infinity, perch = null) {
+    out[2] = null;
     const k = Math.floor(x / 4) * 10000 + Math.floor(z / 4);
     const arr = this.colliderGrid.get(k);
     if (arr) {
@@ -706,6 +711,12 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
         const min = c.r + r;
         const d2 = dx * dx + dz * dz;
         if (d2 < min * min && d2 > 1e-6) {
+          if (c.prop) {
+            if (c.prop === perch) continue;
+            const h = this.props.height(c.prop, x, z);
+            if (y >= (h > -Infinity ? h : c.top) - FOOTING) continue;
+          } else if (y >= c.top) continue;
+          if (c.top < Infinity) out[2] = c;
           const d = Math.sqrt(d2);
           x = c.x + (dx / d) * min;
           z = c.z + (dz / d) * min;
@@ -847,7 +858,7 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
         (chunked[k] || (chunked[k] = [])).push(it);
       }
     }
-    const geoCache = {};
+    const geoCache = {}, surfaces = {};
     // realistische Grafik: eigene Modelle und Materialien je Typ (sonst die weichen Voxel-Formen)
     const realCache = {};
     const realFor = (type) => {
@@ -873,13 +884,13 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
         im.setMatrixAt(i, m4);
         this.occ.add(im, i, m4);
         if (info.r > 0) {
+          const prop = info.climb ? this.props.add(surfaces[type] || (surfaces[type] = surfaceOf(geo)), x, y, z, rot, s) : null;
+          const top = info.over ? y + info.over * s : undefined;
           if (info.long) {
             const dx = Math.cos(rot) * info.long * s, dz = -Math.sin(rot) * info.long * s;
-            this._addCollider(x + dx, z + dz, info.r * s);
-            this._addCollider(x - dx, z - dz, info.r * s);
-            this._addCollider(x, z, info.r * s);
+            for (const k of [1, -1, 0]) this._addCollider(x + dx * k, z + dz * k, info.r * s, prop);
           } else {
-            this._addCollider(x, z, info.r * s);
+            this._addCollider(x, z, info.r * s, prop, top);
           }
         }
         if (type === 'berrybush') this.berryBushes.push({ x, z, y, rot, s, idx: i, has: true, regrow: 0 });
@@ -1080,11 +1091,16 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
       }
     });
     for (const s of structures) {
-      const { geo, solid, decks: floors } = buildStructure(s.type);
+      const { geo, solid, decks: floors, hull } = buildStructure(s.type);
       place(geo, s.x, s.h, s.z, s.rot);
       const c = Math.cos(s.rot), d = Math.sin(s.rot);
       const at = (x, z) => [s.x + x * c + z * d, s.z - x * d + z * c];
-      for (const [x, z, r] of solid) this._addCollider(...at(x, z), r);
+      // Trümmer, Kisten und das Boot sind niedrig genug zum Hinaufspringen
+      const boat = hull && this.props.add(surfaceOf(geo, ...hull), s.x, s.h, s.z, s.rot);
+      for (const [x, z, r, low] of solid) {
+        const [px, pz] = at(x, z);
+        this._addCollider(px, pz, r, low === true ? boat : low ? this.props.add(discOf(r + 0.05, low), px, s.h, pz) : null);
+      }
       for (const [x, z, hw, hd, h] of floors) decks.add(...at(x, z), c, -d, hw, hd, () => s.h + h);
       // kein Gras durch die Fußböden
       for (let j = Math.floor(s.z - s.clear); j < s.z + s.clear; j++) for (let i = Math.floor(s.x - s.clear); i < s.x + s.clear; i++) {

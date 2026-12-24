@@ -105,6 +105,7 @@ Für die Tests müssen ein lokaler Webserver, Playwright und Chromium verfügbar
 - `node tools/den_test.mjs http://127.0.0.1:8000/` prüft Nestgröße, Schlafplätze und Aufwachen.
 - `node tools/heal_test.mjs http://127.0.0.1:8000/` prüft Heilung, Verletzt-Symbol, Ausweichen, Gefahrenzonen, Rückkehr und Klettern des Rudels.
 - `node tools/flight_test.mjs http://127.0.0.1:8000/` prüft Flucht aus dem Bild, Rückkehr vom Bildrand und Heimkehr vor dem Schlafen.
+- `node tools/hop_test.mjs http://127.0.0.1:8000/` prüft das Springen auf und über Steine, Baumstämme, Büsche und das Boot.
 - `node tools/beach_test.mjs http://127.0.0.1:8000/` prüft den Muschelstrand: Wassergrenze, Beute, Rotschere und die Fellfarbe Weinrot.
 - `node tools/loot_coop_test.mjs http://127.0.0.1:8000/` prüft mit drei Spielern geteilte Beute, Siege pro Familie und
   offene Gebiete.
@@ -188,7 +189,10 @@ Alle Bilder und Texturen werden beim Laden im Code erzeugt, es gibt keine Bildda
 - **Erschöpfte** Familienmitglieder fliehen aus dem Kampf und rennen aus dem Bild. Sie kommen nacheinander vom Bildrand
   zurückgelaufen, alle 12 Sekunden eines, mit 49 % Gesundheit. Schlafen in der Höhle macht alle auf einmal wieder ganz
   gesund: Vorher laufen alle Fehlenden nach Hause und legen sich mit ins Nest.
-- **Klettern**: Dein Rudel springt dir auch steile Kanten hinauf nach.
+- **Springen und Klettern**: Auf Steine, Felsen, Baumstämme, Baumstümpfe, Treibholz, Kisten und das gestrandete Boot kannst
+  du hinaufspringen. Im Stehen und Laufen landest du genau darauf, im Rennen springst du über alles Kleine hinweg, auch über
+  Büsche. In der Luft kannst du nachlenken, und wer loslässt, springt kürzer. Dein Rudel springt mit und kommt dir auch
+  steile Kanten hinauf nach.
 - **Rudel im Kampf** – Sobald der König ausholt, laufen Partner und Junge zu ihrem Spieler. Führt sie aus der
   Gefahrenzone. Zwischen den Angriffen kämpfen gesunde Rudelmitglieder mit, wenn ihr höchstens sechs Meter
   vom König entfernt seid.
@@ -227,7 +231,7 @@ Alle Bilder und Texturen werden beim Laden im Code erzeugt, es gibt keine Bildda
 | W A S D / Pfeiltasten | Laufen |
 | Shift | Rennen |
 | C | Schleichen |
-| Leertaste | Springen, im Lauf oder beim Schleichen: Sprungangriff |
+| Leertaste | Springen (auch auf Steine und Baumstämme), im Lauf oder beim Schleichen: Sprungangriff |
 | F / Mausklick | Zuschnappen |
 | E | Macht, was gerade passt: Höhle beziehen, Junge füttern, Beeren naschen, Freunde finden, sonst Futter fressen und das Rudel heilen |
 | E 3 Sekunden halten | In der eigenen Höhle schlafen |
@@ -267,6 +271,7 @@ Auf Tablets und Handys erscheinen automatisch ein Joystick und Touch-Knöpfe.
 | `src/gfx.js` | Die 5 Grafikstufen |
 | `src/decor.js` | Bäume, Pflanzen, Pilze, Höhlen |
 | `src/world.js` | Gelände, Biome, Dornenhecken, Minikarte |
+| `src/props.js` | Oberflächen kleiner Hindernisse, auf die man springen kann |
 | `src/farlands.js` | Lage der äußeren Gebiete: Wege, Höhlen, Bauwerke |
 | `src/coast.js` | Form der Bucht: Strandlinie, flaches und tiefes Wasser, Felsnasen |
 | `src/shore.js` | Brandung, Meeresboden, kreisende Möwen |

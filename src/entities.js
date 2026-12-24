@@ -53,6 +53,9 @@ export class Creature {
     this.crouch = false;
     this.stamina = o.def.tire ?? 4;
     this.inWater = false;
+    this.climbs = CLIMBERS.has(o.kind); // springt auf Steine, Baumstämme und Baumstümpfe
+    this.perch = null; // worauf das Tier gerade steht
+    this.bump = null; // niedriges Hindernis, das im Weg ist
     this.blocked = false;
     this.blockTurn = 0;
     this.blockT = 0;
@@ -89,7 +92,7 @@ export class Creature {
     if (edgeDist(x, z) < 2.5) return false;
     const w = this.game.world;
     const h = w.heightAt(x, z);
-    const cur = this.air ? this.pos.y : w.heightAt(this.pos.x, this.pos.z);
+    const cur = this.air ? this.pos.y : Math.max(w.heightAt(this.pos.x, this.pos.z), this.perch ? this.pos.y : -Infinity);
     if (h - cur > (this.air ? 0.35 : 1.01)) return false;
     if (this.kind === 'wild' || this.kind === 'boss' || this.kind === 'stranger' || this.kind === 'baby') {
       if (biomeAt(x, z) !== this.home) return false;
@@ -120,23 +123,42 @@ export class Creature {
     } else if (Math.abs(vx) + Math.abs(vz) > 0.1) {
       this.blocked = true;
     }
-    w.resolveCollision(this.pos.x, this.pos.z, this.radius, tmp2);
+    // In der Luft und oben auf einem Stein zählen niedrige Hindernisse nicht
+    const up = this.climbs && (this.air || this.perch !== null);
+    w.resolveCollision(this.pos.x, this.pos.z, this.radius, tmp2, up ? this.pos.y : undefined, this.perch);
+    this.bump = tmp2[2];
+    if (this.climbs) {
+      // Wer in einen Busch springt, rutscht sanft heraus
+      const px = tmp2[0] - this.pos.x, pz = tmp2[1] - this.pos.z, push = Math.hypot(px, pz), max = (Math.hypot(vx, vz) + 5) * dt;
+      if (push > max) { tmp2[0] = this.pos.x + px / push * max; tmp2[1] = this.pos.z + pz / push * max; }
+    }
     if ((tmp2[0] !== this.pos.x || tmp2[1] !== this.pos.z) && this.canEnter(tmp2[0], tmp2[1])) {
       this.pos.x = tmp2[0]; this.pos.z = tmp2[1];
     }
-    const ground = w.groundAt(this.pos.x, this.pos.z);
-    this.inWater = w.heightAt(this.pos.x, this.pos.z) < WATER_Y;
+    let ground = w.groundAt(this.pos.x, this.pos.z), perch = null;
+    if (up) {
+      const s = w.props.under(this.pos.x, this.pos.z, this.pos.y, this.perch);
+      if (s.h > ground) { ground = s.h; perch = s.prop; }
+    }
+    this.inWater = !perch && w.heightAt(this.pos.x, this.pos.z) < WATER_Y;
     if (this.air) {
       this.vy -= 28 * dt;
       this.pos.y += this.vy * dt;
-      if (this.pos.y <= ground) {
+      if (this.pos.y <= ground && (!perch || this.vy <= 0)) {
         this.pos.y = ground;
         this.air = false;
+        this.perch = perch;
         this.vy = 0;
         if (this.onLand) this.onLand();
       }
+    } else if (this.perch && this.pos.y - ground > 0.35) {
+      // Über die Kante gelaufen: herunterspringen
+      this.air = true;
+      this.vy = 0;
+      this.perch = null;
     } else {
-      this.pos.y += (ground - this.pos.y) * Math.min(1, dt * 14);
+      this.pos.y += (ground - this.pos.y) * Math.min(1, dt * (perch ? 22 : 14));
+      this.perch = perch;
     }
     this.speedNow = Math.hypot(vx, vz);
   }
@@ -582,9 +604,17 @@ export class Creature {
   // Versperrt eine Kante den Weg in diese Richtung, darüberspringen. Gibt zurück, ob das Tier springt.
   leap(dx, dz) {
     if (this.air) return true;
-    if (!this.blocked) return false;
-    const d = Math.hypot(dx, dz);
+    const d = Math.hypot(dx, dz), b = this.bump;
     if (d < 0.5) return false;
+    // Über Steine, Baumstämme und Büsche springt das Rudel mit
+    // Liegt das Ziel mitten in einem Busch, hilft Springen nicht
+    const inside = b && !b.prop && Math.hypot(this.pos.x + dx - b.x, this.pos.z + dz - b.z) < b.r + this.radius + 0.4;
+    if (b && !inside && b.top - this.pos.y < HOP && dx * (b.x - this.pos.x) + dz * (b.z - this.pos.z) > d * 0.3) {
+      this.vy = Math.sqrt(2 * 28 * Math.max(0.6, b.top - this.pos.y + 0.35));
+      this.air = true;
+      return true;
+    }
+    if (!this.blocked) return false;
     const w = this.game.world, here = w.heightAt(this.pos.x, this.pos.z);
     let top = here;
     for (const s of [0.5, 1]) top = Math.max(top, w.heightAt(this.pos.x + dx / d * s, this.pos.z + dz / d * s));
@@ -655,6 +685,8 @@ export class Creature {
   }
 }
 
+const CLIMBERS = new Set(['player', 'partner', 'kid', 'remote']);
+export const HOP = 2.9; // auf so hohe Steine springen Spieler und Rudel
 const LEAP = 5; // so hohe Kanten überspringen Familienmitglieder, um dem Spieler zu folgen
 const LEASH = 13; // so weit entfernt sich ein König von der Mitte seiner Arena
 const PACK_RANGE = 6; // Abstand des Spielers zum König, bis zu dem das Rudel mitkämpft

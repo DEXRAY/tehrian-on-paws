@@ -1494,6 +1494,11 @@ export class Game {
         this.fx.spawn(m.pos.x, WATER_Y, m.pos.z, { color: 0xe6f8ff, spread: 1.6, vy: 1.4 + Math.random() * 1.4, gravity: 7, size: 0.1, life: 0.45 });
       }
     }
+    // Beim ersten Anstoßen an einen Stein oder Baumstamm das Hinaufspringen erklären
+    if (!this.s.seenTips.hop && this.player.bump?.prop) {
+      this.s.seenTips.hop = 1;
+      this.ui.toast('🪨 Auf Steine, Baumstämme und Baumstümpfe kannst du springen ([jump])! Im Rennen springst du darüber hinweg.', 'tip');
+    }
     // Am Rand des Flachwassers einmal erklären, warum es nicht weitergeht
     if (biome === BEACH && !this.s.seenTips.deep && this.player.inWater && borders(p.x, p.z).deep < 3.4) {
       this.s.seenTips.deep = 1;

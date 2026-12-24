@@ -665,23 +665,24 @@ export function makeDecorGeometry(type, seed = 1) {
 }
 
 // Deko-Eigenschaften: Kollisionsradius (Welt), Schatten
+// r: Hindernis mit diesem Radius, climb: man kann darauf springen, over: ab dieser Sprunghöhe kommt man darüber hinweg
 export const DECOR_INFO = {
   oak: { r: 0.55, shadow: true }, oak2: { r: 0.45, shadow: true }, pine: { r: 0.45, shadow: true },
-  snowpine: { r: 0.45, shadow: true }, birch: { r: 0.4, shadow: true }, bush: { r: 0.6, shadow: true },
-  berrybush: { r: 0.6, shadow: true }, berries: { r: 0 }, fern: { r: 0 }, grass: { r: 0 }, tallgrass: { r: 0 },
+  snowpine: { r: 0.45, shadow: true }, birch: { r: 0.4, shadow: true }, bush: { r: 0.6, over: 0.65, shadow: true },
+  berrybush: { r: 0.6, over: 0.65, shadow: true }, berries: { r: 0 }, fern: { r: 0 }, grass: { r: 0 }, tallgrass: { r: 0 },
   flowerPink: { r: 0 }, flowerYellow: { r: 0 }, flowerBlue: { r: 0 }, flowerWhite: { r: 0 }, flowerPurple: { r: 0 },
-  mushroomRed: { r: 0 }, mushroomBrown: { r: 0 }, glowshroom: { r: 0 }, rock: { r: 0.75, shadow: true },
-  mossrock: { r: 0.75, shadow: true }, boulder: { r: 1.25, shadow: true }, log: { r: 0.6, shadow: true, long: 1.4 },
-  stump: { r: 0.45, shadow: true }, reed: { r: 0 }, lily: { r: 0 }, deadtree: { r: 0.35, shadow: true },
-  cactus: { r: 0.45, shadow: true }, smallcactus: { r: 0.35 }, mesa: { r: 1.6, shadow: true }, drybush: { r: 0 },
-  bones: { r: 0 }, icerock: { r: 0.7, shadow: true }, snowbush: { r: 0.6, shadow: true }, snowman: { r: 0.6, shadow: true },
+  mushroomRed: { r: 0 }, mushroomBrown: { r: 0 }, glowshroom: { r: 0 }, rock: { r: 0.75, climb: true, shadow: true },
+  mossrock: { r: 0.75, climb: true, shadow: true }, boulder: { r: 1.25, climb: true, shadow: true }, log: { r: 0.6, climb: true, shadow: true, long: 1.4 },
+  stump: { r: 0.45, climb: true, shadow: true }, reed: { r: 0 }, lily: { r: 0 }, deadtree: { r: 0.35, shadow: true },
+  cactus: { r: 0.45, shadow: true }, smallcactus: { r: 0.35, over: 0.65 }, mesa: { r: 1.6, shadow: true }, drybush: { r: 0 },
+  bones: { r: 0 }, icerock: { r: 0.7, climb: true, shadow: true }, snowbush: { r: 0.6, over: 0.65, shadow: true }, snowman: { r: 0.6, shadow: true },
   bramble: { r: 0 }, standingstone: { r: 0.4, shadow: true },
-  cherry: { r: 0.45, shadow: true }, bamboo: { r: 0.65, shadow: true }, petals: { r: 0 }, azalea: { r: 0.55, shadow: true },
-  pathstone: { r: 0 }, lantern: { r: 0.4, shadow: true }, fallenlantern: { r: 0.4, shadow: true },
+  cherry: { r: 0.45, shadow: true }, bamboo: { r: 0.65, shadow: true }, petals: { r: 0 }, azalea: { r: 0.55, over: 0.65, shadow: true },
+  pathstone: { r: 0 }, lantern: { r: 0.4, shadow: true }, fallenlantern: { r: 0.4, over: 0.65, shadow: true },
   jungletree: { r: 1.1, shadow: true }, palm: { r: 0.32, shadow: true }, banana: { r: 0.28, shadow: true },
-  bigleaf: { r: 0 }, orchid: { r: 0 }, ruinblock: { r: 0.8, shadow: true },
-  beachgrass: { r: 0 }, shell: { r: 0 }, conch: { r: 0 }, starfish: { r: 0 }, seaweed: { r: 0 }, coral: { r: 0.35, shadow: true },
-  driftwood: { r: 0.35, shadow: true, long: 0.7 }, sandcastle: { r: 0.8, shadow: true }, shellstone: { r: 0.4, shadow: true },
+  bigleaf: { r: 0 }, orchid: { r: 0 }, ruinblock: { r: 0.8, climb: true, shadow: true },
+  beachgrass: { r: 0 }, shell: { r: 0 }, conch: { r: 0 }, starfish: { r: 0 }, seaweed: { r: 0 }, coral: { r: 0.35, over: 0.55, shadow: true },
+  driftwood: { r: 0.35, climb: true, shadow: true, long: 0.7 }, sandcastle: { r: 0.8, shadow: true }, shellstone: { r: 0.4, shadow: true },
 };
 
 // ---------------------------------------------------------------------------
