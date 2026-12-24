@@ -1,4 +1,4 @@
-// Der Gastgeber simuliert alle sieben Arenen, auch außerhalb seiner Sichtweite.
+// Der Gastgeber simuliert alle acht Arenen, auch außerhalb seiner Sichtweite.
 // Die Position in BOSSES ist die feste Nummer des Königs im Raum.
 import { MOVES, validZones } from './moves.js';
 import { BOSSES, PLAYABLE, biteDamage, packDamage, playerDamage } from './data.js';

@@ -726,7 +726,7 @@ export class UI {
     const size = Math.min(window.innerWidth * 0.8, window.innerHeight * (compact ? 0.66 : 0.72), 640);
     cv.width = Math.round(size);
     cv.height = Math.round(size);
-    this.drawMap(cv.getContext('2d'), cv.width, (WORLD_R - INNER_R) / 2, -(WORLD_R - INNER_R) / 2, (WORLD_R + INNER_R) / 2 + 4, true);
+    this.drawMap(cv.getContext('2d'), cv.width, (WORLD_R - INNER_R) / 2, -2, WORLD_R + 5, true);
   }
 
   drawMap(ctx, size, cx, cz, R, full) {
@@ -747,7 +747,7 @@ export class UI {
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(img, (cx - R + EXT) * ppu, (cz - R + EXT) * ppu, 2 * R * ppu, 2 * R * ppu, 0, 0, size, size);
     // Gesperrte Gebiete abdunkeln
-    const centers = [0, 0, -Math.PI / 2, Math.PI, Math.PI / 2, Math.PI / 2, 0];
+    const centers = [0, 0, -Math.PI / 2, Math.PI, Math.PI / 2, Math.PI / 2, 0, -Math.PI / 2];
     for (let b = 1; b < centers.length; b++) {
       if (g.isBiomeOpen(b)) continue;
       const c = centers[b], far = b > 4;
@@ -763,14 +763,14 @@ export class UI {
       ctx.fillStyle = 'rgba(40,24,60,0.5)';
       ctx.fill();
       if (full) {
-        const r = far ? 190 : 100;
+        const r = b === 7 ? 168 : far ? 190 : 100;
         const [lx, ly] = toC(Math.cos(c) * r, -Math.sin(c) * r);
         this.mapIcon(ctx, '🔒', lx, ly, 22);
       }
     }
     if (full) {
       BIOMES.forEach((bi, i) => {
-        const c = centers[i], r = i > 4 ? 172 : 80;
+        const c = centers[i], r = i === 7 ? 195 : i > 4 ? 172 : 80; // Strand: im Wasser davor
         // Dschungel etwas weiter oben beschriften, sonst stößt er an den Flüsterwald
         const th = i === 6 ? 0.32 : c;
         let [lx, ly] = i === 0 ? toC(0, -22) : toC(Math.cos(th) * r, -Math.sin(th) * r);

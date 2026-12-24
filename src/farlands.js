@@ -1,12 +1,14 @@
-// Die beiden fernen Gebiete hinter Frostgipfeln und Flüsterwald: Kirschblütengarten und Lianendschungel.
+// Die fernen Gebiete: Kirschblütengarten hinter den Frostgipfeln, Lianendschungel hinter dem Flüsterwald und
+// der Muschelstrand hinter dem Nebelsumpf (Uferlinie und Tiefwasser stehen in coast.js).
 // Hier stehen Lageplan (Pfade, Bäche, Brücken, Bauwerke) und die Bauwerke selbst.
 // Orte sind in Polarkoordinaten angegeben: Abstand zur Weltmitte und Winkel (0 = Osten, π/2 = Norden).
 import * as THREE from '../vendor/three.module.js';
 import { VoxBuilder, darken } from './voxel.js';
 import { mulberry32 } from './util.js';
 import { timeUniform } from './materials.js';
+import { BAY_ARENA } from './coast.js';
 
-export const GARDEN = 5, JUNGLE = 6;
+export const GARDEN = 5, JUNGLE = 6, BEACH = 7;
 
 export const polar = (r, th) => [Math.cos(th) * r, -Math.sin(th) * r];
 
@@ -28,8 +30,8 @@ function curve(list) {
 // ---------------------------------------------------------------------------
 // Lageplan
 // ---------------------------------------------------------------------------
-export const FAR_CAVES = [[190, 1.62], [163, 1.02], [163, 0.36], [188, 0.2], [170, -0.66]];
-export const FAR_ARENAS = [[182, 2.02], [182, -0.29]];
+export const FAR_CAVES = [[190, 1.62], [163, 1.02], [163, 0.36], [188, 0.2], [170, -0.66], [161, -1.13], [160, -2.06]];
+export const FAR_ARENAS = [[182, 2.02], [182, -0.29], BAY_ARENA];
 
 const WATERFALLS = [[197, 0.42], [197, -0.02], [197, -0.55]];
 
@@ -48,6 +50,9 @@ export const PATHS = [
   { stones: false, pts: curve([[172, 0.52], [181, 0.56]]) },
   { stones: false, pts: curve([[182, -0.37], [174, -0.48], [170, -0.58]]) },
   { stones: false, pts: curve([[90, 0.038], [106, 0.08], [128, 0.11], [150, 0.08], [162, 0.06], [172, 0.12]]) },
+  // vom Dschungel an den Strand, am Wrack vorbei zur Arena und weiter nach Westen
+  { stones: false, pts: curve([[170, -0.58], [168, -0.70], [166, -0.82], [168, -0.97], [165, -1.12], [163, -1.28], [167, -1.42], [166, -1.54]]) },
+  { stones: false, pts: curve([[166, -1.70], [164, -1.84], [167, -1.96], [165, -2.05]]) },
 ];
 
 // Teiche [r, th, Radius] und Bäche (Kurve, halbe Breite)
@@ -122,7 +127,7 @@ for (const path of PATHS) {
 // clear = Umkreis ohne Bäume, turn = Drehung (0 = Vorderseite zur Weltmitte)
 const S = (type, r, th, clear, turn = 0) => {
   const [x, z] = polar(r, th);
-  return { type, x, z, clear, rot: Math.atan2(-x, -z) + turn, biome: th > Math.PI / 4 ? GARDEN : JUNGLE };
+  return { type, x, z, clear, rot: Math.atan2(-x, -z) + turn, biome: th > Math.PI / 4 ? GARDEN : th > -Math.PI / 4 ? JUNGLE : BEACH };
 };
 export const structures = [
   S('torii', 155, 1.485, 3),
@@ -130,6 +135,7 @@ export const structures = [
   S('teahouse', 160, 2.17, 5.5, Math.PI),
   S('pyramid', 188, 0.575, 9.5),
   S('ruins', 163, -0.36, 7.5, Math.PI),
+  S('wreck', 172.5, -1.24, 4.6, 0.9),
 ];
 // Steinlaternen am Wegesrand im Garten, ein paar davon umgekippt
 export const lanterns = [[157, 1.53], [174, 1.67], [176, 1.35], [186, 1.355], [186, 1.24], [176, 1.02], [172, 0.86], [169, 2.19], [158, 1.42]].map(([r, th], i) => {
@@ -366,6 +372,39 @@ const BUILD = {
     solid.push([-2.9, 0, 0.95]);
     for (let i = 0; i < 18; i++) moss((rnd() - 0.5) * 9.4, 0.5, (rnd() - 0.5) * 6.2, 0.7);
     return { b, solid, decks };
+  },
+
+  // Gestrandetes Fischerboot: liegt schräg im Sand, die eine Bordwand ist halb verschüttet
+  wreck() {
+    const { b, rnd, box, worn, vine } = builder(71);
+    const plank = 0x8a6644, paint = 0x3a7a8c, frame = 0x5a4030, solid = [];
+    const wide = (z) => 1.55 * Math.sqrt(Math.max(0, 1 - (z / 4.1) ** 2)) * (z > 0 ? 1 - z * 0.05 : 1);
+    for (let z = -3.4; z < 3.7; z += 0.42) {
+      const w = wide(z + 0.2), sheer = 0.05 * z * z;
+      // Kiel und Boden, darüber je Seite drei Planken. Links (x < 0) ragt die Bordwand hoch auf
+      box(-w * 0.75, -0.5, z, w * 0.75, 0.02 + rnd() * 0.03, z + 0.4, worn(plank, 0.26));
+      for (const [k, y0, out] of [[0, 0, 0.8], [1, 0.42, 0.94], [2, 0.84, 1.05]]) {
+        const gone = k === 2 && z > -1.4 && z < 0.2; // Loch in der Bordwand
+        if (!gone) box(-w * out - 0.1, y0 + sheer * 0.5, z, -w * out + 0.08, y0 + 0.4 + sheer * 0.6, z + 0.4, worn(k === 2 ? paint : plank, 0.26));
+        if (k < 2 - (rnd() < 0.3 ? 1 : 0)) box(w * out - 0.08, y0 - 0.35 + sheer * 0.5, z, w * out + 0.1, y0 + 0.06 + sheer * 0.6, z + 0.4, worn(k ? paint : plank, 0.26));
+      }
+      if (Math.round((z + 3.4) / 0.42) % 3 === 0) {
+        box(-w * 0.95, 0, z + 0.12, -w * 0.8, 1.35 + sheer * 0.5, z + 0.28, worn(frame));
+        box(-w * 0.9, 0.02, z + 0.12, w * 0.8, 0.14, z + 0.28, worn(frame));
+      }
+    }
+    // Bug und Heck, zwei Sitzbänke, der abgebrochene Mast lehnt über der Bordwand
+    box(-0.16, -0.3, 3.55, 0.16, 1.9, 3.95, worn(frame)); box(-0.95, -0.3, -3.6, 0.8, 1.15, -3.38, worn(plank));
+    box(-1.2, 0.62, -1.9, 1.0, 0.74, -1.45, worn(plank)); box(-1.25, 0.62, 1.2, 0.95, 0.74, 1.62, worn(plank));
+    for (let i = 0; i < 11; i++) box(0.5 - i * 0.34, 0.1 + i * 0.27, 0.35 - i * 0.05, 0.86 - i * 0.34, 0.42 + i * 0.27, 0.6 - i * 0.05, worn(frame, 0.2));
+    for (let i = 0; i < 4; i++) vine(-2.0 - i * 0.28, 1.95 + i * 0.2, 0.22, 0.9 + rnd() * 0.5); // Tang am Mast
+    // Angespülte Kiste und ein Fass
+    box(2.3, -0.2, -1.5, 3.2, 0.62, -0.6, worn(0x9a7448)); box(2.24, 0.1, -1.56, 3.26, 0.22, -0.54, worn(frame));
+    for (const [y, w] of [[-0.2, 0.36], [0.05, 0.43], [0.45, 0.43], [0.7, 0.36]]) box(-2.9 - w, y, -2.4 - w, -2.9 + w, y + 0.28, -2.4 + w, worn(0x7c5434));
+    box(-3.36, 0.3, -2.86, -2.44, 0.4, -1.94, 0x4a4a50);
+    for (let z = -3; z <= 3.4; z += 0.8) for (const x of [-1, 1]) solid.push([x * wide(z) * 0.7, z, 0.55]);
+    solid.push([0, 3.6, 0.45], [2.75, -1.05, 0.55], [-2.9, -2.4, 0.5]);
+    return { b, solid, decks: [] };
   },
 };
 

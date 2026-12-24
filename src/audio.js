@@ -64,7 +64,7 @@ export class Audio {
     src.start();
   }
 
-  // Dauerrauschen eines Wasserfalls, k = Nähe 0..1
+  // Dauerrauschen von Wasserfällen und Brandung, k = Nähe 0..1
   waterfall(k) {
     if (this.muted) k = 0;
     if (!this.ctx || (!k && !this.fall)) return;
@@ -100,6 +100,8 @@ export class Audio {
       case 'fire': this.tone(90, time, 'sawtooth', v * 0.8, 260); break;
       case 'ice': for (let i = 0; i < 7; i++) this.tone(1400 + i * 170, 0.22, 'sine', v * 0.5, 0, i * time / 8); this.tone(70, time, 'triangle', v, 40); break;
       case 'gong': this.tone(110, 1.6, 'sine', v * 1.6); this.tone(277, 1.2, 'sine', v * 0.7); this.tone(415, 0.9, 'sine', v * 0.4); break;
+      case 'water': this.tone(180, time, 'sine', v * 1.4, 160); for (let i = 0; i < (heavy ? 9 : 4); i++) this.tone(380 + (i % 3) * 130, 0.12, 'sine', v * 0.7, 260, i * time / 10); break;
+      case 'snap': this.tone(900, 0.05, 'square', v, -400); this.tone(700, 0.05, 'square', v, -300, 0.16); break;
       case 'shadow': this.tone(70, time, 'sawtooth', v, 70); this.tone(74, time, 'sawtooth', v, 70); break;
       default: this.tone(260, 0.3, 'triangle', v, 240); break;
     }
@@ -111,9 +113,11 @@ export class Audio {
   bossHit(kind, strong) {
     if (this.muted || !this.ctx) return;
     const v = strong ? 0.5 : 0.28;
-    this.noise(strong ? 0.8 : 0.3, v, { fire: 1400, ice: 3200, whoosh: 1800, shadow: 700 }[kind] || 350);
+    this.noise(strong ? 0.8 : 0.3, v, { fire: 1400, ice: 3200, whoosh: 1800, shadow: 700, water: 1100, snap: 2600 }[kind] || 350);
     this.tone(strong ? 70 : 100, strong ? 0.7 : 0.25, 'sine', v, -40);
     if (kind === 'ice') [2100, 1700, 1300].forEach((f, i) => this.tone(f, 0.15, 'triangle', 0.1, -300, i * 0.05));
+    if (kind === 'water') this.noise(strong ? 1.6 : 0.6, v * 0.7, 2400);
+    if (kind === 'snap') this.tone(1200, 0.06, 'square', 0.12, -700);
     if (kind === 'gong') this.tone(196, 1.2, 'sine', v * 0.5);
   }
 

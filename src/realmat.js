@@ -46,6 +46,7 @@ W[4] = vW2.x * rest; W[5] = pathW; W[6] = shoreW; W[7] = cliff;
 vec2 uvA = vWPos.xz * 0.32;
 vec2 uvB = vec2(vWPos.x * 0.6 - vWPos.z * 0.8, vWPos.x * 0.8 + vWPos.z * 0.6) * 0.085 + 0.31;
 float bmix = 0.25 + 0.5 * tpNoise2(vWPos.xz * 0.05);
+float bayR = length(vWPos.xz), bay = smoothstep(149.0, 160.0, bayR) * smoothstep(0.62, 0.7, vWPos.z / max(bayR, 1.0));
 vec3 galb = vec3(0.0);
 vec3 gtn = vec3(0.0);
 float grough = 0.0;
@@ -56,6 +57,7 @@ for (int i = 0; i < 8; i++) {
     float L = float(i);
     vec3 a = mix(texture(tGAlb, vec3(uvA, L)).rgb, texture(tGAlb, vec3(uvB, L)).rgb, bmix);
     vec3 n = mix(texture(tGNrm, vec3(uvA, L)).xyz, texture(tGNrm, vec3(uvB, L)).xyz, bmix) * 2.0 - 1.0;
+    if (i == 3) { n.xy *= 1.0 - 0.62 * bay; a *= 1.0 + 0.1 * bay; } // am Strand glatter als in der Wüste
     if (i == 7) a *= mix(vec3(1.0), vec3(1.3, 0.86, 0.62), vW1.w) * mix(1.0, 1.1, vW2.x);
     galb += a * wi; gtn += n * wi; grough += uRough[i] * wi; gsum += wi;
   }

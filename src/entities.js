@@ -93,6 +93,7 @@ export class Creature {
     if (h - cur > (this.air ? 0.35 : 1.01)) return false;
     if (this.kind === 'wild' || this.kind === 'boss' || this.kind === 'stranger' || this.kind === 'baby') {
       if (biomeAt(x, z) !== this.home) return false;
+      if (this.def.aquatic && !w.isSwimmable(x, z)) return false; // Fische bleiben im Wasser
       if (!this.def.swim && h < WATER_Y && !this.inWater && this.kind !== 'baby') return false;
     } else {
       const dx = x - this.pos.x, dz = z - this.pos.z;
@@ -189,20 +190,30 @@ export class Creature {
     u.value = this.seeAmt;
   }
 
+  // Krabben laufen seitwärts. Zum Zuschnappen drehen sie sich nach vorn
+  sidle(dt) {
+    if (this.def.model !== 'crab') return 0;
+    const boss = this.kind === 'boss', calm = this.speedNow > 0.4 && !this.windup && !(boss && this.attacking && this.state !== 'charging');
+    const want = calm ? (this.rig.seed > 50 ? 1 : -1) * (boss && this.state !== 'charging' ? 0.8 : 1.45) : 0;
+    this.sideways = (this.sideways || 0) + (want - (this.sideways || 0)) * Math.min(1, dt * 7);
+    return this.sideways;
+  }
+
   updateVisual(dt, time) {
     if (this.atkT > 0) {
       this.atkT -= dt;
       this.atk = Math.sin(Math.max(0, this.atkT) / 0.28 * Math.PI);
     } else this.atk = this.windup > 0 ? -0.6 : 0;
     this.root.position.copy(this.pos);
-    this.root.rotation.y = this.heading;
+    this.root.rotation.y = this.heading + this.sidle(dt);
+    if (this.def.aquatic) this.root.position.y = WATER_Y - 0.08 - this.rig.height * 0.8 + Math.sin(time * 2 + this.rig.seed) * 0.02;
     const ref = this.def.run || (this.def.stats && this.def.stats.run) || 8;
     animateRig(this.rig, dt, {
       move: Math.min(1, this.speedNow / ref),
       time, attack: this.atk, crouch: this.crouch, air: this.air,
       sleep: this.sleepPose, side: this.sleepSide, turn: this.sleepTurn,
       down: this.down && !this.flight && this.sleepPose == null, hop: this.def.hop,
-      happy: this.happy > 0, tired: this.sleepPose == null ? this.tired || 0 : 0, fear: this.fear || 0,
+      happy: this.happy > 0, tired: this.sleepPose == null ? this.tired || 0 : 0, fear: this.fear || 0, cast: this.castK || 0,
     });
     if (this.happy > 0) this.happy -= dt;
     // Angst sichtbar machen: ❓ unruhig, ❗ erschrocken
@@ -937,20 +948,21 @@ export class Boss extends Creature {
       const a = o.heading + (o.w ? 0 : (Math.random() * 2 - 1) * o.arc);
       const r = o.w ? Math.random() * o.r : o.inner + (o.r - o.inner) * Math.sqrt(Math.random());
       const x = o.x + Math.sin(a) * r + Math.cos(a) * s, z = o.z + Math.cos(a) * r - Math.sin(a) * s;
-      g.fx.spawn(x, g.world.groundAt(x, z) + 0.15, z, { color: i % 3 ? m.color : 0xffffff, spread: 1.5, vy: (strong ? 5 : 3) * (0.5 + Math.random()), size: strong ? 0.32 : 0.22 });
+      g.fx.spawn(x, Math.max(WATER_Y, g.world.groundAt(x, z)) + 0.15, z, { color: i % 3 ? m.color : 0xffffff, spread: 1.5, vy: (strong ? 5 : 3) * (0.5 + Math.random()), size: strong ? 0.32 : 0.22 });
     }
   }
 
   updateVisual(dt, time) {
-    super.updateVisual(dt, time);
     const c = this.castShow;
+    this.castK = c && this.state === 'cast' ? Math.min(1, c.t / c.time) : this.state === 'windCharge' || this.state === 'windSwipe' ? 0.6 : 0;
+    super.updateVisual(dt, time);
     if (!c) return;
     if (this.state !== 'cast') { this.castShow = null; return; }
     c.t = Math.min(c.time, c.t + dt);
     // Kraft sammeln: aufblähen, in der Farbe des Angriffs glühen, bei Spezialangriffen Funken
     const k = c.t / c.time, strong = c.m.dmg >= 1.5;
     this.rig.inner.scale.setScalar(this.rig.scale * (1 + k * (strong ? 0.16 : 0.06)));
-    tint.set(c.m.color).multiplyScalar((strong ? 0.55 : 0.25) * k * (0.7 + 0.3 * Math.sin(time * (10 + k * 14))));
+    tint.set(c.m.glow ?? c.m.color).multiplyScalar((strong ? 0.55 : 0.25) * k * (0.7 + 0.3 * Math.sin(time * (10 + k * 14))));
     this.material.emissive.add(tint);
     if (strong && this.dist(this.game.player) < 40 && Math.random() < dt * 40) {
       const a = Math.random() * Math.PI * 2, r = 3;

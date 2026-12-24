@@ -55,7 +55,7 @@ auf GitHub Pages. Es gibt keinen eigenen Server und kein Konto.
 - Treffer durch grummelige Tiere an Gästen werden als Ereignis geschickt.
 
 ### Phase 3: „Könige gemeinsam besiegen“ ✅
-- Der Gastgeber simuliert alle sieben Arenen, auch bei geöffnetem Menü und außerhalb der eigenen Sicht.
+- Der Gastgeber simuliert alle acht Arenen, auch bei geöffnetem Menü und außerhalb der eigenen Sicht.
   Gäste schicken Angriffe und die Positionen ihrer kämpfenden Rudelmitglieder. Der Gastgeber prüft
   Reichweite und Abklingzeit und berechnet den Schaden aus Tierart, Level und Angriff.
 - Rudelbisse zählen nur zwischen den Angriffen und bis sechs Meter Abstand des eigenen Spielers zum König.
@@ -82,7 +82,7 @@ auf GitHub Pages. Es gibt keinen eigenen Server und kein Konto.
 |---|---|---|
 | `hi` | an alle | `{ v, rev, host, name, species, palette, level, avatar, family }` (`v` = Spielversion, `rev` = laufende Nummer), erneut bei jeder Änderung von Level oder Familie. `family` = `{ pack: [[Platz, Fellfarbe, Zustand]], babies: [Fellfarbe], den }` |
 | `st` | an alle, ~12/s | `[x, y, z, heading, speed, flags, bites, avatar, pack]`, `flags` ab Bit 5: schwer verletzte Tiere (Spieler, Partner, Junge), `pack` nur im Kampf: `[Platz, x, z, heading, bites, hp %]` |
-| `bs` | Gastgeber → alle, ~12/s | Nummer und Zustände der sieben Könige mit Warnungen, friedlicher Rückkehr und aktivem Schadensbonus, `null` nach Sieg, dazu `open` = Könige, deren Wege offen sind |
+| `bs` | Gastgeber → alle, ~12/s | Nummer und Zustände der acht Könige mit Warnungen, friedlicher Rückkehr und aktivem Schadensbonus, `null` nach Sieg, dazu `open` = Könige, deren Wege offen sind |
 | `hit` | Gast → Gastgeber | Angriff mit Königsnummer, Rudelplatz und Angriffsart |
 | `hurt` | Gastgeber → Gast | Schaden an Spieler oder Rudelmitglied |
 | `fd` | an alle | Neue Futterbündel `[Nummer, x, z, vx, vz, Alter]`, bei neuen Mitspielern auch vorhandene |

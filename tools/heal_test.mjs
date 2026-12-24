@@ -271,8 +271,8 @@ try {
   // Steht der Spieler gefährlich, trifft es zumindest ihn. das Rudel kommt zu ihm
   for (const [key, safe, hit, share] of r.zones) assert.ok(safe ? !hit && share <= 0.15 : hit, JSON.stringify([key, safe, hit, share]));
   assert.deepEqual(r.edge, [true, false, false, true, false]);
-  assert.deepEqual(r.heavies, [0, 1, 1, 1, 1, 1, 1]);
-  assert.equal(r.specials.length, 7);
+  assert.deepEqual(r.heavies, [0, 1, 1, 1, 1, 1, 1, 1]);
+  assert.equal(r.specials.length, 8);
   for (const [key, outside, seconds, walls] of r.specials) {
     assert.ok(outside && walls === 1 && seconds > (key === 'shadowBack' ? 1.4 : 2.1), key);
   }

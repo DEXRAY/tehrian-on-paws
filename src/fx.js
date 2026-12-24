@@ -137,6 +137,22 @@ export class Overlay {
   }
 }
 
+// Lichtwände an beiden Seiten einer Bahn
+function laneWalls(w, length) {
+  const n = Math.ceil(length * 2), pos = [], uv = [], idx = [];
+  for (const x of [-w / 2, w / 2]) for (let i = 0; i <= n; i++) {
+    const v = pos.length / 3, z = (i / n) * length;
+    pos.push(x, 0, z, x, 1.1, z);
+    uv.push(0, 0, 0, 1);
+    if (i < n) idx.push(v, v + 1, v + 2, v + 2, v + 1, v + 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  return g;
+}
+
 // Rote Warnzeichen am Boden (Boss-Angriffe)
 export class Telegraphs {
   constructor(scene, world) {
@@ -154,7 +170,8 @@ export class Telegraphs {
     return list.map(([x, z, r, inner, heading, arc, w]) => this.zone(x, y, z, r, inner, heading, arc, life, w));
   }
   zone(x, y, z, radius, inner, heading, arc, life, w = 0) {
-    const strong = !w && radius > STONE_RING_RADIUS;
+    // Breite Bahnen (Flut) gehören wie die großen Flächen zu einem Spezialangriff
+    const strong = (!w || w > 3) && radius > STONE_RING_RADIUS;
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
       uniforms: { uR: { value: radius }, uIn: { value: inner }, uW: { value: w }, uArc: { value: arc }, uT: { value: 0 }, uTime: { value: 0 },
@@ -192,13 +209,14 @@ void main() {
 }`,
     });
     const steps = strong ? Math.ceil(radius * 4) : 1;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(radius * 2, radius * 2, steps, steps).rotateX(-Math.PI / 2), mat);
+    const plane = w ? new THREE.PlaneGeometry(w, radius, strong ? 4 : 1, strong ? radius * 2 : 1).translate(0, -radius / 2, 0) : new THREE.PlaneGeometry(radius * 2, radius * 2, steps, steps);
+    const m = new THREE.Mesh(plane.rotateX(-Math.PI / 2), mat);
     m.position.set(x, y + 0.1, z);
     m.rotation.y = heading;
     if (strong) {
       const wallMat = mat.clone();
       wallMat.uniforms.uWall.value = 1;
-      const wall = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 1.7, 64, 1, true, -arc, arc * 2).translate(0, 0.85, 0), wallMat);
+      const wall = new THREE.Mesh(w ? laneWalls(w, radius) : new THREE.CylinderGeometry(radius, radius, 1.7, 64, 1, true, -arc, arc * 2).translate(0, 0.85, 0), wallMat);
       m.add(wall);
       // Jenseits des Steinkreises ist der Boden uneben. Warnfläche und
       // Lichtwand sollen dort weder im Hang verschwinden noch in der Luft hängen.

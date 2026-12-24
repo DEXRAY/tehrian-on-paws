@@ -836,7 +836,7 @@ export function makeRealDecor(type, seed = 1) {
     case 'azalea': geo = makeAzalea(seed); break;
     case 'orchid': geo = makeFlowers(type, seed); break;
     // behauene Steine: Grundform wie in der Pixel-Grafik, aber mit Steinstruktur
-    case 'pathstone': case 'lantern': case 'fallenlantern': case 'ruinblock': case 'ruinpillar':
+    case 'pathstone': case 'lantern': case 'fallenlantern': case 'ruinblock': case 'ruinpillar': case 'shellstone':
       return { geo: makeDecorGeometry(type, seed), mat: M.rock };
     case 'pine': geo = makePine(seed); break;
     case 'snowpine': geo = makePine(seed, 0.85); break;
@@ -846,6 +846,8 @@ export function makeRealDecor(type, seed = 1) {
     case 'flowerPink': case 'flowerYellow': case 'flowerBlue': case 'flowerWhite': case 'flowerPurple': geo = makeFlowers(type, seed); break;
     case 'tallgrass': geo = makeCrossCards(REG.grassCard, 0.6, 1.1, 3, [1, 1, 1], seed); break;
     case 'grass': geo = makeCrossCards(REG.grassCard, 0.45, 0.55, 3, [1, 1, 1], seed); break;
+    case 'beachgrass': geo = makeCrossCards(REG.grassCard, 0.62, 1.05, 4, [1.05, 1, 0.66], seed); break;
+    case 'seaweed': geo = makeCrossCards(REG.grassCard, 0.5, 0.7, 3, [0.6, 0.75, 0.4], seed); break;
     case 'reed': geo = makeCrossCards(REG.reedCard, 0.7, 2.1, 3, [1, 1, 1], seed, 0.12); break;
     case 'fern': geo = makeFern(seed); break;
     case 'mushroomRed': case 'mushroomBrown': case 'glowshroom': geo = makeMushroom(type, seed); break;

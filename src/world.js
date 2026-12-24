@@ -13,15 +13,18 @@ import { OccluderGrid } from './seethrough.js';
 import { realTerrainMaterial } from './realmat.js';
 import { makeRealCave, caveLights, caveGlow, makeRealNest, makeRealDecor, makeRealBerries, realMaterials, makeRealLuckyShroom } from './realdecor.js';
 import {
-  GARDEN, JUNGLE, FAR_CAVES, FAR_ARENAS, PATHS, bridges, structures, lanterns, waterfalls, Decks,
+  GARDEN, JUNGLE, BEACH, FAR_CAVES, FAR_ARENAS, PATHS, bridges, structures, lanterns, waterfalls, Decks,
   shoreDist, cliffHeight, farReserved, structureDist, buildStructure, bridgeGeometry, makeWaterfall, polar,
 } from './farlands.js';
+import { rockDist, deepDist, beachDist, beachHeight, inBay, EAST, WEST, SEA_FLOOR } from './coast.js';
+import { Shore } from './shore.js';
 
 export const INNER_R = 150; // Rand der ersten fünf Gebiete
-export const WORLD_R = 206; // Rand der beiden fernen Gebiete
+export const WORLD_R = 206; // Rand der fernen Gebiete
 export const FOREST_R = 56;
 export const WATER_Y = 0.35;
 export const STONE_RING_RADIUS = 11.5;
+const SEA_R = 430; // das Meer reicht weiter als der Nebel
 export const EXT = WORLD_R + 16;
 export const N = EXT * 2;
 const Q = Math.PI / 4;
@@ -38,30 +41,43 @@ function sectorWobble(r) {
 export function ringRadius(th) {
   return INNER_R + 1.4 * Math.sin(th * 9 + 1);
 }
-// Die fernen Gebiete liegen im Norden und Osten: Abstand zu den Enden dieses Halbkreises (negativ = dahinter)
-const ringArc = (a, r) => (2 * Q - Math.abs(angleDiff(a, Q))) * r;
+// Die fernen Gebiete liegen im Norden, Osten und Süden: Abstand zu den Enden dieses Bogens (negativ = dahinter)
+const ringArc = (a, r) => (3 * Q - Math.abs(a)) * r;
 function normAngle(a) {
   while (a > Math.PI) a -= Math.PI * 2;
   while (a <= -Math.PI) a += Math.PI * 2;
   return a;
 }
 
-// Abstand zum Rand der begehbaren Welt (negativ = in der Steilwand)
-export function edgeDist(x, z) {
+// Rand der begehbaren Welt: rock = Abstand zur Felswand, deep = Abstand zum tiefen Wasser (negativ = dahinter),
+// shore = Abstand zum Ufer des Strands (positiv = an Land, nur dort gesetzt)
+export function borders(x, z) {
   const r = Math.hypot(x, z);
-  if (r < INNER_R - 40) return INNER_R - r;
+  if (r < INNER_R - 40) return { rock: INNER_R - r, deep: Infinity, shore: Infinity };
   const a = normAngle(Math.atan2(-z, x) - sectorWobble(r));
-  return Math.max(INNER_R - r, Math.min(WORLD_R - r, ringArc(a, r)));
+  return { rock: rockDist(a, r, INNER_R, WORLD_R), deep: deepDist(a, r, INNER_R, WORLD_R), shore: inBay(a) ? beachDist(a, r) : Infinity };
+}
+
+// Weltposition eines Punkts der Küste (Winkel ohne Schlängeln der Gebietsgrenzen)
+export function bayPoint(a, r) {
+  const th = a + sectorWobble(r);
+  return [Math.cos(th) * r, -Math.sin(th) * r];
+}
+
+// Abstand zum Rand der begehbaren Welt: Steilwand oder am Strand das tiefe Wasser
+export function edgeDist(x, z) {
+  const { rock, deep } = borders(x, z);
+  return Math.min(rock, deep);
 }
 
 // Welches Biom liegt an Position x/z?
-// (0 Wiese in der Mitte, 1 Wald, 2 Sumpf, 3 Wüste, 4 Schnee, außen: 5 Kirschblütengarten, 6 Dschungel)
+// (0 Wiese in der Mitte, 1 Wald, 2 Sumpf, 3 Wüste, 4 Schnee, außen: 5 Kirschblütengarten, 6 Dschungel, 7 Strand)
 export function biomeAt(x, z) {
   const r = Math.hypot(x, z);
   const th = Math.atan2(-z, x);
   if (r < forestRadius(th)) return 0;
   const a = normAngle(th - sectorWobble(r));
-  if (r > ringRadius(th) && ringArc(a, r) > 0) return a >= Q ? GARDEN : JUNGLE;
+  if (r > ringRadius(th) && ringArc(a, r) > 0) return a >= Q ? GARDEN : a >= EAST ? JUNGLE : BEACH;
   if (a >= -Q && a < Q) return 1;
   if (a >= -3 * Q && a < -Q) return 2;
   if (a >= Q && a < 3 * Q) return 4;
@@ -90,18 +106,21 @@ function biomeWeights(x, z, out) {
     wr = smoothstep(rr - 8, rr + 6, r) * smoothstep(-6, 6, ringArc(a, r));
   }
   for (let k = 1; k <= 4; k++) out[k] = sum > 0 ? (out[k] / sum) * (1 - wf) * (1 - wr) : 0;
-  const g = wr > 0 ? smoothstep(-6, 6, angleDiff(Q, a) * r) : 0;
+  const g = wr > 0 ? smoothstep(-6, 6, (a - Q) * r) : 0, sea = wr > 0 ? smoothstep(-6, 6, (EAST - a) * r) : 0;
   out[GARDEN] = wr * g;
-  out[JUNGLE] = wr * (1 - g);
+  out[JUNGLE] = wr * (1 - g) * (1 - sea);
+  out[BEACH] = wr * sea;
   return out;
 }
 
 const noWeights = () => BIOMES.map(() => 0);
 // Realistischer Boden: Anteile der fünf Bodenarten (Wiese, Wald, Sumpf, Sand, Schnee) je Gebiet
-const SURF = [[1, 0, 0, 0, 0], [0, 1, 0, 0, 0], [0, 0, 1, 0, 0], [0, 0, 0, 1, 0], [0, 0, 0, 0, 1], [0.75, 0.25, 0, 0, 0], [0.1, 0.5, 0.4, 0, 0]];
-const GRASS_DENS = [1.0, 0.8, 0.85, 0.14, 0, 0.9, 0.85];
+const SURF = [[1, 0, 0, 0, 0], [0, 1, 0, 0, 0], [0, 0, 1, 0, 0], [0, 0, 0, 1, 0], [0, 0, 0, 0, 1], [0.75, 0.25, 0, 0, 0], [0.1, 0.5, 0.4, 0, 0], [0, 0, 0, 1, 0]];
+const GRASS_DENS = [1.0, 0.8, 0.85, 0.14, 0, 0.9, 0.85, 0.05];
 
 const tmpC = new THREE.Color();
+const deepColor = new THREE.Color(0x1c4f78);
+const seaRock = new THREE.Color(0x857868);
 
 export class World {
   constructor(scene, seed, opts = {}) {
@@ -146,6 +165,7 @@ export class World {
     this._buildGates();
     this._buildShrooms(mulberry32(seed * 3 + 9));
     this._buildClouds(mulberry32(seed + 99));
+    this.shore = new Shore(this);
     this._buildMinimap();
   }
 
@@ -181,7 +201,7 @@ export class World {
     // Startlichtung flach halten
     const c = 1 - smoothstep(6, 18, r);
     h = h * (1 - c) + 1.5 * c;
-    const wf = w[GARDEN] + w[JUNGLE];
+    const wf = w[GARDEN] + w[JUNGLE], { rock, deep, shore } = borders(x, z);
     if (wf > 0.001) {
       // Garten: sanft gewellt. Dschungel: buckliges Gelände. Dazu angelegte Teiche und Bäche.
       let hf = 0;
@@ -190,9 +210,16 @@ export class World {
       const t = 1 - smoothstep(-0.8, 3, shoreDist(x, z));
       h += hf + (wf * (WATER_Y - 0.75) - hf) * t;
     }
+    if (w[BEACH] > 0.001) {
+      // Strand: vom Ufer hinauf zu flachen Dünen, hinaus über Sandbänke bis ins tiefe Wasser
+      const dunes = clamp((fbm(x * 0.05 + 30, z * 0.05) - 0.36) * 2.4, 0, 1), bank = smoothstep(0.6, 0.72, this.noise2.noise(x * 0.07 + 20, z * 0.07));
+      h += w[BEACH] * beachHeight(shore, deep, WATER_Y, dunes, bank);
+    } else if (deep < 6) h += (SEA_FLOOR - h) * smoothstep(1, -6, deep); // Außenseite der Felsen neben dem Strand
     // Steilwand am Weltrand
-    const e = edgeDist(x, z);
-    if (e < 3) h += (3 - e) * 1.3;
+    if (rock < 3) {
+      h += (3 - rock) * 1.3;
+      if (w[BEACH] > 0.3 || deep < 6) h += (noise(x * 0.23, z * 0.23) - 0.5) * 5 * smoothstep(2.5, -2, rock);
+    }
     return wf > 0.5 ? Math.max(h, cliffHeight(x, z)) : h;
   }
 
@@ -213,8 +240,9 @@ export class World {
     // Ferne Gebiete: hinten anhängen, damit die Nummern in alten Spielständen gültig bleiben
     for (const [r, th] of FAR_CAVES) {
       const [x, z] = polar(r, th);
-      const rot = Math.atan2(-x, -z) + (rnd() - 0.5) * 0.8;
-      this.caves.push({ id: this.caves.length, x, z, rot, fwdX: Math.sin(rot), fwdZ: Math.cos(rot), biome: biomeAt(x, z) });
+      const biome = biomeAt(x, z);
+      const rot = Math.atan2(-x, -z) + (rnd() - 0.5) * 0.8 + (biome === BEACH ? Math.PI : 0); // am Strand mit Blick aufs Meer
+      this.caves.push({ id: this.caves.length, x, z, rot, fwdX: Math.sin(rot), fwdZ: Math.cos(rot), biome });
     }
     // Boss-Arenen
     const arenaSpots = [[40, 0.3], [108, -0.12], [106, -Math.PI / 2 + 0.25], [108, Math.PI - 0.2], [112, Math.PI / 2 + 0.1]];
@@ -260,7 +288,9 @@ export class World {
     for (let j = 0; j < N; j++) {
       for (let i = 0; i < N; i++) {
         const x = i - EXT + 0.5, z = j - EXT + 0.5;
-        if (edgeDist(x, z) < -14.5) { this.raw[j * N + i] = this.heights[j * N + i] = 22; continue; }
+        const { rock, deep, shore } = borders(x, z);
+        if (deep < -13 && rock > 4) { this.raw[j * N + i] = this.heights[j * N + i] = SEA_FLOOR; continue; }
+        if (rock < -14.5) { this.raw[j * N + i] = this.heights[j * N + i] = 22; continue; }
         this.land[j * N + i] = 1;
         biomeWeights(x, z, w);
         let h = this._rawHeight(x, z, w);
@@ -271,22 +301,24 @@ export class World {
             h = h * (1 - t) + f.h * t;
           }
         }
-        this.raw[j * N + i] = Math.max(h, WATER_Y - 0.65);
+        const floor = deep < 2.6 ? SEA_FLOOR : WATER_Y - 0.65;
+        this.raw[j * N + i] = Math.max(h, floor);
         h = Math.round(h * 2) / 2;
-        h = Math.max(h, WATER_Y - 0.65);
+        h = Math.max(h, floor);
         this.heights[j * N + i] = h;
-        this.colors[j * N + i] = this._tileColor(x, z, h, w, i, j);
+        this.colors[j * N + i] = this._tileColor(x, z, h, w, i, j, rock);
         const dom = w.indexOf(Math.max(...w));
         this.dom[j * N + i] = dom;
         if (this.real) {
           const o = (j * N + i) * 8, rw = this.raw[j * N + i];
-          for (let k = 0; k < 7; k++) if (w[k] > 0) for (let q = 0; q < 5; q++) this.surf[o + q] += w[k] * SURF[k][q];
-          this.surf[o + 5] = this.onPath(x, z) ? 1 : 0;
-          this.surf[o + 6] = rw <= WATER_Y + 0.28 ? 1 : 0;
-          this.surf[o + 7] = dom === 3 && h > 5 ? 1 : 0;
+          for (let k = 0; k < BIOMES.length; k++) if (w[k] > 0) for (let q = 0; q < 5; q++) this.surf[o + q] += w[k] * SURF[k][q];
+          this.surf[o + 5] = this.onPath(x, z) ? (dom === BEACH ? 0.45 : 1) : 0;
+          // Am Strand bleibt der Sand auch unter Wasser hell, nur der Saum ist feucht
+          this.surf[o + 6] = dom === BEACH ? 0.42 * smoothstep(-5, -1, shore) * smoothstep(4, 1, shore) : rw <= WATER_Y + 0.28 ? 1 : 0;
+          this.surf[o + 7] = (dom === 3 && h > 5) || (dom === BEACH && rock < 2.5) ? 1 : 0;
         }
         let dn = GRASS_DENS[dom];
-        if (h <= WATER_Y + 0.15 || (dom === 3 && h > 5) || (dom >= GARDEN && edgeDist(x, z) < 1.5)) dn = 0;
+        if (h <= WATER_Y + 0.15 || (dom === 3 && h > 5) || (dom >= GARDEN && Math.min(rock, deep) < 1.5) || (dom === BEACH && shore < 9)) dn = 0;
         else if (this.onPath(x, z)) dn *= 0.08;
         this.dens[j * N + i] = Math.round(dn * 255);
       }
@@ -344,7 +376,7 @@ export class World {
     return false;
   }
 
-  _tileColor(x, z, h, w, i, j) {
+  _tileColor(x, z, h, w, i, j, rock) {
     const rh = hash2(i, j, this.seed);
     let r = 0, g = 0, b = 0;
     for (let k = 0; k < w.length; k++) {
@@ -355,13 +387,17 @@ export class World {
     }
     tmpC.setRGB(r, g, b);
     const dom = w.indexOf(Math.max(...w));
-    if (h <= WATER_Y + 0.2) {
-      tmpC.setHex(dom === 2 ? 0x6a5a3a : 0xd8c088);
-      if (h < WATER_Y) tmpC.multiplyScalar(0.8);
+    if (h < WATER_Y - 0.7) {
+      tmpC.setHex(0xd8c890).lerp(deepColor, smoothstep(-0.3, -2.4, h));
+    } else if (dom === BEACH && rock < 2) {
+      tmpC.setHex(rh < 0.5 ? 0x9c8f80 : 0x8e8274);
+    } else if (h <= WATER_Y + 0.2) {
+      tmpC.setHex(dom === 2 ? 0x6a5a3a : dom === BEACH ? 0xe4cc94 : 0xd8c088);
+      if (h < WATER_Y) tmpC.multiplyScalar(dom === BEACH ? 0.92 : 0.8);
     } else if (dom === 3 && h > 5) {
       tmpC.setHex(rh < 0.5 ? 0xd88a52 : 0xe09a5e);
     } else if (this.onPath(x, z)) {
-      tmpC.setHex(dom === 4 ? (rh < 0.5 ? 0xd6dce8 : 0xcad2e0) : dom === 3 ? 0xe4b878 : dom === GARDEN ? (rh < 0.5 ? 0xc4baa4 : 0xb8ae98) : dom === JUNGLE ? (rh < 0.5 ? 0x8a6a48 : 0x7e6040) : (rh < 0.5 ? 0xc8a070 : 0xbc9464));
+      tmpC.setHex(dom === 4 ? (rh < 0.5 ? 0xd6dce8 : 0xcad2e0) : dom === 3 ? 0xe4b878 : dom === GARDEN ? (rh < 0.5 ? 0xc4baa4 : 0xb8ae98) : dom === JUNGLE ? (rh < 0.5 ? 0x8a6a48 : 0x7e6040) : dom === BEACH ? (rh < 0.5 ? 0xdcbc84 : 0xd4b47c) : (rh < 0.5 ? 0xc8a070 : 0xbc9464));
     } else if (dom === 0 && rh > 0.93) {
       tmpC.multiplyScalar(0.9);
     }
@@ -382,6 +418,11 @@ export class World {
   // Boden zum Stehen (Wasser zählt als Boden, aber man steht im Wasser)
   isWater(x, z) {
     return this.heightAt(x, z) < WATER_Y;
+  }
+
+  // Tief genug für Fische?
+  isSwimmable(x, z) {
+    return (this.raw[Math.floor(z + EXT) * N + Math.floor(x + EXT)] ?? 9) < WATER_Y - 0.33;
   }
 
   // -------------------------------------------------------------------------
@@ -418,6 +459,7 @@ export class World {
             const dom = w.indexOf(Math.max(...w));
             side.copy(sideCols[dom]);
             if (dom === 3 && h > 5) side.setHex(0xc06a3e);
+            if (dom === BEACH && h > 3.5 && edgeDist(x0, z0) < 3) side.copy(seaRock);
             const nb = [
               [i + 1, j, [1, 0, 0], 0.8], [i - 1, j, [-1, 0, 0], 0.8],
               [i, j + 1, [0, 0, 1], 0.9], [i, j - 1, [0, 0, -1], 0.68],
@@ -503,7 +545,7 @@ export class World {
         const t = smoothstep(0.18, 0.45, slope);
         if (t > 0) {
           const dom = this.dom[Math.min(N - 1, j) * N + Math.min(N - 1, i)];
-          const rc = dom === 4 ? c.setHex(0x8d96a6) : rock[dom];
+          const rc = dom === 4 ? c.setHex(0x8d96a6) : dom === BEACH ? (H[k] > 2.8 ? seaRock : c.setRGB(r, g, b)) : rock[dom];
           r += (rc.r - r) * t; g += (rc.g - g) * t; b += (rc.b - b) * t;
         }
         cc[k * 3] = r; cc[k * 3 + 1] = g; cc[k * 3 + 2] = b;
@@ -553,18 +595,18 @@ export class World {
   _buildWater() {
     if (GFX.pbr) {
       // Glänzendes Wasser mit kleinen Wellen (nur im Shader)
-      const g = new THREE.CircleGeometry(WORLD_R + 6, 96);
+      const g = new THREE.CircleGeometry(SEA_R, 96);
       g.rotateX(-Math.PI / 2);
       const mat = new THREE.MeshStandardMaterial({ color: 0x3f9fd8, roughness: 0.07, metalness: 0.05, transparent: true, opacity: 0.8 });
       let hTex = null;
-      if (this.real) {
-        // Höhe des Bodens als Textur: daraus Wassertiefe, Farbe und Uferschaum
+      if (this.smooth) {
+        // Höhe des Bodens als Textur: daraus Wassertiefe, Farbe und Uferschaum (weiche Grafik: nur am Meer)
         const M = N + 1, hd = new Uint16Array(M * M);
         for (let k = 0; k < M * M; k++) hd[k] = THREE.DataUtils.toHalfFloat(this.cornerH[k]);
         hTex = new THREE.DataTexture(hd, M, M, THREE.RedFormat, THREE.HalfFloatType);
         hTex.magFilter = hTex.minFilter = THREE.LinearFilter;
         hTex.needsUpdate = true;
-        mat.roughness = 0.04;
+        if (this.real) mat.roughness = 0.04;
       }
       mat.onBeforeCompile = (shader) => {
         shader.uniforms.uTime = timeUniform;
@@ -578,11 +620,27 @@ float wNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 *
   return mix(mix(wHash(i), wHash(i + vec2(1, 0)), f.x), mix(wHash(i + vec2(0, 1)), wHash(i + vec2(1, 1)), f.x), f.y); }`)
             .replace('#include <color_fragment>', `#include <color_fragment>
 float wDepth = ${WATER_Y.toFixed(3)} - texture2D(tHeight, (vWPos.xz + ${EXT.toFixed(1)} + 0.5) / ${(N + 1).toFixed(1)}).r;
-float dK = smoothstep(0.0, 1.4, wDepth);
+float foam = 0.0;
+// Offenes Meer: hinter dem Weltrand und am Strand im Süden
+float seaR = length(vWPos.xz);
+float sea = max(smoothstep(206.0, 214.0, seaR), smoothstep(0.62, 0.7, vWPos.z / seaR) * smoothstep(149.0, 158.0, seaR));
+float foamN = wNoise(vWPos.xz * 3.0 + uTime * 0.4) * 0.6 + wNoise(vWPos.xz * 7.0 - uTime * 0.3) * 0.4;
+${this.real ? `float dK = smoothstep(0.0, 1.4, wDepth);
 diffuseColor.rgb = mix(vec3(0.16, 0.30, 0.26), vec3(0.015, 0.06, 0.08), dK);
 diffuseColor.a = mix(0.25, 0.94, smoothstep(0.0, 0.9, wDepth));
-float foamN = wNoise(vWPos.xz * 3.0 + uTime * 0.4) * 0.6 + wNoise(vWPos.xz * 7.0 - uTime * 0.3) * 0.4;
-float foam = (1.0 - smoothstep(0.02, 0.16 + 0.06 * sin(uTime * 1.3 + vWPos.x), wDepth)) * smoothstep(0.35, 0.7, foamN);
+foam = (1.0 - smoothstep(0.02, 0.16 + 0.06 * sin(uTime * 1.3 + vWPos.x), wDepth)) * smoothstep(0.35, 0.7, foamN);` : ''}
+if (sea > 0.0) {
+  // Türkis im Flachen, tiefblau dahinter, und Wellen, die langsam auf den Strand laufen
+  float sK = smoothstep(0.25, 2.6, wDepth);
+  vec3 seaCol = mix(${this.real ? 'vec3(0.07, 0.36, 0.37), vec3(0.010, 0.080, 0.150)' : 'vec3(0.10, 0.74, 0.84), vec3(0.016, 0.160, 0.380)'}, sK);
+  diffuseColor.rgb = mix(diffuseColor.rgb, seaCol, sea);
+  diffuseColor.a = mix(diffuseColor.a, mix(${this.real ? '0.34' : '0.42'}, 0.94, smoothstep(0.0, 2.0, wDepth)), sea);
+  float swell = wNoise(vWPos.xz * 0.11) * 1.4 + wNoise(vWPos.xz * 0.6) * 0.25;
+  float roll = fract(wDepth * 2.6 + uTime * 0.13 + swell);
+  float surf = smoothstep(0.80, 0.97, roll) * (1.0 - smoothstep(0.985, 1.0, roll)) * (1.0 - smoothstep(0.3, 0.62, wDepth));
+  float lip = (1.0 - smoothstep(0.03, 0.10 + 0.05 * sin(uTime * 0.9 + swell * 5.0), wDepth));
+  foam = mix(foam, clamp(surf * smoothstep(0.25, 0.55, foamN) + lip * smoothstep(0.2, 0.5, foamN), 0.0, 1.0), sea);
+}
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.85, 0.9, 0.92), foam * 0.8);
 diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
             .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.6, foam);');
@@ -597,7 +655,9 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
   vec2 wp = vWPos.xz;
   float dx = cos(wp.x * 1.7 + uTime * 1.6) * 0.5 + cos(wp.x * 3.1 - wp.y * 1.3 + uTime * 2.3) * 0.3 + cos((wp.x + wp.y) * 5.3 + uTime * 3.1) * 0.2;
   float dz = cos(wp.y * 1.9 - uTime * 1.4) * 0.5 + cos(wp.y * 2.7 + wp.x * 1.1 + uTime * 2.0) * 0.3 + cos((wp.y - wp.x) * 4.9 - uTime * 2.7) * 0.2;
-  normal = normalize(normal + (viewMatrix * vec4(dx, 0.0, dz, 0.0)).xyz * 0.16);
+  float calm = ${hTex ? 'sea * smoothstep(12.0, 80.0, length(vWPos - cameraPosition))' : '0.0'}; // weit draußen nur noch sanfte Dünung, sonst flimmert es
+  float lx = cos(wp.x * 0.23 + wp.y * 0.11 + uTime * 0.7), lz = cos(wp.y * 0.31 - wp.x * 0.07 + uTime * 0.9);
+  normal = normalize(normal + (viewMatrix * vec4(dx, 0.0, dz, 0.0)).xyz * 0.16 * (1.0 - 0.85 * calm) + (viewMatrix * vec4(lx, 0.0, lz, 0.0)).xyz * 0.035 * calm);
 }`);
       };
       mat.customProgramCacheKey = () => 'water';
@@ -609,7 +669,7 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
       this.group.add(m);
       return;
     }
-    const g = new THREE.CircleGeometry(WORLD_R + 6, 64);
+    const g = new THREE.CircleGeometry(SEA_R, 64);
     g.rotateX(-Math.PI / 2);
     this.waterMaterial = new THREE.MeshLambertMaterial({ color: 0x5ab8ee, transparent: true, opacity: 0.72 });
     const m = new THREE.Mesh(g, this.waterMaterial);
@@ -755,9 +815,11 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
     for (let gz = -WORLD_R; gz < INNER_R; gz += STEP) {
       for (let gx = -INNER_R; gx < WORLD_R; gx += STEP) {
         const x = gx + rf() * STEP, z = gz + rf() * STEP;
-        if (edgeDist(x, z) > 2.5 && biomeAt(x, z) >= GARDEN) plant(x, z, rf, true);
+        const b = biomeAt(x, z);
+        if ((b === GARDEN || b === JUNGLE) && edgeDist(x, z) > 2.5) plant(x, z, rf, true);
       }
     }
+    this._plantBeach(add, mulberry32(this.seed + 57));
     // Trittsteine auf den Gartenpfaden und alte Steinlaternen
     for (const { stones, pts } of PATHS) {
       if (!stones) continue;
@@ -822,7 +884,7 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
         }
         if (type === 'berrybush') this.berryBushes.push({ x, z, y, rot, s, idx: i, has: true, regrow: 0 });
       });
-      im.castShadow = !!info.shadow || (this.real && (type === 'fern' || type === 'tallgrass' || type.startsWith('flower') || type === 'reed' || type === 'bigleaf' || type === 'orchid'));
+      im.castShadow = !!info.shadow || (this.real && (type === 'fern' || type === 'tallgrass' || type.startsWith('flower') || type === 'reed' || type === 'beachgrass' || type === 'bigleaf' || type === 'orchid'));
       im.computeBoundingSphere();
       this.group.add(im);
       (this.decorMeshes[type] || (this.decorMeshes[type] = [])).push(im);
@@ -846,6 +908,29 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
     }
   }
 
+  // Muschelstrand: Palmen und Strandhafer in den Dünen, Muscheln am Spülsaum, Korallen und Tang im flachen Wasser
+  _plantBeach(add, rnd) {
+    const STEP = 2;
+    for (let gz = 96; gz < EXT; gz += STEP) for (let gx = -160; gx < 160; gx += STEP) {
+      const x = gx + rnd() * STEP, z = gz + rnd() * STEP, rr = rnd(), kind = rnd(), rot = rnd() * 6.28, s = rnd();
+      if (biomeAt(x, z) !== BEACH) continue;
+      const { rock, deep, shore } = borders(x, z), h = this.heightAt(x, z);
+      if (rock < 2.5 || deep < 1) continue;
+      const put = (table, size = 0.8 + s * 0.45) => add(weightedPick(table, kind), x, z, h, rot, size);
+      if (h < WATER_Y) {
+        if (shore > 0 || Math.hypot(x - this.arenas[BEACH].x, z - this.arenas[BEACH].z) < 15) continue;
+        if (rr < 0.085) put([['seaweed', 3], ['coral', shore < -7 ? 2.4 : 0.3], ['starfish', 0.8], ['rock', 0.4], ['boulder', deep < 7 ? 0.35 : 0.05]]);
+        continue;
+      }
+      if (this._reserved(x, z)) continue;
+      const n = this.noise2.fbm(x * 0.05, z * 0.05, 3);
+      if (shore < 6) {
+        if (rr < 0.13) put([['shell', 4], ['conch', 1.6], ['starfish', 1.6], ['driftwood', 0.8], ['seaweed', 0.7], ['rock', 0.5], ['sandcastle', 0.12]]);
+      } else if (rr < (n > 0.5 ? 0.075 : 0.022) * smoothstep(7, 12, shore)) add('palm', x, z, h, rot, 0.85 + s * 0.4);
+      else if (rr < 0.3) put([['beachgrass', 5.5 * smoothstep(7, 13, shore) + 0.3], ['shell', 0.7], ['driftwood', 0.3], ['rock', 0.35], ['boulder', 0.12], ['bush', shore > 15 ? 0.6 : 0], ['flowerPink', shore > 12 ? 0.7 : 0], ['flowerYellow', shore > 12 ? 0.4 : 0]]);
+    }
+  }
+
   setBerries(bush, has) {
     bush.has = has;
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), bush.rot);
@@ -859,7 +944,7 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
   // Höhlen, Arenen, Dornenhecken, Glückspilze, Wolken
   // -------------------------------------------------------------------------
   _buildCaves() {
-    const rockCols = { 0: [0x9a9a9a, 0x7ac04a], 1: [0x8a8a96, 0x5aa040], 2: [0x6e7066, 0x4a7a3a], 3: [0xc8864e, 0xe0b070], 4: [0x9aa4b8, 0xf4f8ff], [GARDEN]: [0x8c8a84, 0x6fae4c], [JUNGLE]: [0x6c6e5e, 0x3f8a3a] };
+    const rockCols = { 0: [0x9a9a9a, 0x7ac04a], 1: [0x8a8a96, 0x5aa040], 2: [0x6e7066, 0x4a7a3a], 3: [0xc8864e, 0xe0b070], 4: [0x9aa4b8, 0xf4f8ff], [GARDEN]: [0x8c8a84, 0x6fae4c], [JUNGLE]: [0x6c6e5e, 0x3f8a3a], [BEACH]: [0xb09c84, 0x9aae5a] };
     this.nestGeo = this.smooth ? makeRealNest() : makeNestGeometry();
     this.nestMaterial = this.real ? realMaterials().foliage : baseMaterial({ side: THREE.DoubleSide });
     this.caveMaterial = this.real ? realMaterials().cave : baseMaterial();
@@ -947,9 +1032,9 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
   }
 
   _buildArenas() {
-    // Steinkreis, im Garten aus alten Laternen und im Dschungel aus überwucherten Pfeilern
+    // Steinkreis, im Garten aus alten Laternen, im Dschungel aus überwucherten Pfeilern, am Strand mit Muscheln besetzt
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-    for (const [type, arenas] of [['standingstone', this.arenas.slice(0, GARDEN)], ['lantern', [this.arenas[GARDEN]]], ['ruinpillar', [this.arenas[JUNGLE]]]]) {
+    for (const [type, arenas] of [['standingstone', this.arenas.slice(0, GARDEN)], ['lantern', [this.arenas[GARDEN]]], ['ruinpillar', [this.arenas[JUNGLE]]], ['shellstone', [this.arenas[BEACH]]]]) {
       const rs = this.real ? makeRealDecor(type, 4) : null;
       const im = new THREE.InstancedMesh(rs ? rs.geo : makeDecorGeometry(type, 4), rs ? rs.mat : sharedMaterial, arenas.length * 8);
       let n = 0;
@@ -1048,6 +1133,10 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
       const th = Q + sectorWobble(r);
       addPiece('rad56', [GARDEN, JUNGLE], Math.cos(th) * r, -Math.sin(th) * r);
     }
+    for (let r = INNER_R + 2; r < WORLD_R; r += 1.7) {
+      const th = EAST + sectorWobble(r), x = Math.cos(th) * r, z = -Math.sin(th) * r;
+      if (edgeDist(x, z) > 0.5) addPiece('rad67', [JUNGLE, BEACH], x, z);
+    }
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     const rnd = mulberry32(this.seed + 5);
     for (const [key, g] of groups) {
@@ -1130,6 +1219,7 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
       c.position.x += dt * 1.6;
       if (c.position.x > 250) c.position.x = -200;
     }
+    this.shore.update(dt, time, cam);
     for (const s of this.shrooms) {
       if (s.taken) continue;
       s.mesh.rotation.y += dt * 1.2;
@@ -1144,7 +1234,7 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
         const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * (FOREST_R - 3);
         x = Math.cos(a) * r; z = Math.sin(a) * r;
       } else if (b >= GARDEN) {
-        const a = b === GARDEN ? 2 * Q : 0;
+        const a = b === GARDEN ? 2 * Q : b === JUNGLE ? 0 : -2 * Q;
         const th = a + (rnd() - 0.5) * 2 * Q, r = INNER_R + 4 + rnd() * (WORLD_R - INNER_R - 9);
         x = Math.cos(th) * r; z = -Math.sin(th) * r;
       } else {
@@ -1154,8 +1244,9 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
         x = Math.cos(a) * r; z = -Math.sin(a) * r;
       }
       if (biomeAt(x, z) !== b) continue;
+      if (b === BEACH && edgeDist(x, z) < 4) continue;
       const h = this.heightAt(x, z);
-      if (!opts.water && h < WATER_Y) continue;
+      if (opts.fish ? !this.isSwimmable(x, z) : !opts.water && h < WATER_Y) continue;
       if (opts.awayX !== undefined && Math.hypot(x - opts.awayX, z - opts.awayZ) < (opts.awayR || 30)) continue;
       const tmp = [0, 0];
       this.resolveCollision(x, z, 0.6, tmp);
@@ -1178,7 +1269,13 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
       for (let px = 0; px < S; px++) {
         const x = (px / S) * 2 * EXT - EXT, z = (py / S) * 2 * EXT - EXT;
         const o = (py * S + px) * 4;
-        const e = edgeDist(x, z);
+        const { rock: e, deep } = borders(x, z);
+        if (deep < 2) {
+          // Offenes Meer, nach außen immer dunkler bis zum Kartenrand
+          const k = smoothstep(2, -26, deep);
+          img.data.set(e < 3 && e > -4 ? [138, 122, 106, 255] : [46 - 20 * k, 124 - 66 * k, 176 - 86 * k, 255 * (1 - smoothstep(-14, -34, deep))], o);
+          continue;
+        }
         if (e < -2) { img.data[o + 3] = 0; continue; }
         const i = Math.floor(x + EXT), j = Math.floor(z + EXT);
         let hex = this.colors[j * N + i];

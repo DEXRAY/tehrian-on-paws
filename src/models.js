@@ -382,7 +382,12 @@ function buildBird(p, c, opt) {
   if (!SM) bm(hb, -hw / 2 + 0.5, ny + hh - 0.6, -hl / 2 + 1.0, hw / 2 - 0.5, ny + hh, hl / 2 + 0.2, c.head);
   const fz = hl / 2 + 0.6;
   if (p.beak === 'duck') bm(hb, -1.3, ny + 0.6, fz - 0.2, 1.3, ny + 1.5, fz + 2.4, c.beak);
-  else if (p.beak === 'long') bm(hb, -0.8, ny + 0.7, fz - 0.2, 0.8, ny + 1.9, fz + 2.4, c.beak);
+  else if (p.beak === 'pouch') {
+    // Pelikan: langer Schnabel mit Kehlsack
+    bm(hb, -0.85, ny + 1.1, fz - 0.2, 0.85, ny + 1.8, fz + 5.2, c.beak);
+    bm(hb, -0.5, ny + 0.75, fz + 4.9, 0.5, ny + 1.6, fz + 5.7, darken(c.beak, 0.85));
+    bm(hb, -0.75, ny - 0.7, fz - 0.4, 0.75, ny + 1.1, fz + 3.9, c.pouch);
+  } else if (p.beak === 'long') bm(hb, -0.8, ny + 0.7, fz - 0.2, 0.8, ny + 1.9, fz + 2.4, c.beak);
   else bm(hb, -0.75, ny + 1.0, fz - 0.2, 0.75, ny + 2.1, fz + 1.3, c.beak);
   addEyes(hb, hw * 0.28 + 0.1, ny + 2.0, fz, 1.6, {});
   if (p.comb) for (const s of [-1, 1]) bm(hb, s * 0.6, ny + 3.6, fz - 0.6, s * 2.0, ny + 4.0, fz + 0.2, 0xff4a4a);
@@ -553,7 +558,126 @@ function buildTurtle(p, c, opt) {
   };
 }
 
-const BUILDERS = { quad: (p, c, opt) => (REAL && p.kind ? buildRealPredator(p, c, opt) : buildQuad(p, c, opt)), bird: buildBird, frog: buildFrog, lizard: buildLizard, turtle: buildTurtle };
+// ---------------------------------------------------------------------------
+// Krabbe (auch Einsiedlerkrebs mit Schneckenhaus und die Riesenkrabbe)
+// Beine sitzen paarweise links und rechts, die Scheren sind eigene Gelenke mit beweglichem Finger
+// ---------------------------------------------------------------------------
+function buildCrab(p, c, opt) {
+  const lh = p.giant ? 2.6 : 2.0;
+  const bb = new VoxBuilder('animal');
+  bm(bb, -4.4, 0, -3, 4.4, 2.5, 2.9, c.main);
+  bm(bb, -5.3, 0.7, -1.9, 5.3, 1.9, 1.7, c.main);
+  bm(bb, -3.6, 2.2, -2.4, 3.6, SM ? 3.7 : 3.4, 2.1, c.main);
+  bm(bb, -3.9, -0.5, -2.5, 3.9, 0.7, 2.8, c.belly);
+  bm(bb, -3.3, 0.35, 2.5, 3.3, 1.2, 3.15, c.belly);
+  if (p.shell) {
+    // Schneckenhaus, das sich nach hinten oben eindreht
+    for (const [x, y, z, r, k] of [[0, 3.2, -1.6, 3.5, 0], [0.4, 5.2, -3.2, 2.7, 1], [0.8, 6.9, -4.2, 1.9, 0], [1.1, 8.2, -4.7, 1.2, 1]]) bm(bb, x - r, y - r * 0.8, z - r * 0.9, x + r, y + r * 0.8, z + r * 0.9, k ? c.swirl : c.shell);
+  } else {
+    const y = SM ? 3.62 : 3.38;
+    for (const [x, z, r] of [[-2.1, -0.9, 0.55], [2.1, -0.9, 0.55], [-0.9, -1.6, 0.4], [0.9, -1.6, 0.4], [-1.5, 0.7, 0.45], [1.5, 0.7, 0.45]]) bm(bb, x - r, y, z - r, x + r, y + 0.2, z + r, c.spot || c.dark);
+  }
+  if (p.giant) {
+    // Stacheln am Panzerrand, Seepocken und ein Seestern auf dem Rücken
+    for (const s of [-1, 1]) for (const [x, y, z] of [[5.3, 1.2, 0.9], [5.5, 1.3, -0.3], [5.2, 1.4, -1.5], [4.0, 2.5, 1.9], [4.1, 2.6, -2.2]]) {
+      bm(bb, s * (x - 0.9), y - 0.45, z - 0.5, s * (x + 0.3), y + 0.55, z + 0.5, c.dark);
+      bm(bb, s * (x + 0.1), y - 0.2, z - 0.25, s * (x + 0.85), y + 0.4, z + 0.25, c.tip);
+    }
+    for (const [x, z, r] of [[-2.9, -1.9, 0.5], [-3.3, -0.9, 0.35], [3.0, -1.6, 0.45], [2.4, 1.4, 0.3]]) { bb.tag = 'ball'; bm(bb, x - r, 3.1, z - r, x + r, 3.1 + r * 2, z + r, 0xf0ead8); bb.tag = null; }
+  }
+  if (opt.crown) addCrown(bb, 0, SM ? 3.5 : 3.3, -0.3, 1.5);
+
+  // Stielaugen
+  const hb = new VoxBuilder('animal');
+  bm(hb, -2.2, -0.7, -0.8, 2.2, 0.7, 0.55, c.main);
+  for (const s of [-1, 1]) {
+    bm(hb, s * 1.15, 0.2, -0.45, s * 1.85, 2.3, 0.25, darken(c.main, 1.1));
+    bm(hb, s * 0.75, 1.9, -0.95, s * 2.3, 3.5, 0.6, darken(c.main, 1.1));
+  }
+  addEyes(hb, 1.52, 2.0, 0.62, 1.35, { noBlush: true, iris: IRIS_AMBER });
+  const mouth = hb.tag;
+  hb.tag = 'decal';
+  bm(hb, -0.8, -0.35, 0.5, 0.8, -0.1, 0.72, c.dark);
+  if (!REAL) for (const s of [-1, 1]) bm(hb, s * 1.2, -0.3, 0.45, s * 2.0, 0.25, 0.7, BLUSH);
+  hb.tag = mouth;
+
+  // Laufbeine: Oberschenkel hinauf, Unterschenkel hinunter zur Spitze
+  const legs = [];
+  for (const [z, turn, k] of [[1.3, -0.35, 0.95], [-0.3, 0.05, 1.05], [-1.9, 0.5, 0.95]]) for (const s of [-1, 1]) {
+    const lb = new VoxBuilder('animal');
+    bm(lb, 0, -0.35, -0.45, s * 2.0 * k, 0.75, 0.45, c.main);
+    bm(lb, s * 1.5 * k, 0, -0.42, s * 3.1 * k, 1.15, 0.42, c.main);
+    bm(lb, s * 2.7 * k, -lh * 0.55, -0.36, s * 3.6 * k, 0.8, 0.36, c.dark);
+    bm(lb, s * 3.15 * k, -lh, -0.26, s * 3.75 * k, -lh * 0.4, 0.26, c.tip);
+    legs.push({ geo: lb.geometry(), pos: [s * 4.0, lh, z], turn: s * turn, side: s });
+  }
+
+  // Scheren: Arm und feste Hälfte, dazu der bewegliche Finger
+  const g = p.giant ? 1.45 : 1;
+  const claws = [-1, 1].map((s) => {
+    const ab = new VoxBuilder('animal');
+    bm(ab, -0.55 * g, -0.6, -0.3, 0.55 * g, 0.6, 2.4, c.main);
+    bm(ab, -1.35 * g, -1.1 * g, 1.9, 1.35 * g, 1.1 * g, 1.9 + 2.7 * g, c.claw);
+    bm(ab, s * 0.25 * g, -0.85 * g, 1.7 + 2.5 * g, s * 1.3 * g, 0.75 * g, 1.7 + 4.1 * g, c.claw);
+    bm(ab, s * 0.15 * g, -0.6 * g, 1.7 + 3.9 * g, s * 0.95 * g, 0.45 * g, 1.7 + 5.0 * g, c.tip);
+    if (p.giant) for (const [y, z] of [[1.5, 2.9], [1.5, 4.3]]) bm(ab, -0.4, y - 0.2, z - 0.4, 0.4, y + 0.65, z + 0.4, c.dark);
+    const fb = new VoxBuilder('animal');
+    bm(fb, -0.45 * g, -0.7 * g, -0.4 * g, 0.45 * g, 0.65 * g, 1.6 * g, c.claw);
+    bm(fb, -0.32 * g, -0.45 * g, 1.4 * g, 0.38 * g, 0.4 * g, 2.6 * g, c.tip);
+    return { side: s, geo: ab.geometry(), pos: [s * 3.9, 1.4, 2.3], finger: fb.geometry(), fingerPos: [-s * 0.8 * g, 0, 1.7 + 2.4 * g] };
+  });
+  return {
+    legH: lh,
+    body: bb.geometry(),
+    head: hb.geometry(), headPos: [0, 2.4, 2.4],
+    tail: null, tailPos: [0, 0, 0], tailRest: 0,
+    legs, claws, wings: [], lunge: 0.25,
+    height: lh + (p.shell ? 8.5 : 6) + (opt.crown ? 1 : 0),
+    length: 13,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Fisch: schwimmt knapp unter der Oberfläche, nur die Rückenflosse schaut heraus
+// ---------------------------------------------------------------------------
+function buildFish(p, c, opt) {
+  const bb = new VoxBuilder('animal');
+  bm(bb, -1.5, 0.3, -3.4, 1.5, 4.2, 2.6, c.main);
+  bm(bb, -1.0, 0.8, -5.0, 1.0, 3.4, -3.0, c.main);
+  bm(bb, -1.3, -0.1, -2.8, 1.3, 1.5, 2.8, c.belly);
+  bm(bb, -0.35, 3.8, -2.6, 0.35, 5.6, 0.9, c.fin);
+  bm(bb, -0.3, 5.0, -2.6, 0.3, 6.5, -0.7, c.fin);
+  for (const s of [-1, 1]) bm(bb, s * 1.3, 0.9, 0.2, s * 2.9, 1.4, 1.7, c.fin);
+  for (const z of [-2, -0.4]) for (const s of [-1, 1]) bm(bb, s * 1.45, 1.6, z - 0.35, s * 1.65, 3.6, z + 0.35, c.dark);
+  const hb = new VoxBuilder('animal');
+  bm(hb, -1.4, -1.6, -0.6, 1.4, 1.7, 1.9, c.main);
+  bm(hb, -1.0, -1.3, 1.6, 1.0, 0.7, 2.9, c.main);
+  bm(hb, -0.8, -1.7, 0.2, 0.8, -0.7, 2.7, c.belly);
+  // Augen seitlich am Kopf
+  const tag = hb.tag;
+  for (const s of [-1, 1]) {
+    hb.tag = 'eye';
+    bm(hb, s * 1.2, 0.1, 0.5, s * 1.62, 1.3, 1.7, SM ? IRIS_AMBER : EYE);
+    hb.tag = 'decalg';
+    if (!opt.asleep) bm(hb, s * 1.6, 0.75, 1.1, s * 1.72, 1.1, 1.45, WHITE);
+  }
+  hb.tag = tag;
+  const tb = new VoxBuilder('animal');
+  bm(tb, -0.4, -0.8, -1.4, 0.4, 0.9, 0.4, c.main);
+  bm(tb, -0.3, 0.3, -3.2, 0.3, 2.5, -1.0, c.fin);
+  bm(tb, -0.3, -2.0, -3.0, 0.3, -0.1, -1.0, c.fin);
+  return {
+    legH: 0,
+    body: bb.geometry(),
+    head: hb.geometry(), headPos: [0, 2.1, 2.3],
+    tail: tb.geometry(), tailPos: [0, 2.1, -4.7], tailRest: 0,
+    legs: [], wings: [], lunge: 0.3,
+    height: 5.4,
+    length: 11,
+  };
+}
+
+const BUILDERS = { quad: (p, c, opt) => (REAL && p.kind ? buildRealPredator(p, c, opt) : buildQuad(p, c, opt)), bird: buildBird, frog: buildFrog, lizard: buildLizard, turtle: buildTurtle, crab: buildCrab, fish: buildFish };
 const partsCache = new Map();
 
 function getParts(model, params, colors, opt) {
@@ -625,7 +749,19 @@ export function createRig(model, params, colors, size, opt = {}) {
     const g = new THREE.Group();
     g.position.set(...l.pos);
     g.add(mk(l.geo));
+    if (l.turn != null) g.userData = { turn: l.turn, side: l.side };
     inner.add(g);
+    return g;
+  });
+  // Scheren (nur Krabben)
+  const claws = (parts.claws || []).map((k) => {
+    const g = new THREE.Group(), finger = new THREE.Group();
+    g.position.set(...k.pos);
+    finger.position.set(...k.fingerPos);
+    finger.add(mk(k.finger));
+    g.add(mk(k.geo), finger);
+    g.userData = { side: k.side, finger, open: 0 };
+    body.add(g);
     return g;
   });
   const wings = parts.wings.map((w) => {
@@ -637,9 +773,10 @@ export function createRig(model, params, colors, size, opt = {}) {
     return g;
   });
   return {
-    root, inner, body, head, tail, legs, wings, model, tongue, fur, furMat, closeEyes,
+    root, inner, body, head, tail, legs, wings, claws, model, tongue, fur, furMat, closeEyes,
     scale,
     legH: parts.legH,
+    lunge: parts.lunge ?? 1,
     headBase: head.position.clone(),
     bodyBaseY: parts.legH,
     tailRest: parts.tailRest,
@@ -669,7 +806,15 @@ export function animateRig(rig, dt, a) {
 
   let bodyY = rig.bodyBaseY;
   let hopY = 0;
-  if (a.hop && move > 0.05) {
+  if (rig.model === 'crab') {
+    // Seitwärts trippeln: die Beine heben sich nacheinander und greifen nach außen
+    rig.legs.forEach((l, i) => {
+      const { side, turn } = l.userData, w = ph * 1.5 + i * 2.1;
+      l.rotation.z = a.air ? side * 0.75 : side * Math.max(0, Math.sin(w)) * 0.55 * amp;
+      l.rotation.y = turn + Math.cos(w) * 0.3 * amp;
+    });
+    bodyY += Math.abs(Math.sin(ph * 1.5)) * 0.25 * amp;
+  } else if (a.hop && move > 0.05) {
     hopY = Math.abs(Math.sin(ph * 0.5)) * 2.2 * Math.min(1, move * 2);
     const legA = Math.sin(ph * 0.5) * 0.9;
     rig.legs.forEach((l, i) => { l.rotation.x = i < 2 ? -legA * 0.6 : legA; });
@@ -685,7 +830,7 @@ export function animateRig(rig, dt, a) {
     rig.legs[1].rotation.x = -sw * amp * 1.1;
     bodyY += Math.abs(Math.cos(ph)) * 0.3 * Math.min(1, move * 2);
   }
-  if (a.air) {
+  if (a.air && rig.model !== 'crab') {
     rig.legs.forEach((l, i) => { l.rotation.x = i < 2 ? -0.9 : 0.9; });
   }
   if (a.crouch) bodyY -= rig.legH * 0.35;
@@ -707,8 +852,8 @@ export function animateRig(rig, dt, a) {
   rig.head.rotation.y += (look - rig.head.rotation.y) * Math.min(1, dt * 3);
   const atk = a.attack || 0;
   rig.head.rotation.x = -atk * 0.35 + Math.sin(ph * 2) * 0.04 * move + (a.happy ? Math.sin(t * 10) * 0.12 : 0) + tired * (0.26 + pant * 0.05) - fear * 0.3;
-  rig.head.position.z = rig.headBase.z + atk * 2.0;
-  rig.head.position.y = rig.headBase.y - atk * 0.6 + (a.crouch ? -0.8 : 0) - tired * 0.9;
+  rig.head.position.z = rig.headBase.z + atk * 2.0 * rig.lunge;
+  rig.head.position.y = rig.headBase.y - atk * 0.6 * rig.lunge + (a.crouch ? -0.8 : 0) - tired * 0.9;
   if (rig.tongue) {
     rig.tongue.visible = tired > 0.15 && !a.attack;
     if (rig.tongue.visible) rig.tongue.scale.set(1, (0.45 + 0.55 * tired) * (1 + pant * 0.18), 1);
@@ -727,6 +872,24 @@ export function animateRig(rig, dt, a) {
     const s = w.userData.side;
     const flap = move > 0.5 || a.air ? Math.sin(t * 22) * 0.9 + 0.6 : Math.sin(t * 2 + rig.seed) * 0.03;
     w.rotation.z = s * flap;
+  }
+
+  // Scheren: in Ruhe leicht angehoben, beim Ausholen hoch und weit offen, beim Zuschnappen nach vorn und zu
+  for (const k of rig.claws) {
+    const u = k.userData, s = u.side, wind = Math.max(a.cast || 0, atk < 0 ? -atk * 1.4 : 0), snap = Math.max(0, atk);
+    const idle = Math.sin(t * 1.7 + rig.seed + s * 0.9);
+    k.rotation.x = -0.28 - idle * 0.05 - wind * 0.75 + snap * 0.3 - (a.air ? 0.6 : 0) + tired * 0.3;
+    k.rotation.y = s * (0.26 + wind * 0.45 - snap * 0.8 + idle * 0.05);
+    const open = snap > 0.1 ? 0 : 0.34 + 0.12 * Math.max(0, Math.sin(t * 2.3 + rig.seed + s)) + wind * 0.6 + fear * 0.3;
+    u.open += (open - u.open) * Math.min(1, dt * (snap > 0.1 ? 40 : 10));
+    u.finger.rotation.y = -s * u.open;
+    k.position.z = 2.3 + snap * 1.6;
+  }
+  if (rig.model === 'fish') {
+    rig.body.rotation.y = Math.sin(ph) * (0.1 + 0.16 * move);
+    rig.body.rotation.x = 0;
+    rig.tail.rotation.y = Math.sin(ph - 1.1) * (0.35 + 0.4 * move);
+    rig.head.rotation.y = -rig.body.rotation.y * 0.8;
   }
 
   // Schlafen: Pfoten anziehen, den Kopf ablegen, Schwanz seitlich anlegen.

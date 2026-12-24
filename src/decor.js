@@ -545,6 +545,117 @@ const MAKERS = {
     bm(b, 1.05, 2, -0.3, 1.3, 7.6, 0.3, 0x5a8a34); bm(b, -0.7, 4, 1.05, -0.2, 7.6, 1.3, 0x5a8a34);
     return b.geometry(U);
   },
+
+  // --- Muschelstrand ---
+  // Kleinteile werden größer gebaut und verkleinert, damit die weiche Grafik die Formen nicht verschmilzt
+  beachgrass(rnd) {
+    const b = new VoxBuilder();
+    b.tag = 'sway';
+    b.fine = true;
+    for (let i = 0; i < 7; i++) {
+      const a = i * 2.4, lean = 1.4 + rnd() * 1.6, h = 5.5 + rnd() * 3.5, dx = Math.cos(a), dz = Math.sin(a), c = darken(0xb4bc62, 0.85 + rnd() * 0.3);
+      for (let k = 0; k < 7; k++) {
+        const t = k / 7, d = 0.5 + lean * t * t * 1.5, w = 0.42 - t * 0.16;
+        bm(b, dx * d - w, h * t - 0.3, dz * d - w, dx * d + w, h * (t + 0.2), dz * d + w, darken(c, 0.85 + t * 0.35));
+      }
+    }
+    return b.geometry(U * 0.48);
+  },
+  shell(rnd) {
+    const b = new VoxBuilder();
+    b.fine = true;
+    const c = [0xffd9c4, 0xf6b9a8, 0xfff1df][Math.floor(rnd() * 3)];
+    // Fächer aus Rippen
+    for (let i = -2; i <= 2; i++) {
+      const a = i * 0.42;
+      for (const [d, w, h] of [[0.4, 0.45, 0.9], [1.5, 0.6, 1.2], [2.5, 0.7, 0.8]]) bm(b, Math.sin(a) * d * 1.25 - w, 0, Math.cos(a) * d - 1.4 - w, Math.sin(a) * d * 1.25 + w, h, Math.cos(a) * d - 1.4 + w, i % 2 ? darken(c, 0.78) : c);
+    }
+    bm(b, -1.1, 0, -2, 1.1, 0.7, -1.2, darken(c, 0.72));
+    return b.geometry(U * 0.42);
+  },
+  conch() {
+    const b = new VoxBuilder();
+    b.fine = true;
+    const c = 0xf2c8a0;
+    [[1.7, 0], [1.4, 1.7], [1.05, 3.1], [0.7, 4.2], [0.4, 5]].forEach(([w, z], i) => bm(b, -w, 0, z - 1.3, w, w * 1.7, z + 0.1, i % 2 ? darken(c, 0.74) : c));
+    bm(b, 0.3, 0.1, -2.1, 1.9, 1.7, 0.2, 0xff9e8e);
+    return b.geometry(U * 0.44);
+  },
+  starfish(rnd) {
+    const b = new VoxBuilder();
+    b.fine = true;
+    const c = [0xff7a3a, 0xf0503c, 0xffa84a][Math.floor(rnd() * 3)];
+    bm(b, -0.9, 0, -0.9, 0.9, 1.1, 0.9, c);
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * 6.283, dx = Math.cos(a), dz = Math.sin(a);
+      for (const [d, w, h] of [[1.4, 0.62, 0.95], [2.5, 0.5, 0.8], [3.5, 0.36, 0.65], [4.2, 0.24, 0.55]]) bm(b, dx * d - w, 0, dz * d - w, dx * d + w, h, dz * d + w, d > 3 ? darken(c, 1.15) : c);
+    }
+    return b.geometry(U * 0.42);
+  },
+  driftwood() {
+    const b = new VoxBuilder();
+    const c = 0xb4a48e;
+    for (let i = 0; i < 8; i++) bm(b, -4 + i, 0.05 + Math.sin(i * 0.9) * 0.15, -0.5 + Math.sin(i * 0.7) * 0.5, -2.9 + i, 1.1 - i * 0.05, 0.5 + Math.sin(i * 0.7) * 0.5, darken(c, 0.92 + (i % 3) * 0.06));
+    bm(b, 1, 0.8, 0, 1.6, 2.4, 0.5, c); bm(b, 1.5, 2.1, 0.2, 2.6, 2.6, 0.7, darken(c, 1.06));
+    bm(b, -2.4, 0.7, -0.6, -1.9, 1.7, -0.1, darken(c, 0.9));
+    return b.geometry(U);
+  },
+  coral(rnd) {
+    const b = new VoxBuilder();
+    b.fine = true;
+    const c = [0xff7a8a, 0xffa04a, 0xc87ae0][Math.floor(rnd() * 3)];
+    bm(b, -1.8, -1.2, -1.8, 1.8, 0.8, 1.8, darken(c, 0.75));
+    for (let i = 0; i < 6; i++) {
+      const a = i * 1.05 + rnd() * 0.3, dx = Math.cos(a), dz = Math.sin(a), h = 2.6 + rnd() * 2.6;
+      bm(b, dx * 1.7 - 0.5, 0, dz * 1.7 - 0.5, dx * 1.7 + 0.5, h * 0.6, dz * 1.7 + 0.5, c);
+      bm(b, dx * 2.7 - 0.45, h * 0.5, dz * 2.7 - 0.45, dx * 2.7 + 0.45, h, dz * 2.7 + 0.45, darken(c, 1.08));
+      bm(b, dx * 3.4 - 0.35, h * 0.9, dz * 3.4 - 0.35, dx * 3.4 + 0.35, h + 1, dz * 3.4 + 0.35, darken(c, 1.25));
+    }
+    bm(b, -0.5, 0, -0.5, 0.5, 5.4, 0.5, darken(c, 1.05)); bm(b, 0.3, 3.4, -0.4, 1.5, 4.1, 0.4, darken(c, 1.15));
+    return b.geometry(U * 0.55);
+  },
+  seaweed(rnd) {
+    const b = new VoxBuilder();
+    b.tag = 'sway';
+    b.fine = true;
+    for (let i = 0; i < 6; i++) {
+      const x = Math.cos(i * 1.9) * (1 + i * 0.3), z = Math.sin(i * 1.9) * (1 + i * 0.3), n = 3 + Math.floor(rnd() * 3), c = darken(0x5a8a34, 0.8 + rnd() * 0.4);
+      for (let k = 0; k < n; k++) { const s = Math.sin(k * 1.4 + i) * 0.5; bm(b, x + s - 0.45, k * 1.3 - 0.4, z - 0.3, x + s + 0.45, k * 1.3 + 1.1, z + 0.3, c); }
+    }
+    return b.geometry(U * 0.48);
+  },
+  sandcastle() {
+    const b = new VoxBuilder('voxel');
+    const c = 0xe6c88c;
+    bm(b, -3, -0.5, -3, 3, 1, 3, darken(c, 0.94));
+    for (const x of [-1, 1]) for (const z of [-1, 1]) {
+      bm(b, x * 2.2 - 0.9, 0, z * 2.2 - 0.9, x * 2.2 + 0.9, 3, z * 2.2 + 0.9, c);
+      for (const q of [-1, 1]) for (const p of [-1, 1]) bm(b, x * 2.2 + q * 0.6 - 0.3, 3, z * 2.2 + p * 0.6 - 0.3, x * 2.2 + q * 0.6 + 0.3, 3.5, z * 2.2 + p * 0.6 + 0.3, darken(c, 1.05));
+    }
+    bm(b, -1.2, 1, -1.2, 1.2, 4.4, 1.2, darken(c, 1.04));
+    bm(b, -0.8, 4.4, -0.8, 0.8, 5.2, 0.8, c);
+    bm(b, -0.6, 0, 3, 0.6, 1.3, 3.12, darken(c, 0.55));
+    bm(b, -0.1, 5.2, -0.1, 0.1, 7.4, 0.1, 0x8a6a4a); bm(b, 0.1, 6.4, -0.05, 1.5, 7.3, 0.05, 0xa82a44);
+    for (const x of [-0.7, 0.7]) bm(b, x - 0.25, 1.4, 2.95, x + 0.25, 1.8, 3.2, 0xfff1df);
+    return b.geometry(U);
+  },
+  // Steinkreis am Strand: Basaltsäulen mit Seepocken, Muscheln und einem Seestern
+  shellstone(rnd) {
+    const b = new VoxBuilder();
+    const c = 0x6f7480;
+    bm(b, -1.6, -1, -1.2, 0.2, 6.2, 1.2, c);
+    bm(b, 0.1, -1, -1.1, 1.6, 7.6, 1.1, darken(c, 1.1));
+    bm(b, -1.9, -1, -0.6, 1.9, 1.4, 1.5, darken(c, 0.9));
+    b.tag = 'ball';
+    for (let i = 0; i < 12; i++) { const x = -1.4 + rnd() * 2.8, y = 0.4 + rnd() * 3.4, s = i % 2 ? 1.2 : -1.2, r = 0.2 + rnd() * 0.16; bm(b, x - r, y - r, s - r, x + r, y + r, s + r, 0xf0ead8); }
+    for (const z of [-1.2, 1.2]) {
+      for (let i = 0; i < 5; i++) for (const [d, r] of [[0.42, 0.3], [0.82, 0.21], [1.12, 0.14]]) { const a = (i / 5) * 6.283 + 0.3, x = 0.7 + Math.cos(a) * d, y = 5.3 + Math.sin(a) * d; bm(b, x - r, y - r, z - r, x + r, y + r, z + r, 0xff7a3a); }
+      bm(b, 0.3, 4.9, z - 0.4, 1.1, 5.7, z + 0.4, 0xff8e4a);
+    }
+    b.tag = null;
+    bm(b, -1.7, 6.1, -0.9, 0.1, 6.5, 0.9, 0x6a9a5a);
+    return b.geometry(U);
+  },
 };
 
 // Erzeugt eine Geometrie pro Deko-Typ (deterministisch)
@@ -569,6 +680,8 @@ export const DECOR_INFO = {
   pathstone: { r: 0 }, lantern: { r: 0.4, shadow: true }, fallenlantern: { r: 0.4, shadow: true },
   jungletree: { r: 1.1, shadow: true }, palm: { r: 0.32, shadow: true }, banana: { r: 0.28, shadow: true },
   bigleaf: { r: 0 }, orchid: { r: 0 }, ruinblock: { r: 0.8, shadow: true },
+  beachgrass: { r: 0 }, shell: { r: 0 }, conch: { r: 0 }, starfish: { r: 0 }, seaweed: { r: 0 }, coral: { r: 0.35, shadow: true },
+  driftwood: { r: 0.35, shadow: true, long: 0.7 }, sandcastle: { r: 0.8, shadow: true }, shellstone: { r: 0.4, shadow: true },
 };
 
 // ---------------------------------------------------------------------------

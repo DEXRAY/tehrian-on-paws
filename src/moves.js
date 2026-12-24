@@ -6,12 +6,15 @@
 //  parts: mehrere Zonen in einem Angriff, jede ergänzt die Angaben des Angriffs
 //  at: 'players' = Kreise unter allen Spielern und extra zufällige, 'target' = über dem Ziel gekreuzt
 //  time: Vorwarnung in Sekunden, dmg: Faktor auf den Schaden, rest: Pause danach
+//  glow: Glühen des Königs beim Ausholen, falls anders als color
 //  heavy: Spezialangriff mit Ansage, eigenem Ton und Lichtwand, höchstens alle HEAVY_PAUSE Sekunden
 //  then: direkt folgender Angriff (gleiche Blickrichtung)
 const { PI } = Math;
 const H = PI / 2, Q = PI / 4;
 export const HEAVY_PAUSE = 15;
 export const MAX_ZONES = 12;
+// Parallele Bahnen, vom König aus nach vorn und nach hinten durch die ganze Arena
+const lanes = (sides) => sides.flatMap((side) => [{ side }, { side: -side, dir: PI }]);
 const star = (n, turn = 0) => Array.from({ length: n }, (_, i) => ({ dir: turn + (i * 2 * PI) / n }));
 
 export const MOVES = {
@@ -52,6 +55,15 @@ export const MOVES = {
   cross: { r: 12, w: 1.8, at: 'target', parts: [{ dir: Q }, { dir: -Q }], time: 1, dmg: 1, color: 0xc07aff, sound: 'shadow' },
   shadow: { name: 'Schattenkreis', r: 14, arc: H, time: 2.4, dmg: 1.6, heavy: true, then: 'shadowBack', color: 0x8a3aff, sound: 'shadow' },
   shadowBack: { r: 14, dir: PI, arc: H, time: 1.7, dmg: 1.6, rest: 1.8, color: 0x8a3aff, sound: 'shadow' },
+  // 8 Rotschere: beide Scheren links und rechts, dann schnappen sie vorn zusammen. Wasserfontänen, ein Seitenhieb
+  // quer vor ihr und eine Flut in Bahnen: erst jede zweite, dann die Lücken dazwischen
+  pincers: { r: 7, arc: 0.62, parts: [{ dir: 0.95 }, { dir: -0.95 }], time: 1, dmg: 0.95, then: 'snap', color: 0xff5a3a, sound: 'whoosh' },
+  snap: { r: 8.5, arc: 0.36, time: 0.75, dmg: 1.2, color: 0xff5a3a, sound: 'snap' },
+  geysers: { r: 2.4, at: 'players', extra: 6, time: 1.25, dmg: 1, then: 'geysersAgain', color: 0x5ad8ff, glow: 0xff3418, sound: 'water' },
+  geysersAgain: { r: 2.4, at: 'players', extra: 6, time: 1.05, dmg: 1, color: 0x5ad8ff, glow: 0xff3418, sound: 'water' },
+  sweep: { r: 6.5, w: 3.6, parts: [{ dir: H }, { dir: -H }], time: 0.95, dmg: 1.05, color: 0xff8a4a, sound: 'whoosh' },
+  tide: { name: 'Springflut', r: 16, w: 3.2, parts: lanes([0, -6.4, 6.4]), time: 2.6, dmg: 1.6, heavy: true, then: 'tideBack', color: 0x2aa8ff, glow: 0xff3418, sound: 'water' },
+  tideBack: { r: 16, w: 3.2, parts: lanes([-3.2, 3.2, -9.6, 9.6]), time: 1.9, dmg: 1.6, rest: 1.8, color: 0x2aa8ff, glow: 0xff3418, sound: 'water' },
 };
 
 const zone = (x, z, m, heading) => ({ x, z, r: m.r, inner: m.inner || 0, heading, arc: m.arc ?? PI, w: m.w || 0 });

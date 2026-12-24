@@ -2,20 +2,26 @@
 
 Ein kuscheliges Rudel-Abenteuer im Browser, in niedlicher Pixel-Voxel-3D-Grafik.
 Du startest als kleiner Fuchs auf der **Sonnenwiese**, jagst, findest eine Höhle, gründest eine Familie
-und besiegst die Könige der sieben Gebiete.
+und besiegst die Könige der acht Gebiete.
 
 Geeignet für Kinder ab etwa 10 Jahren. Es gibt kein Blut. Gefangene Tiere verschwinden in einer
 Sternchenwolke und lassen ein Futterbündel zurück. Besiegte Könige geben einfach auf, und wer
 erschöpft ist, wacht in der Höhle wieder auf.
 
-Die ersten fünf Gebiete liegen rund um die Sonnenwiese. Dahinter warten zwei weitere: der
-**Kirschblütengarten** (Kirschbäume, Bambushaine, Teiche, rote Holzbrücken, verlassene Tempel) und der
-**Lianendschungel** (Urwaldriesen, Wasserfälle, Höhlen, überwucherte Ruinen).
+Die ersten fünf Gebiete liegen rund um die Sonnenwiese. Dahinter warten drei weitere: der
+**Kirschblütengarten** (Kirschbäume, Bambushaine, Teiche, rote Holzbrücken, verlassene Tempel), der
+**Lianendschungel** (Urwaldriesen, Wasserfälle, Höhlen, überwucherte Ruinen) und der
+**Muschelstrand** (Palmen, Dünen, Sandbänke, Korallen, ein gestrandetes Fischerboot).
+
+Am Muschelstrand könnt ihr durch das flache Wasser waten. Wo es dunkelblau und tief wird, geht es nicht weiter.
+Dort leben Strandkrabben, Einsiedlerkrebse, Meerbrassen, Rotbarben, Seemöwen und Pelikane. Fische bleiben immer im
+Wasser. Der Weg dorthin öffnet sich mit dem Sieg über Schattenpranke. Königin ist **Rotschere**, eine riesige rote
+Krabbe mit zwei Scheren.
 
 Jede Familie merkt sich selbst, welche Könige sie besiegt hat. Ein Gebiet öffnet sich, sobald der König davor besiegt ist.
 Nach 60 Sekunden kehrt der König mit voller Gesundheit zurück. Er greift erst an, wenn ihn jemand trifft.
 Hilfst du im Koop außer der Reihe bei einem späteren König, öffnen sich auch sein Gebiet und der Weg dorthin.
-Moospanzer schaltet die Fellfarbe **Rosa** frei, Schattenpranke die Fellfarbe **Grün**, jeweils für alle Tierarten.
+Moospanzer schaltet die Fellfarbe **Rosa** frei, Schattenpranke die Fellfarbe **Grün** und Rotschere die Fellfarbe **Weinrot**, jeweils für alle Tierarten.
 
 Ab Glutschuppe erholen sich die Könige langsam im Kampf. Stellt ihr euch einem König mit mindestens
 drei aktiven Spielern in derselben Arena, erscheinen **!!!** über seiner Krone. Eure Treffer und die
@@ -99,6 +105,7 @@ Für die Tests müssen ein lokaler Webserver, Playwright und Chromium verfügbar
 - `node tools/den_test.mjs http://127.0.0.1:8000/` prüft Nestgröße, Schlafplätze und Aufwachen.
 - `node tools/heal_test.mjs http://127.0.0.1:8000/` prüft Heilung, Verletzt-Symbol, Ausweichen, Gefahrenzonen, Rückkehr und Klettern des Rudels.
 - `node tools/flight_test.mjs http://127.0.0.1:8000/` prüft Flucht aus dem Bild, Rückkehr vom Bildrand und Heimkehr vor dem Schlafen.
+- `node tools/beach_test.mjs http://127.0.0.1:8000/` prüft den Muschelstrand: Wassergrenze, Beute, Rotschere und die Fellfarbe Weinrot.
 - `node tools/loot_coop_test.mjs http://127.0.0.1:8000/` prüft mit drei Spielern geteilte Beute, Siege pro Familie und
   offene Gebiete.
 - `node tools/coop_family_test.mjs http://127.0.0.1:8000/` prüft mit drei Spielern, dass alle dieselben
@@ -158,11 +165,11 @@ Alle Bilder und Texturen werden beim Laden im Code erzeugt, es gibt keine Bildda
 
 - **3 spielbare Tiere**: Fuchs (zu Beginn), Luchs und Wolf (werden durch Aufgaben freigeschaltet),
   jeweils mit eigenen Stärken.
-- **27 Fellfarben**: Pro Tier gibt es zwei Startfarben, die übrigen werden durch Aufgaben freigeschaltet
-  (z. B. Silberfuchs, Polarfuchs, Sternenfell, Mondfell, Goldfell, Rosa, Grün).
-- **7 Gebiete**: Die Sonnenwiese mit vereinzelten Bäumen liegt in der Mitte (Startgebiet). Darum herum
-  liegen Flüsterwald (2. Gebiet), Nebelsumpf, Glutschlucht und Frostgipfel. Überall gibt es Pflanzen,
-  Pilze, Blumen und eigene Tiere.
+- **30 Fellfarben**: Pro Tier gibt es zwei Startfarben, die übrigen werden durch Aufgaben freigeschaltet
+  (z. B. Silberfuchs, Polarfuchs, Sternenfell, Mondfell, Goldfell, Rosa, Grün, Weinrot).
+- **8 Gebiete**: Die Sonnenwiese mit vereinzelten Bäumen liegt in der Mitte (Startgebiet). Darum herum
+  liegen Flüsterwald (2. Gebiet), Nebelsumpf, Glutschlucht und Frostgipfel, außen
+  Kirschblütengarten, Lianendschungel und Muschelstrand. Überall gibt es Pflanzen, Pilze und eigene Tiere.
 - **Könige (Bosse)**: Jedes Gebiet hat einen König mit Krone. Wird er besiegt, verschwindet die
   Dornenhecke zum nächsten Gebiet.
 - **Levelsystem mit Erfahrungspunkten**: Jedes Level macht dich stärker und erweitert das Rudel.
@@ -187,7 +194,7 @@ Alle Bilder und Texturen werden beim Laden im Code erzeugt, es gibt keine Bildda
   vom König entfernt seid.
 - **Gefahrenzonen** – Die leuchtenden Flächen am Boden zeigen, wo der Angriff trifft. Die Füllung verrät,
   wie viel Zeit zum Ausweichen bleibt. **Spezialangriffe** kündigen sich mit Namen, Alarmton und Lichtwand an.
-  Sie reichen 13 bis 15 Meter weit und damit über den Steinkreis hinaus.
+  Sie reichen 13 bis 16 Meter weit und damit über den Steinkreis hinaus.
 
   | König | Eigene Angriffe | Spezialangriff |
   |---|---|---|
@@ -198,6 +205,7 @@ Alle Bilder und Texturen werden beim Laden im Code erzeugt, es gibt keine Bildda
   | Frostpranke | Prankenhieb links, dann rechts, Eiszapfen in zwei Wellen | Eisbeben rundum |
   | Moospanzer | Blütenwirbel erst innen, dann außen, Windmühle aus vier Kegeln | Panzerbeben, riesig und langsam |
   | Schattenpranke | Doppelkegel vorn und hinten, dann seitlich, gekreuzte Krallenspuren | Schattenkreis: erst vordere, dann hintere Hälfte |
+  | Rotschere | Scherengriff seitlich, dann schnappend nach vorn, Wasserfontänen in zwei Wellen, Scherenhieb nach beiden Seiten | Springflut: drei breite Bahnen, beim Rückfluten die Lücken dazwischen |
 - **Aufgaben**, Glückspilze zum Sammeln, vereinzelte Beerensträucher, ein Tag-Nacht-Wechsel mit Glühwürmchen
   und ein Mäusesprung (Sprungangriff, auch direkt aus dem Schleichen – unbemerkt gibt es einen
   Überraschungsbonus).
@@ -259,6 +267,9 @@ Auf Tablets und Handys erscheinen automatisch ein Joystick und Touch-Knöpfe.
 | `src/gfx.js` | Die 5 Grafikstufen |
 | `src/decor.js` | Bäume, Pflanzen, Pilze, Höhlen |
 | `src/world.js` | Gelände, Biome, Dornenhecken, Minikarte |
+| `src/farlands.js` | Lage der äußeren Gebiete: Wege, Höhlen, Bauwerke |
+| `src/coast.js` | Form der Bucht: Strandlinie, flaches und tiefes Wasser, Felsnasen |
+| `src/shore.js` | Brandung, Meeresboden, kreisende Möwen |
 | `src/moves.js` | Angriffe der Könige: Zonen, Zeiten, Schaden, Folgen |
 | `src/food.js` | Aussehen der fallengelassenen Beute |
 | `src/entities.js` | Tier-KI (Flucht, Angriff, Rudel, Bosse) |

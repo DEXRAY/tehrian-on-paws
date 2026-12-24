@@ -46,6 +46,7 @@ export const PALETTES = {
     { id: 'gold', name: 'Goldfuchs', unlock: 'boss4', c: { main: 0xf6c63e, belly: 0xfff6d4, dark: 0xa0661e, nose: 0x5a3a10, inner: 0xffefb0, tip: 0xffffff } },
     { id: 'sakura', name: 'Rosafuchs', unlock: 'boss5', c: { main: 0xff8fbe, belly: 0xfff4f8, dark: 0x7a3a52, nose: 0x4a2030, inner: 0xffe0ec, tip: 0xffffff } },
     { id: 'jungle', name: 'Grünfuchs', unlock: 'boss6', c: { main: 0x4fbf4a, belly: 0xeafff0, dark: 0x14503c, nose: 0x0e2c22, inner: 0xc8ffd8, tip: 0xffe07a } },
+    { id: 'wine', name: 'Weinrotfuchs', unlock: 'boss7', c: { main: 0x8c1c36, belly: 0xffe9e2, dark: 0x3a0c18, nose: 0x24080f, inner: 0xf0b8bc, tip: 0xffe2cc } },
   ],
   lynx: [
     { id: 'north', name: 'Nordluchs', unlock: null, c: { main: 0xcfa477, belly: 0xfbf1e2, dark: 0x3a2c24, nose: 0xd98a8a, inner: 0xf2dcc4, tip: 0x241c18, spot: 0x8a6040 } },
@@ -56,6 +57,7 @@ export const PALETTES = {
     { id: 'gold', name: 'Goldluchs', unlock: 'boss4', c: { main: 0xf2c24a, belly: 0xfff4d2, dark: 0x7a4c12, nose: 0xe08a6a, inner: 0xfff0c0, tip: 0x5a3a10, spot: 0xb87a1c } },
     { id: 'sakura', name: 'Rosaluchs', unlock: 'boss5', c: { main: 0xff96c2, belly: 0xfff6fa, dark: 0x7a3a52, nose: 0xe07898, inner: 0xffe4ee, tip: 0x6a2c44, spot: 0xd06a92 } },
     { id: 'jungle', name: 'Grünluchs', unlock: 'boss6', c: { main: 0x5cc456, belly: 0xecfff2, dark: 0x14503c, nose: 0xf0a0b0, inner: 0xd0ffe0, tip: 0x0e3a2a, spot: 0x1f7a54 } },
+    { id: 'wine', name: 'Weinrotluchs', unlock: 'boss7', c: { main: 0x962440, belly: 0xffece6, dark: 0x3a0c18, nose: 0xf0a0a8, inner: 0xf4c4c6, tip: 0x2c0812, spot: 0x5a1024 } },
   ],
   wolf: [
     { id: 'grey', name: 'Grauwolf', unlock: null, c: { main: 0x8d929c, belly: 0xeceef2, dark: 0x3c3f48, nose: 0x1c1c22, inner: 0xd8dae0, tip: 0x3c3f48 } },
@@ -67,6 +69,7 @@ export const PALETTES = {
     { id: 'gold', name: 'Goldwolf', unlock: 'boss4', c: { main: 0xefc048, belly: 0xfff3d0, dark: 0x8a5a16, nose: 0x4a300c, inner: 0xffeab0, tip: 0xfff3d0 } },
     { id: 'sakura', name: 'Rosawolf', unlock: 'boss5', c: { main: 0xfb88b8, belly: 0xfff2f7, dark: 0x74384e, nose: 0x40202c, inner: 0xffdce8, tip: 0xffffff } },
     { id: 'jungle', name: 'Grünwolf', unlock: 'boss6', c: { main: 0x46ae42, belly: 0xe4fbec, dark: 0x124434, nose: 0x0c241c, inner: 0xc0f4d2, tip: 0xffe07a } },
+    { id: 'wine', name: 'Weinrotwolf', unlock: 'boss7', c: { main: 0x7e1a30, belly: 0xf8e2da, dark: 0x340a16, nose: 0x20070e, inner: 0xe8acb0, tip: 0xf6d6c0 } },
   ],
 };
 
@@ -274,6 +277,44 @@ export const WILD = {
     c: { main: 0x5a6a3e, belly: 0xd8d09a, dark: 0x343f24, spot: 0x7a8a4e, eye: 0x1a1420 },
     hp: 230, walk: 1.6, run: 7.6, xp: 82, food: 3, detect: 7, behavior: 'grumpy', dmg: 26, aggro: 6, swim: true,
   },
+  // --- Muschelstrand ---
+  shorecrab: {
+    name: 'Strandkrabbe', model: 'crab', size: 0.5,
+    params: {},
+    c: { main: 0xe8743a, belly: 0xffdcae, dark: 0xb04a22, claw: 0xf08a48, tip: 0x5a2a1c, eye: 0x1a1420 },
+    hp: 62, walk: 1.9, run: 8.6, xp: 36, food: 1, detect: 9, behavior: 'prey', tire: 3, zigzag: true, swim: true,
+  },
+  hermitcrab: {
+    name: 'Einsiedlerkrebs', model: 'crab', size: 0.52,
+    params: { shell: true },
+    c: { main: 0xd8624a, belly: 0xffd8b8, dark: 0x9a3a2a, claw: 0xe87a5a, tip: 0x5a2a1c, eye: 0x1a1420, shell: 0xf0d6b4, swirl: 0xb88a68 },
+    hp: 84, walk: 1.2, run: 6.2, xp: 34, food: 1, detect: 7, behavior: 'prey', swim: true,
+  },
+  seabream: {
+    name: 'Meerbrasse', model: 'fish', size: 0.72,
+    params: {},
+    c: { main: 0x5aa8d8, belly: 0xeaf6fa, dark: 0x2a5a8a, fin: 0xffb84a, eye: 0x1a1420 },
+    // Im Wasser ist auch der Spieler langsamer (0,65-fach), deshalb das gemächliche Tempo der Fische
+    hp: 56, walk: 1.5, run: 7.2, xp: 36, food: 1, detect: 8, behavior: 'prey', tire: 2.2, swim: true, aquatic: true,
+  },
+  redmullet: {
+    name: 'Rotbarbe', model: 'fish', size: 0.62,
+    params: {},
+    c: { main: 0xf0705a, belly: 0xffe6d6, dark: 0xb03a3a, fin: 0xffd05a, eye: 0x1a1420 },
+    hp: 50, walk: 1.6, run: 7.4, xp: 38, food: 1, detect: 9, behavior: 'prey', tire: 2.2, zigzag: true, swim: true, aquatic: true,
+  },
+  seagull: {
+    name: 'Seemöwe', model: 'bird', size: 0.68,
+    params: { bodyW: 5.5, bodyH: 5, bodyL: 8.5, legH: 2.2, headW: 4.4, headH: 4.4, headL: 4.6, beak: 'long' },
+    c: { main: 0xf8fafc, belly: 0xffffff, dark: 0x3a4048, head: 0xffffff, beak: 0xffb42a, leg: 0xffa040, wing: 0xa8b4c2 },
+    hp: 54, walk: 2.1, run: 10.2, xp: 35, food: 1, detect: 11, behavior: 'prey', swim: true,
+  },
+  pelican: {
+    name: 'Pelikan', model: 'bird', size: 1.15,
+    params: { bodyW: 7, bodyH: 6.5, bodyL: 9, legH: 2.2, headW: 4.4, headH: 4.4, headL: 4.8, beak: 'pouch', neck: 4.5 },
+    c: { main: 0xf6eee6, belly: 0xffffff, dark: 0x4a4650, head: 0xfdf4e2, beak: 0xffa648, pouch: 0xffc890, leg: 0xe88a4a, wing: 0x8a8690 },
+    hp: 270, walk: 1.7, run: 7.8, xp: 96, food: 3, detect: 7, behavior: 'grumpy', dmg: 30, aggro: 6, swim: true,
+  },
 };
 
 // ---------------------------------------------------------------------------
@@ -324,6 +365,12 @@ export const BOSSES = [
     c: { main: 0xe8a83a, belly: 0xfff0d2, dark: 0x3a2412, nose: 0x3a1c1c, inner: 0xffdca8, tip: 0x2c1a0e, spot: 0x3a2412 },
     hp: 7550, dmg: 45, tempo: 1.5, regen: 28, families: 3, walk: 2.8, run: 13.5, xp: 1800, food: 10, level: 15, attacks: ['claw', 'charge', 'slam', 'scratches', 'shadow'],
   },
+  {
+    key: 'crab', title: 'Rotschere', subtitle: 'Königin des Muschelstrands', model: 'crab', size: 2.9,
+    params: { giant: true },
+    c: { main: 0xe0281e, belly: 0xffc89a, dark: 0x96140f, claw: 0xf03a26, tip: 0x3a0e0c, eye: 0x1a1420, spot: 0xff7a4a },
+    hp: 8700, dmg: 47, tempo: 1.55, regen: 31, families: 3, walk: 2.7, run: 13, xp: 2400, food: 11, level: 17, attacks: ['pincers', 'charge', 'geysers', 'slam', 'sweep', 'tide'], swim: true,
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -365,6 +412,11 @@ export const BIOMES = [
     ground: [0x3f8a3a, 0x387e34, 0x469440, 0x4a7a34, 0x34762f], side: 0x5e4a34,
     fog: 0x9fd0a8, spawns: [['agouti', 4], ['macaw', 3.5], ['toucan', 3], ['iguana', 3.5], ['caiman', 1.3]], pop: 30,
   },
+  {
+    id: 'beach', name: 'Muschelstrand', icon: '🏖️',
+    ground: [0xf4deaa, 0xf0d8a0, 0xf8e4b4, 0xecd298, 0xf6e0ae], side: 0xd2ac74,
+    fog: 0xcfeef6, spawns: [['shorecrab', 4.5], ['seabream', 3.5], ['redmullet', 2.5], ['seagull', 4], ['hermitcrab', 2], ['pelican', 1.2]], pop: 34,
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -389,7 +441,8 @@ export const QUESTS = [
   { id: 'fullpack', title: 'Volles Rudel', desc: 'Habe ein Rudel aus 8 Tieren (du, Partner und 6 Junge).', type: 'pack', n: 8, xp: 200, reward: 'Mondfell für alle Tiere' },
   { id: 'boss4', title: 'Hüter der Lande', desc: 'Besiege Frostpranke auf den Frostgipfeln.', type: 'boss', target: 4, n: 1, xp: 0, reward: 'Goldfell für alle Tiere, Weg in den Kirschblütengarten' },
   { id: 'boss5', title: 'Alter Hüter', desc: 'Besiege Moospanzer im Kirschblütengarten.', type: 'boss', target: 5, n: 1, xp: 0, reward: 'Fellfarbe Rosa für alle Tiere, Weg in den Lianendschungel' },
-  { id: 'boss6', title: 'Herz des Dschungels', desc: 'Besiege Schattenpranke im Lianendschungel.', type: 'boss', target: 6, n: 1, xp: 0, reward: 'Fellfarbe Grün für alle Tiere' },
+  { id: 'boss6', title: 'Herz des Dschungels', desc: 'Besiege Schattenpranke im Lianendschungel.', type: 'boss', target: 6, n: 1, xp: 0, reward: 'Fellfarbe Grün für alle Tiere, Weg zum Muschelstrand' },
+  { id: 'boss7', title: 'Krone der Gezeiten', desc: 'Besiege Rotschere am Muschelstrand.', type: 'boss', target: 7, n: 1, xp: 0, reward: 'Fellfarbe Weinrot für alle Tiere' },
 ];
 
 export const KID_NAMES = ['Flocke', 'Tapsi', 'Krümel', 'Pünktchen', 'Wuschel', 'Funke', 'Moos', 'Beere', 'Nebel', 'Kiesel', 'Sternchen', 'Zimt', 'Hummel', 'Knopf', 'Wolke', 'Eichel', 'Pfötchen', 'Socke'];
@@ -398,7 +451,7 @@ export const PARTNER_NAMES = ['Luna', 'Rubin', 'Ronja', 'Bodo', 'Mira', 'Fenja',
 // Gleiche Schadensberechnung für lokale Angriffe und die Anfragen der Gäste.
 // Ist Gebiet b offen, wenn diese Könige besiegt sind? Es öffnet sich mit dem Sieg über den vorherigen König.
 // Im Koop kann man Könige außer der Reihe besiegen. Damit nichts unerreichbar bleibt, sind dann auch das
-// Gebiet des besiegten Königs und der Weg dorthin offen (Frostgipfel → Kirschblütengarten → Dschungel).
+// Gebiet des besiegten Königs und der Weg dorthin offen (Frostgipfel → Kirschblütengarten → Dschungel → Strand).
 export function areaOpen(beaten, b) {
   if (b === 0 || beaten[b - 1] || beaten[b]) return true;
   return b >= 4 && b + 1 < BOSSES.length && areaOpen(beaten, b + 1);
