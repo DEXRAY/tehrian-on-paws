@@ -176,7 +176,7 @@ Alle Bilder und Texturen werden beim Laden im Code erzeugt, es gibt keine Bildda
 
 - **3 spielbare Tiere**: Fuchs (zu Beginn), Luchs und Wolf (werden durch Aufgaben freigeschaltet),
   jeweils mit eigenen Stärken.
-- **36 Fellfarben**: Pro Tier gibt es zwei Startfarben, die übrigen werden durch Aufgaben freigeschaltet
+- **33 Fellfarben**: Pro Tier gibt es zwei Startfarben, die übrigen werden durch Aufgaben freigeschaltet
   (z. B. Silberfuchs, Polarfuchs, Sternenfell, Mondfell, Goldfell, Rosa, Grün, Weinrot
   und Glanzsilber, das wie Metall schimmert).
 - **9 Gebiete**: Die Sonnenwiese mit vereinzelten Bäumen liegt in der Mitte (Startgebiet). Darum herum
