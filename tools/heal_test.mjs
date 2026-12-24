@@ -21,7 +21,7 @@ try {
   await page.goto(process.argv[2] || 'http://127.0.0.1:3000/');
   await page.waitForFunction(() => window.__game?.world?.minimap, null, { timeout: 60000, polling: 200 });
   const r = await page.evaluate(async () => {
-    const { biomeAt, edgeDist } = await import('/src/world.js');
+    const { biomeAt, edgeDist, STONE_RING_RADIUS } = await import('/src/world.js');
     const g = __game;
     g.renderer.render = () => {};
     step(1);
@@ -127,6 +127,38 @@ try {
     const { BOSSES } = await import('/src/data.js');
     out.sets = BOSSES.map((b) => b.attacks.filter((k) => MOVES[k]));
     out.heavies = out.sets.map((l) => l.filter((k) => MOVES[k].heavy).length);
+    // Außen am Steinkreis liegt jetzt noch die tatsächliche Trefferzone, auch beim Rückschlag.
+    out.specials = [];
+    for (const [key, move] of Object.entries(MOVES)) {
+      if (!move.heavy && key !== 'shadowBack') continue;
+      boss.clearWarning();
+      boss.pos.set(a.x, a.h, a.z);
+      boss.cast(key);
+      const zone = boss.zones[0], d = STONE_RING_RADIUS + 0.75;
+      const outside = inZone(zone, a.x + Math.sin(zone.heading) * d, a.z + Math.cos(zone.heading) * d);
+      out.specials.push([key, outside, boss.warning.remaining, boss.telegraph[0].m.children.length]);
+    }
+
+    // Selbst ein bereits angesetzter Biss muss ausfallen. Ein Teil der Tiere
+    // hat noch kein Angriffsziel, der Spieler steht selbst in der Warnfläche.
+    boss.clearWarning();
+    g.engagedBoss = boss;
+    p.pos.set(a.x, a.h, a.z + 4);
+    out.recall = [];
+    for (const state of ['windCharge', 'charging', 'windSwipe', 'windStomp', 'slam', 'cast']) {
+      boss.state = state;
+      if (state === 'cast') boss.cast('dig');
+      const before = pack.map(m => m.biteCount);
+      for (const [i, m] of pack.entries()) {
+        g.packTarget = i % 2 ? boss : null;
+        m.pos.copy(boss.pos);
+        m.vel.set(0, 0, 0);
+        m.knock.set(0, 0, 0);
+        m.windup = 0.01;
+        for (let j = 0; j < 42; j++) { m.thinkPack(1 / 60); m.physics(1 / 60); }
+        if (m.biteCount !== before[i] || m.windup || m.dist(p) > 1.8) out.recall.push([state, i]);
+      }
+    }
 
     // Schwer verletzte greifen nicht an, bleiben beim Spieler und kämpfen nach dem Heilen wieder mit
     boss.clearWarning();
@@ -138,6 +170,10 @@ try {
     for (const m of pack) { m.down = false; m.resting = 0; m.hp = m.maxHp; m.pos.copy(p.pos); }
     pack[1].hp = pack[1].maxHp * 0.4;
     g.packTarget = boss;
+    const far = pack.map(m => m.biteCount);
+    step(180);
+    out.stayed = pack.every((m, i) => m.biteCount === far[i] && m.dist(p) < 6);
+    p.pos.set(a.x - 4, a.h, a.z);
     let bites = pack[1].biteCount;
     const others = pack[0].biteCount;
     step(240);
@@ -207,13 +243,20 @@ try {
   console.log('✅ Verletzt-Symbol, Heilung erst für den Spieler, dann für das schwächste Tier');
   for (const [away, stay] of r.hits) assert.ok(away <= 0.1 && stay >= 0.9, JSON.stringify(r.hits));
   console.log('✅ Rudel folgt dem Spieler aus dem Rundumangriff und wird sonst getroffen');
-  // Steht der Spieler gefährlich, trifft es zumindest ihn. Das Rudel umringt den König und steht nur teils in der Zone
+  // Steht der Spieler gefährlich, trifft es zumindest ihn. das Rudel kommt zu ihm
   for (const [key, safe, hit, share] of r.zones) assert.ok(safe ? !hit && share <= 0.15 : hit, JSON.stringify([key, safe, hit, share]));
   assert.deepEqual(r.edge, [true, false, false, true, false]);
   assert.deepEqual(r.heavies, [0, 1, 1, 1, 1, 1, 1]);
+  assert.equal(r.specials.length, 7);
+  for (const [key, outside, seconds, walls] of r.specials) {
+    assert.ok(outside && walls === 1 && seconds > (key === 'shadowBack' ? 1.4 : 2.1), key);
+  }
+  assert.deepEqual(r.recall, []);
+  console.log('✅ Spezialangriffe reichen über den Steinkreis hinaus, das Rudel bricht Bisse ab und sammelt sich');
   const own = r.sets.flatMap((l) => [...new Set(l)]);
   assert.equal(new Set(own).size, own.length); // kein König teilt sich einen Angriff
   console.log(`✅ ${r.zones.filter(([, safe]) => safe).length} Gefahrenzonen: Rudel kommt auf die sichere Seite des Spielers`);
+  assert.ok(r.stayed, 'Auch gesunde Tiere warten, solange der Spieler zu weit vom König entfernt ist');
   assert.ok(r.hurt.bites === 0 && r.hurt.others > 0 && r.hurt.dist < 7 && r.healed > 0, JSON.stringify([r.hurt, r.healed]));
   console.log('✅ Schwer verletzte bleiben beim Spieler und kämpfen nach dem Heilen weiter');
   assert.deepEqual(r.back.map(([i, , hp]) => [i, hp]), [[0, 49], [1, 49], [2, 49]]);

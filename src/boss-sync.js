@@ -32,7 +32,7 @@ export class BossSync {
       if (b.state === 'defeated') continue;
       list[b.index] = [
         round(b.pos.x), round(b.pos.y), round(b.pos.z), round(b.heading),
-        round(b.vel.x), round(b.vel.z), round(b.hp), b.state, b.air, b.warning || null, b.passive,
+        round(b.vel.x), round(b.vel.z), round(b.hp), b.state, b.air, b.warning || null, b.passive, b.teamBonus,
       ];
     }
     const open = this.game.room.beaten.map(Number);
@@ -59,7 +59,7 @@ export class BossSync {
         continue;
       }
       if (!Array.isArray(snap)) continue;
-      const [x, y, z, h, vx, vz, hp, state, air, warning, passive] = snap;
+      const [x, y, z, h, vx, vz, hp, state, air, warning, passive, teamBonus] = snap;
       if (![x, y, z, h, vx, vz, hp].every(finite) || hp < 0 || hp > BOSSES[i].hp || !states.includes(state)) continue;
       if (!b || b.state === 'defeated') {
         if (b) {
@@ -70,6 +70,7 @@ export class BossSync {
         this.rewarded.delete(i);
       }
       b.passive = !!passive;
+      b.setTeamBonus(teamBonus === true);
       b.pos.set(x, y, z);
       b.heading = h;
       b.vel.set(vx, 0, vz);
@@ -166,6 +167,8 @@ export class BossSync {
     // Etwas Spielraum für die Laufzeit der letzten Positionsnachricht.
     if (b.dist(t) > b.radius + t.radius + 3.2) return;
     const player = d.slot === -1, pounce = player && d.pounce;
+    // Auch verspätete Rudelbisse müssen zum Angriffsfenster und zur Position ihres Spielers passen.
+    if (!player && !b.canPackAttack(peer.team.get(-1))) return;
     const cooldown = pounce ? 'nextPounce' : 'nextBite';
     if (t[cooldown] > c.clock) return;
     t[cooldown] = c.clock + (pounce ? 0.45 : player ? 0.3 : d.slot === 0 ? 0.9 : 1.1);

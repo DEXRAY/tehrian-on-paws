@@ -167,6 +167,77 @@ try {
   for (const p of [a, c]) await p.waitForFunction(() => [...__game.coop.peers.values()].find((p) => p.info.name === 'Luna').pack.members.get(1).memberState === 0);
   console.log('✅ Erschöpfung und Erholung gelten bei allen, auch im Kampf');
 
+  // Zwei große Familien sind nur zwei Spieler. Taps kommt als dritter hinzu.
+  await a.evaluate(() => {
+    const g = __game, k = g.bosses[0];
+    k.clearWarning();
+    k.pos.set(k.arena.x, k.arena.h, k.arena.z);
+    k.knock.set(0, 0, 0);
+    Object.assign(k, { hp: k.maxHp, state: 'recover', stateT: 100, engaged: true });
+    g.player.pos.set(k.arena.x + 9, k.arena.h, k.arena.z);
+  });
+  await b.evaluate(() => {
+    const k = __game.bosses[0];
+    __game.player.pos.set(k.arena.x - 9, k.arena.h, k.arena.z);
+  });
+  await a.waitForFunction(() => [...__game.coop.peers.values()].some(p => Math.abs(p.team.get(-1)?.pos.x - (__game.bosses[0].arena.x - 9)) < 0.1));
+  assert.equal(await a.evaluate(() => __game.bosses[0].teamBonus), false);
+  await c.evaluate(() => {
+    const k = __game.bosses[0];
+    __game.player.pos.set(k.arena.x, k.arena.h, k.arena.z + 1);
+  });
+  for (const page of [a, b, c]) {
+    await page.waitForFunction(() => __game.bosses[0].teamBonus && document.querySelector('#bossbar .title').textContent.includes('150 %'));
+    assert.equal(await page.textContent('.marker.team-bonus'), '!!!');
+  }
+  await c.click('#btn-menu');
+  await a.waitForFunction(() => !__game.bosses[0].teamBonus);
+  await c.keyboard.press('Escape');
+  await a.waitForFunction(() => __game.bosses[0].teamBonus);
+  // Verspätete Bisse eines Gastes prüfen, auch wenn der Partner direkt am König steht.
+  assert.deepEqual(await a.evaluate(() => {
+    const g = __game, k = g.bosses[0], sync = g.coop.bossSync;
+    const [id, peer] = [...g.coop.peers].find(([, p]) => p.info.name === 'Luna');
+    const partner = peer.team.get(0), player = peer.team.get(-1);
+    const old = [partner.pos, player.pos, k.state, partner.nextBite];
+    const bite = () => {
+      const before = k.hp;
+      partner.nextBite = 0;
+      sync.receiveHit({ index: 0, avatar: peer.info.avatar, slot: 0 }, id);
+      return before - k.hp;
+    };
+    partner.pos = k.pos;
+    const far = bite();
+    player.pos = k.pos;
+    k.state = 'windCharge';
+    const warning = bite();
+    [partner.pos, player.pos, k.state, partner.nextBite] = old;
+    return [far, warning];
+  }), [0, 0]);
+  const hp = await a.evaluate(() => {
+    const k = __game.bosses[0];
+    k.takeHit(10, __game.player);
+    return k.hp;
+  });
+  assert.equal(hp, await a.evaluate(() => __game.bosses[0].maxHp - 15));
+  const pounce = await c.evaluate(() => {
+    const g = __game;
+    g.playerPounceLand(g.bosses[0]);
+    return Math.round(g.player.dmg * g.player.stats.pounce);
+  });
+  for (const page of [a, b, c]) await page.waitForFunction(want => __game.bosses[0].hp === want, hp - pounce * 1.5);
+  await c.evaluate(() => {
+    const cave = __game.world.caves[0];
+    __game.player.pos.set(cave.denX, cave.h, cave.denZ + 6);
+  });
+  for (const page of [a, b, c]) await page.waitForFunction(() => !__game.bosses[0].teamBonus && !document.querySelector('.marker.team-bonus'));
+  assert.equal(await a.evaluate(() => {
+    const k = __game.bosses[0], before = k.hp;
+    k.takeHit(10, __game.player);
+    return before - k.hp;
+  }), 10);
+  console.log('✅ Drei Spieler in derselben Arena aktivieren !!! und genau 150 % Schaden für Gastgeber und Gäste');
+
   // Baby wird groß, neue Zahl überall. Danach verlässt der Gast den Raum.
   await a.evaluate(() => { const g = __game; g.s.food = 9; while (g.babies.length) g.feedBaby(g.babies[0]); });
   for (const p of [b, c]) {

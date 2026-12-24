@@ -1002,7 +1002,8 @@ export class UI {
     const el = $('bossbar');
     if (!b) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
-    el.querySelector('.title').textContent = `👑 ${b.def.title}${b.def.regen && b.hp < b.maxHp ? ' · 💚 erholt sich' : ''}`;
+    const status = b.teamBonus ? ' · 150 % Schaden' : b.def.regen && b.hp < b.maxHp ? ' · 💚 erholt sich' : '';
+    el.querySelector('.title').textContent = `👑 ${b.def.title}${status}`;
     el.querySelector('.fill').style.width = (100 * Math.max(0, b.hp) / b.maxHp) + '%';
   }
 

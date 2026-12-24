@@ -282,6 +282,11 @@ kbd { background: #fff; border: 2px solid var(--ink); border-bottom-width: 4px; 
 .floater.heavy { color: #ff5a3a; font-size: 32px; }
 .floater.heart { color: #ff7eb6; font-size: 28px; }
 .marker { position: absolute; left: 0; top: 0; font-size: 24px; animation: bob 1.2s ease-in-out infinite; filter: drop-shadow(0 2px 0 rgba(0,0,0,0.4)); }
+.marker.team-bonus {
+  animation: sweat 1.2s ease-in-out infinite;
+  font: 1000 32px/1 system-ui, sans-serif; letter-spacing: 2px; color: #ffdf51;
+  -webkit-text-stroke: 3px #44202c; paint-order: stroke fill; text-shadow: 0 2px #44202c;
+}
 .marker.hungry { font-size: 18px; }
 .marker.hurt-mark { font-size: 17px; line-height: 1; padding: 3px; border-radius: 50%; background: #fff; border: 2px solid #e8344e; animation: none; }
 .marker.sweat { font-size: 22px; animation: sweat 0.7s ease-in-out infinite; }
@@ -457,6 +462,9 @@ body.compact .legend { font-size: 0.72em; }
 #coop-count { opacity: 0.75; font-size: 0.85em; }
 #emotes { display: flex; gap: 6px; }
 #emotes button { width: 40px; height: 40px; padding: 0; font-size: 20px; }
+/* Die Mitte für die Ansage des Spezialangriffs und die drei Ausrufezeichen freihalten. */
+body:not(.compact) #bossbar:not(.hidden) ~ #coop-hud { flex-direction: column; align-items: flex-end; }
+body:not(.compact) #bossbar:not(.hidden) ~ #coop-hud #emotes { display: grid; grid-template-columns: repeat(2, 40px); }
 .marker.nametag {
   font-size: 13px; font-weight: 900; color: #fff; animation: none; white-space: nowrap; padding: 1px 7px;
   background: rgba(58,46,63,0.72); border-radius: 9px; filter: none;

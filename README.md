@@ -17,8 +17,10 @@ Nach 60 Sekunden kehrt der König mit voller Gesundheit zurück. Er greift erst 
 Hilfst du im Koop außer der Reihe bei einem späteren König, öffnen sich auch sein Gebiet und der Weg dorthin.
 Moospanzer schaltet die Fellfarbe **Rosa** frei, Schattenpranke die Fellfarbe **Grün**, jeweils für alle Tierarten.
 
-Der erste König ist leicht, jeder weitere deutlich schwerer. Ab dem fünften (Frostpranke) erholen sich die
-Könige im Kampf so schnell, dass am besten drei Familien im Koop gemeinsam angreifen.
+Ab Glutschuppe erholen sich die Könige langsam im Kampf. Stellt ihr euch einem König mit mindestens
+drei aktiven Spielern in derselben Arena, erscheinen **!!!** über seiner Krone. Eure Treffer und die
+eurer Rudel verursachen dann **150 % Schaden**. Das gilt auch zu viert. Wer pausiert, erschöpft ist
+oder die Arena verlässt, zählt für den Bonus nicht mit.
 
 ## Spielen
 
@@ -99,7 +101,7 @@ Für die Tests müssen ein lokaler Webserver, Playwright und Chromium verfügbar
 - `node tools/loot_coop_test.mjs http://127.0.0.1:8000/` prüft mit drei Spielern geteilte Beute, Siege pro Familie und
   offene Gebiete.
 - `node tools/coop_family_test.mjs http://127.0.0.1:8000/` prüft mit drei Spielern, dass alle dieselben
-  Familien sehen und nur einsatzbereite Mitglieder mitkämpfen.
+  Familien sehen, nur einsatzbereite Mitglieder mitkämpfen und der Schadensbonus in der Arena gilt.
 
 ### Lokal starten
 
@@ -178,11 +180,12 @@ Alle Bilder und Texturen werden beim Laden im Code erzeugt, es gibt keine Bildda
 - **Erschöpfte** Familienmitglieder kommen nacheinander zurück, alle 12 Sekunden eines, mit 49 % Gesundheit. Schlafen in
   der Höhle macht alle auf einmal wieder ganz gesund.
 - **Klettern**: Dein Rudel springt dir auch steile Kanten hinauf nach.
-- **Rundumangriffe**: Stampft ein König auf oder springt er, erscheint ein Warnkreis. Läufst du heraus, folgt dir dein Rudel
-  in Sicherheit. Bleibst du am König stehen, greift es weiter an und wird mit getroffen.
-- **Gefahrenzonen**: Kegel, Halbkreise, Ringe, Bahnen und Einschlagkreise leuchten am Boden, die Füllung zeigt die Zeit bis zum Einschlag. Stehst du
-  auf der sicheren Seite, kommt dein Rudel dorthin. **Spezialangriffe** haben Namen, Alarmton und Lichtwand. Sie brauchen
-  lange, treffen aber sehr hart.
+- **Rudel im Kampf** – Sobald der König ausholt, laufen Partner und Junge zu ihrem Spieler. Führt sie aus der
+  Gefahrenzone. Zwischen den Angriffen kämpfen gesunde Rudelmitglieder mit, wenn ihr höchstens sechs Meter
+  vom König entfernt seid.
+- **Gefahrenzonen** – Die leuchtenden Flächen am Boden zeigen, wo der Angriff trifft. Die Füllung verrät,
+  wie viel Zeit zum Ausweichen bleibt. **Spezialangriffe** kündigen sich mit Namen, Alarmton und Lichtwand an.
+  Sie reichen 13 bis 15 Meter weit und damit über den Steinkreis hinaus.
 
   | König | Eigene Angriffe | Spezialangriff |
   |---|---|---|

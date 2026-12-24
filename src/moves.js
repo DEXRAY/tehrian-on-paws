@@ -22,36 +22,36 @@ export const MOVES = {
   // 2 Borstenbart: wühlendes Wildschwein, drei Ackerfurchen
   tusks: { r: 6.5, arc: 0.5, time: 1, dmg: 1.1, color: 0xd99a5a, sound: 'earth' },
   furrows: { r: 11, w: 2, parts: [{ dir: -0.6 }, { dir: 0 }, { dir: 0.6 }], time: 1.3, dmg: 1.1, color: 0xb87a4a, sound: 'earth' },
-  dig: { name: 'Wühlbeben', r: 7, arc: PI, time: 2.3, dmg: 1.6, heavy: true, rest: 1.8, color: 0xc87a3a, sound: 'earth' },
+  dig: { name: 'Wühlbeben', r: 13, arc: PI, time: 2.7, dmg: 1.6, heavy: true, rest: 1.8, color: 0xc87a3a, sound: 'earth' },
   // 3 Quaksus: lange Zunge, Schlammblasen, giftiger Nebel
   tongue: { r: 11, w: 1.8, time: 0.95, dmg: 1.1, color: 0xff7ab0, sound: 'croak' },
   bubbles: { r: 2.3, at: 'players', extra: 5, time: 1.4, dmg: 0.9, color: 0xa8b84a, sound: 'croak' },
-  mist: { name: 'Sumpfnebel – ganz nah heran!', r: 9.5, inner: 3.6, arc: PI, time: 2.4, dmg: 1.6, heavy: true, rest: 1.8, color: 0x9ad04a, sound: 'croak' },
+  mist: { name: 'Sumpfnebel – ganz nah heran!', r: 14, inner: 3.6, arc: PI, time: 2.8, dmg: 1.6, heavy: true, rest: 1.8, color: 0x9ad04a, sound: 'croak' },
   // 4 Glutschuppe: Feuer vorn, Schwanz hinten, Lavaspalten als Kreuz, dann um 45° gedreht
   breath: { r: 8, arc: 0.5, time: 1.1, dmg: 1.1, color: 0xff7a2a, sound: 'fire' },
   tail: { r: 5.2, dir: PI, arc: H, time: 1, dmg: 1, color: 0xffb04a, sound: 'whoosh' },
   lava: { r: 11, w: 2.2, parts: star(4), time: 1.4, dmg: 1, then: 'lavaTurn', color: 0xff5a1a, sound: 'fire' },
   lavaTurn: { r: 11, w: 2.2, parts: star(4, Q), time: 1.1, dmg: 1, color: 0xff5a1a, sound: 'fire' },
-  inferno: { name: 'Glutsturm', r: 11, arc: 1.05, time: 2.1, dmg: 1.7, heavy: true, rest: 1.8, color: 0xff4a1a, sound: 'fire' },
+  inferno: { name: 'Glutsturm', r: 14, arc: 1.05, time: 2.5, dmg: 1.7, heavy: true, rest: 1.8, color: 0xff4a1a, sound: 'fire' },
   // 5 Frostpranke: links, dann rechts, Eiszapfen in zwei Wellen und berstendes Eis
   pawLeft: { r: 5.6, dir: H, arc: H, time: 1.2, dmg: 1, then: 'pawRight', color: 0x7ad0ff, sound: 'whoosh' },
   pawRight: { r: 5.6, dir: -H, arc: H, time: 0.95, dmg: 1, color: 0x7ad0ff, sound: 'whoosh' },
   icicles: { r: 2.5, at: 'players', extra: 6, time: 1.3, dmg: 1, then: 'iciclesAgain', color: 0xa8e4ff, sound: 'ice' },
   iciclesAgain: { r: 2.5, at: 'players', extra: 6, time: 1.1, dmg: 1, color: 0xa8e4ff, sound: 'ice' },
-  icequake: { name: 'Eisbeben', r: 9, arc: PI, time: 2.7, dmg: 1.7, heavy: true, rest: 1.8, color: 0x4ab8ff, sound: 'ice' },
+  icequake: { name: 'Eisbeben', r: 14, arc: PI, time: 3.1, dmg: 1.7, heavy: true, rest: 1.8, color: 0x4ab8ff, sound: 'ice' },
   // 6 Moospanzer: langsam und riesig. Erst innen, dann außen. Als Windmühle vier Kegel, dann die Lücken
   bloom: { r: 4.6, arc: PI, time: 1.4, dmg: 1, then: 'petals', color: 0xff9ac8, sound: 'gong' },
   petals: { r: 9.5, inner: 4.6, arc: PI, time: 1.4, dmg: 1, color: 0xff9ac8, sound: 'gong' },
   mill: { r: 9, arc: 0.4, parts: star(4), time: 1.6, dmg: 1, then: 'millTurn', color: 0xffb0d0, sound: 'gong' },
   millTurn: { r: 9, arc: 0.4, parts: star(4, Q), time: 1.4, dmg: 1, color: 0xffb0d0, sound: 'gong' },
-  shell: { name: 'Panzerbeben', r: 11, arc: PI, time: 3.3, dmg: 2, heavy: true, rest: 2.4, color: 0x7ad06a, sound: 'gong' },
+  shell: { name: 'Panzerbeben', r: 15, arc: PI, time: 3.7, dmg: 2, heavy: true, rest: 2.4, color: 0x7ad06a, sound: 'gong' },
   // 7 Schattenpranke: Doppelkegel vorn und hinten, dann die Seiten. Krallenspuren, die sich beim Ziel kreuzen
   claw: { r: 6, arc: 0.7, parts: [{ dir: 0 }, { dir: PI }], time: 1, dmg: 0.9, then: 'clawSides', color: 0xc07aff, sound: 'whoosh' },
   clawSides: { r: 6, arc: 0.7, parts: [{ dir: H }, { dir: -H }], time: 0.85, dmg: 0.9, color: 0xc07aff, sound: 'whoosh' },
   scratches: { r: 13, w: 1.4, parts: [{ side: -2.8 }, { side: 0 }, { side: 2.8 }], time: 1, dmg: 1, then: 'cross', color: 0xc07aff, sound: 'whoosh' },
   cross: { r: 12, w: 1.8, at: 'target', parts: [{ dir: Q }, { dir: -Q }], time: 1, dmg: 1, color: 0xc07aff, sound: 'shadow' },
-  shadow: { name: 'Schattenkreis', r: 11, arc: H, time: 2, dmg: 1.6, heavy: true, then: 'shadowBack', color: 0x8a3aff, sound: 'shadow' },
-  shadowBack: { r: 11, dir: PI, arc: H, time: 1.4, dmg: 1.6, rest: 1.8, color: 0x8a3aff, sound: 'shadow' },
+  shadow: { name: 'Schattenkreis', r: 14, arc: H, time: 2.4, dmg: 1.6, heavy: true, then: 'shadowBack', color: 0x8a3aff, sound: 'shadow' },
+  shadowBack: { r: 14, dir: PI, arc: H, time: 1.7, dmg: 1.6, rest: 1.8, color: 0x8a3aff, sound: 'shadow' },
 };
 
 const zone = (x, z, m, heading) => ({ x, z, r: m.r, inner: m.inner || 0, heading, arc: m.arc ?? PI, w: m.w || 0 });

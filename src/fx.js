@@ -1,5 +1,6 @@
 // Partikel, schwebende Texte, Markierungen über Tieren, Boden-Warnzeichen.
 import * as THREE from '../vendor/three.module.js';
+import { STONE_RING_RADIUS, WATER_Y } from './world.js';
 
 const MAX = 600;
 
@@ -138,8 +139,9 @@ export class Overlay {
 
 // Rote Warnzeichen am Boden (Boss-Angriffe)
 export class Telegraphs {
-  constructor(scene) {
+  constructor(scene, world) {
     this.scene = scene;
+    this.world = world;
     this.mat = new THREE.MeshBasicMaterial({ color: 0xff4a6a, transparent: true, opacity: 0.4, depthWrite: false });
     this.items = [];
   }
@@ -152,18 +154,18 @@ export class Telegraphs {
     return list.map(([x, z, r, inner, heading, arc, w]) => this.zone(x, y, z, r, inner, heading, arc, life, w));
   }
   zone(x, y, z, radius, inner, heading, arc, life, w = 0) {
-    const strong = life > 1.9;
+    const strong = !w && radius > STONE_RING_RADIUS;
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
       uniforms: { uR: { value: radius }, uIn: { value: inner }, uW: { value: w }, uArc: { value: arc }, uT: { value: 0 }, uTime: { value: 0 },
         uStrong: { value: strong ? 1 : 0 }, uWall: { value: 0 }, uColor: { value: new THREE.Color(strong ? 0xff2a1a : 0xff4a5a) } },
-      vertexShader: 'varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      vertexShader: 'varying vec3 vP; void main() { vP = vec3(position.x, uv.y, position.z); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `uniform float uR, uIn, uW, uArc, uT, uTime, uStrong, uWall; uniform vec3 uColor; varying vec3 vP;
 void main() {
   float d = length(vP.xz), off = abs(atan(vP.x, vP.z)), a;
   vec3 c = uColor;
   if (uWall > 0.5) {
-    float h = clamp(vP.y / 1.7, 0.0, 1.0);
+    float h = vP.y;
     a = (1.0 - h) * (1.0 - h) * (0.25 + 0.5 * uT) * (0.8 + 0.2 * sin(uTime * 16.0));
     c = mix(c, vec3(1.0, 0.75, 0.3), 0.5 * h);
   } else {
@@ -189,14 +191,26 @@ void main() {
   #include <colorspace_fragment>
 }`,
     });
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(radius * 2, radius * 2).rotateX(-Math.PI / 2), mat);
+    const steps = strong ? Math.ceil(radius * 4) : 1;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(radius * 2, radius * 2, steps, steps).rotateX(-Math.PI / 2), mat);
     m.position.set(x, y + 0.1, z);
     m.rotation.y = heading;
-    if (strong && !w) {
+    if (strong) {
       const wallMat = mat.clone();
       wallMat.uniforms.uWall.value = 1;
       const wall = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 1.7, 64, 1, true, -arc, arc * 2).translate(0, 0.85, 0), wallMat);
       m.add(wall);
+      // Jenseits des Steinkreises ist der Boden uneben. Warnfläche und
+      // Lichtwand sollen dort weder im Hang verschwinden noch in der Luft hängen.
+      const c = Math.cos(heading), s = Math.sin(heading);
+      for (const mesh of [m, wall]) {
+        const pos = mesh.geometry.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const dx = pos.getX(i), dz = pos.getZ(i);
+          const ground = this.world.groundAt(x + dx * c + dz * s, z + dz * c - dx * s);
+          pos.setY(i, pos.getY(i) + Math.max(WATER_Y, ground) - y);
+        }
+      }
     }
     this.scene.add(m);
     const it = { m, life, max: life };

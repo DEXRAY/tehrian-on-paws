@@ -480,15 +480,18 @@ export class Creature {
       g.teleportNearPlayer(this);
       return;
     }
-    const T = g.packTarget;
-    if (T && T.alive && !T.down && T.dist(p) < 30 && !p.down) {
-      const area = T.kind === 'boss' && T.areaAttack();
-      if (area && area.full && leadsAway(p, area)) {
-        this.windup = 0;
-        this.retreat(dt, area, p);
-      } else if (area && !area.full && !inZones(area.zones, p.pos.x, p.pos.z, p.radius * 0.5) && this.shelter(dt, area, p)) {
-        this.windup = 0;
-      } else if (isHurt(this)) {
+    // Eine Warnung ruft auch Tiere zurück, die noch kein Ziel haben oder gerade jagen.
+    const T = g.engagedBoss?.attacking ? g.engagedBoss : g.packTarget || g.engagedBoss;
+    const ready = T?.alive && !T.down && !p.down;
+    if (ready && T.kind === 'boss' && T.attacking) {
+      this.windup = 0;
+      const area = T.areaAttack();
+      if (area?.full && leadsAway(p, area)) this.retreat(dt, area, p);
+      else this.shelter(dt, area, p, T);
+      return;
+    }
+    if (ready && (T.kind === 'boss' ? T.canPackAttack(p) : T.dist(p) < 30)) {
+      if (isHurt(this)) {
         // Schwer verletzt: nicht mehr angreifen, sondern hinter dem Spieler auf Futter warten
         this.windup = 0;
         const [x, z] = this.behind(T.pos, p, 2.4);
@@ -506,18 +509,22 @@ export class Creature {
     if (p.happy > 0 && this.dist(p) < 8) this.happy = 0.3;
   }
 
-  // Kegel, Rechteck, Ring oder mehrere Zonen: Steht der Spieler auf der sicheren Seite, kommt das Rudel dorthin.
-  // Gibt false zurück, wenn das Tier dort, wo es ist, gefahrlos weiterkämpfen kann.
-  shelter(dt, area, p) {
-    const danger = inZones(area.zones, this.pos.x, this.pos.z, this.radius + 0.4);
-    if (!danger && this.dist(area.boss) < area.boss.radius + this.radius + 1) return false;
-    // Eng beim Spieler sammeln, denn die Lücken sind oft schmal
-    const side = danger ? 0 : ((this.slot || 0) - 3) * 0.15;
-    const x = p.pos.x + Math.cos(p.heading) * side, z = p.pos.z - Math.sin(p.heading) * side;
+  // Auch während des Ansturms und zwischen zwei Schlägen eng beim eigenen
+  // Spieler bleiben. In schmalen Lücken direkt auf seinen sicheren Platz laufen.
+  shelter(dt, area, p, boss) {
+    const slot = this.game.slotPosition(this, p);
+    let x = p.pos.x + (slot.x - p.pos.x) * 0.48, z = p.pos.z + (slot.z - p.pos.z) * 0.48;
+    if (area?.zones && inZones(area.zones, x, z, this.radius + 0.2) && !inZones(area.zones, p.pos.x, p.pos.z)) {
+      x = p.pos.x;
+      z = p.pos.z;
+    }
     const dx = x - this.pos.x, dz = z - this.pos.z;
-    if (Math.hypot(dx, dz) < (danger ? 0.2 : 0.6)) { this.steer(0, 0, 0, dt); this.face(area.boss, dt, 8); }
-    else this.steer(dx, dz, this.chaseSpeed, dt, 14);
-    return true;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.25) { this.steer(0, 0, 0, dt); this.face(boss, dt, 8); }
+    else {
+      this.leap(dx, dz);
+      this.steer(dx, dz, Math.min(this.chaseSpeed, d * 10), dt, 16);
+    }
   }
 
   // Dem Spieler folgen, auch Kanten hinauf
@@ -628,15 +635,13 @@ export class Creature {
   }
 }
 
-// So viele Radien muss der Spieler von einem Rundumangriff weg sein, damit ihm das Rudel folgt
-const SAFE = 1.5;
 const LEAP = 5; // so hohe Kanten überspringen Familienmitglieder, um dem Spieler zu folgen
 const LEASH = 13; // so weit entfernt sich ein König von der Mitte seiner Arena
-// Der Spieler ist weit genug weg oder rennt gerade deutlich aus der Gefahrenzone heraus.
-// Bleibt er am König stehen, greift das Rudel weiter an und wird mit getroffen.
+const PACK_RANGE = 6; // Abstand des Spielers zum König, bis zu dem das Rudel mitkämpft
+// Beim Herauslaufen aus dem Warnkreis auch den Weg am Rand entlang berücksichtigen.
 function leadsAway(p, area) {
   const dx = p.pos.x - area.x, dz = p.pos.z - area.z, d = Math.hypot(dx, dz) || 0.01;
-  return d >= Math.min(area.r * SAFE, area.r + 2.5) || (dx * p.vel.x + dz * p.vel.z) / d > p.runSpeed * 0.5;
+  return d >= area.r + p.radius || (dx * p.vel.x + dz * p.vel.z) / d > p.runSpeed * 0.5;
 }
 // Stark verletzt: weniger als die Hälfte der Lebenspunkte
 export const isHurt = (c) => !c.down && !c.resting && c.hp < c.maxHp / 2;
@@ -652,6 +657,7 @@ export class Boss extends Creature {
     this.state = 'idle';
     this.nextAtk = 2;
     this.engaged = false;
+    this.teamBonus = false;
     this.attacks = o.def.attacks;
     this.recover = 0;
     this.tempo = o.def.tempo || 1; // > 1 = kürzere Pausen zwischen den Angriffen
@@ -662,10 +668,32 @@ export class Boss extends Creature {
     this.radius = Math.max(0.6, this.rig.length * 0.22);
   }
 
+  get attacking() {
+    return this.engaged && this.state !== 'chase' && this.state !== 'recover';
+  }
+
+  canPackAttack(player) {
+    return this.engaged && !this.attacking && player && !player.down && this.dist(player) <= PACK_RANGE;
+  }
+
+  setTeamBonus(active) {
+    if (this.teamBonus === active) return;
+    this.teamBonus = active;
+    if (active) {
+      this.marker = this.game.overlay.marker('!!!', 'team-bonus');
+      this.marker.target = this;
+      this.marker.offset = -0.32;
+    } else {
+      this.game.overlay.removeMarker(this.marker);
+      this.marker = null;
+    }
+  }
+
   takeHit(amount, from) {
     const coop = this.game.coop;
     if (coop.active && !coop.isHost) return coop.bossSync.requestHit(this, from);
-    const hit = super.takeHit(amount, from);
+    // Alle Treffer laufen beim Gastgeber zusammen. Erst hier den Bonus anwenden.
+    const hit = super.takeHit(this.teamBonus ? amount * 1.5 : amount, from);
     if (hit && this.passive && !this.engaged && this.hp > 0) this.engage();
     return hit;
   }
@@ -687,7 +715,7 @@ export class Boss extends Creature {
     const homeD = Math.hypot(this.pos.x - a.x, this.pos.z - a.z);
 
     if (!this.engaged) {
-      if (!waiting.some(t => this.inArena(t))) this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.1 * dt);
+      if (!waiting.some(t => this.inArena(t))) this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.02 * dt);
       if (homeD > 2) this.steer(a.x - this.pos.x, a.z - this.pos.z, this.def.walk * 1.5, dt, 5);
       else {
         this.steer(0, 0, 0, dt);
@@ -705,7 +733,7 @@ export class Boss extends Creature {
       this.vel.set(0, 0, 0);
       return;
     }
-    // Starke Könige erholen sich im Kampf: Wer zu wenig austeilt, kommt nicht dagegen an
+    // Im Kampf regenerieren nur die späteren Könige einige Lebenspunkte pro Sekunde.
     if (this.def.regen) this.hp = Math.min(this.maxHp, this.hp + this.def.regen * dt);
     this.heavyT -= dt;
     // Ziel: Spieler oder nahes Rudelmitglied

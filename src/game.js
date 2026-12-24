@@ -89,7 +89,7 @@ export class Game {
     this.seeThrough = new SeeThrough(this.scene, this.world.occ);
     this.fx = new Particles(this.scene);
     this.overlay = new Overlay(document.getElementById('overlay'), this.camera);
-    this.telegraphs = new Telegraphs(this.scene);
+    this.telegraphs = new Telegraphs(this.scene, this.world);
 
     this.meta = loadMeta();
     this.mode = 'title';
@@ -573,6 +573,7 @@ export class Game {
     b.alive = true;
     if (this.packTarget === b) this.packTarget = null;
     this.onBossDisengage(b);
+    b.setTeamBonus(false);
     b.marker = this.overlay.marker('💫', 'dizzy');
     b.marker.target = b;
     let shares = 1;
@@ -1100,6 +1101,10 @@ export class Game {
     if (this.coop.active && !guest) this.coop.bossSync.addGuests(players, threats, waiting);
     for (let i = this.bosses.length - 1; i >= 0; i--) {
       const b = this.bosses[i];
+      // Nur aktive Spieler in dieser Arena zählen. Das Rudel steht allein in threats.
+      if (!guest && b.state !== 'defeated') {
+        b.setTeamBonus(players.length >= 3 && players.filter(p => !p.down && b.inArena(p)).length >= 3);
+      }
       if (b.state === 'defeated') {
         if (b.air) {
           b.air = false;
@@ -1142,12 +1147,13 @@ export class Game {
     if (p.down || b.state === 'defeated' || !b.inArena(p)) return;
     if (b.engaged) {
       const area = b.areaAttack();
-      if (area && MOVES[b.warning.move]?.heavy && !s.seenTips.heavy) {
+      if (area && MOVES[b.warning.move]?.heavy) {
+        if (s.seenTips.heavy) return;
         s.seenTips.heavy = 1;
-        this.ui.toast('⚠️ Spezialangriff! Er trifft sehr hart, braucht aber lange. Raus aus der leuchtenden Fläche!', 'warn');
+        this.ui.toast('⚠️ Spezialangriff! Die leuchtende Fläche reicht über den Steinkreis hinaus. Bring dein Rudel in Sicherheit!', 'warn');
       } else if (area && !area.full && !s.seenTips.zone) {
         s.seenTips.zone = 1;
-        this.ui.toast('⚠️ Der Angriff trifft nur die leuchtende Fläche. Stell dich auf die sichere Seite, dann kommt dein Rudel zu dir.', 'warn');
+        this.ui.toast('⚠️ Dein Rudel sammelt sich bei dir. Weiche der leuchtenden Fläche aus und geh danach wieder nah an den König heran.', 'warn');
       } else if (area && area.full && !s.seenTips.area) {
         s.seenTips.area = 1;
         this.ui.toast('⚠️ Rundumangriff! Lauf weit weg vom König, dann bringt sich dein Rudel bei dir in Sicherheit.', 'warn');
@@ -1166,7 +1172,7 @@ export class Game {
     if (this.s.level < b.def.level) tips.push(`Level ${b.def.level}`);
     if (b.def.families) tips.push(`Koop mit ${b.def.families} Familien`);
     this.ui.banner(`👑 ${b.def.title}`, b.def.subtitle + (tips.length ? ` · Empfohlen: ${tips.join(', ')}` : ''));
-    if (b.def.families) this.ui.toast(`${b.def.title} erholt sich im Kampf sehr schnell. Greift gemeinsam an!`, 'warn');
+    if (b.def.families && !b.teamBonus) this.ui.toast('Mit drei Spielern in der Arena macht ihr gemeinsam 150 % Schaden. Achtet auf die drei Ausrufezeichen!', 'tip');
   }
   onBossDisengage(b) {
     if (this.engagedBoss === b) {

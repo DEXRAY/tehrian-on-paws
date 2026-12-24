@@ -280,49 +280,49 @@ export const WILD = {
 // Bosse (tragen eine kleine Krone)
 // ---------------------------------------------------------------------------
 // Jeder König ist deutlich stärker als der vorige. tempo = Angriffstempo, regen = Erholung im Kampf (Leben pro Sekunde),
-// families = so viele Familien sollten gemeinsam antreten. Ab dem fünften heilt er sich schneller, als eine Familie austeilt.
+// families = so viele Familien sollten gemeinsam antreten. Ab dem fünften ist ein gemeinsamer Angriff empfehlenswert.
 export const BOSSES = [
   {
     key: 'stag', title: 'Kronengeweih', subtitle: 'König der Sonnenwiese', model: 'quad', size: 1.75,
     params: { bodyW: 7, bodyH: 7, bodyL: 12, legH: 7.5, legW: 2, headW: 7, headH: 7, headL: 7, snoutL: 3, snoutW: 3.6, snoutH: 2.8, ears: 'side', earH: 3.5, tail: 'puff', tailL: 2, antlers: 'big', ruff: true },
     c: { main: 0xa86a3e, belly: 0xf4e8d6, dark: 0x5a3820, nose: 0x241a14, inner: 0xe8c0a0, tip: 0xffffff, antler: 0xf2e4c4 },
-    hp: 380, dmg: 9, tempo: 0.8, walk: 2.6, run: 11, xp: 160, food: 4, level: 3, attacks: ['charge', 'swipe', 'fork', 'charge', 'antlers', 'hoof'],
+    hp: 400, dmg: 9, tempo: 0.8, walk: 2.6, run: 11, xp: 160, food: 4, level: 3, attacks: ['charge', 'swipe', 'fork', 'charge', 'antlers', 'hoof'],
   },
   {
     key: 'boar', title: 'Borstenbart', subtitle: 'König des Flüsterwaldes', model: 'quad', size: 1.9,
     params: { bodyW: 9, bodyH: 7, bodyL: 12, legH: 3.4, legW: 2.6, headW: 8, headH: 7, headL: 7, snoutL: 3, snoutW: 4.6, snoutH: 3.4, snout: 'pig', ears: 'small', earH: 3, tail: 'curl', tailL: 2, tusks: true, pattern: 'mane' },
     c: { main: 0x7a5a44, belly: 0x9a7a62, dark: 0x4a3426, nose: 0xe8a0a0, inner: 0xc88a7a, tip: 0x4a3426 },
-    hp: 950, dmg: 17, walk: 2.4, run: 11.5, xp: 280, food: 5, level: 5, attacks: ['charge', 'tusks', 'stomp', 'charge', 'furrows', 'dig'],
+    hp: 1000, dmg: 17, walk: 2.4, run: 11.5, xp: 280, food: 5, level: 5, attacks: ['charge', 'tusks', 'stomp', 'charge', 'furrows', 'dig'],
   },
   {
     key: 'toad', title: 'Quaksus', subtitle: 'König des Nebelsumpfes', model: 'frog', size: 2.3,
     params: { toad: true },
     c: { main: 0x8a9a4a, belly: 0xe8e0a8, dark: 0x5a6a2a, eye: 0x1a1420, wart: 0x6a7a34 },
-    hp: 1900, dmg: 25, tempo: 1.2, walk: 2.0, run: 9, xp: 420, food: 6, level: 7, attacks: ['slam', 'tongue', 'bubbles', 'slam', 'swipe', 'mist'], swim: true,
+    hp: 2000, dmg: 25, tempo: 1.2, walk: 2.0, run: 9, xp: 420, food: 6, level: 7, attacks: ['slam', 'tongue', 'bubbles', 'slam', 'swipe', 'mist'], swim: true,
   },
   {
     key: 'monitor', title: 'Glutschuppe', subtitle: 'Königin der Glutschlucht', model: 'lizard', size: 2.2,
     params: { monitor: true },
     c: { main: 0xd2683a, belly: 0xffd890, dark: 0x8a3a1e, spot: 0xffe066, eye: 0x1a1420 },
-    hp: 3000, dmg: 32, tempo: 1.3, regen: 24, walk: 2.6, run: 12.5, xp: 600, food: 6, level: 9, attacks: ['charge', 'breath', 'tail', 'lava', 'swipe', 'inferno'],
+    hp: 3150, dmg: 32, tempo: 1.3, regen: 5, walk: 2.6, run: 12.5, xp: 600, food: 6, level: 9, attacks: ['charge', 'breath', 'tail', 'lava', 'swipe', 'inferno'],
   },
   {
     key: 'polarbear', title: 'Frostpranke', subtitle: 'König der Frostgipfel', model: 'quad', size: 2.1,
     params: { bodyW: 10, bodyH: 8, bodyL: 13, legH: 4.5, legW: 3.2, headW: 8.5, headH: 7.5, headL: 7.5, snoutL: 3, snoutW: 4.4, snoutH: 3.2, ears: 'round', earH: 2.4, tail: 'short', tailL: 2 },
     c: { main: 0xf6f8fc, belly: 0xffffff, dark: 0xc8d2e0, nose: 0x1a1a22, inner: 0xd8dfe8, tip: 0xe6ecf4 },
-    hp: 5200, dmg: 36, tempo: 1.4, regen: 102, families: 3, walk: 2.2, run: 10, xp: 900, food: 8, level: 11, attacks: ['slam', 'pawLeft', 'charge', 'icicles', 'icequake'],
+    hp: 5450, dmg: 36, tempo: 1.4, regen: 20, families: 3, walk: 2.2, run: 10, xp: 900, food: 8, level: 11, attacks: ['slam', 'pawLeft', 'charge', 'icicles', 'icequake'],
   },
   {
     key: 'turtle', title: 'Moospanzer', subtitle: 'Uralter Hüter des Kirschblütengartens', model: 'turtle', size: 2.5,
     params: { garden: true },
     c: { main: 0x6a7a52, belly: 0xd8c890, dark: 0x46553a, skin: 0x8a9a6a, eye: 0x1a1420, moss: 0x7ab04a, bloom: 0xffb0d0 },
-    hp: 6200, dmg: 44, tempo: 1.45, regen: 116, families: 3, walk: 1.9, run: 11, xp: 1300, food: 9, level: 13, attacks: ['bloom', 'slam', 'mill', 'charge', 'stomp', 'shell'], swim: true,
+    hp: 6500, dmg: 44, tempo: 1.45, regen: 23, families: 3, walk: 1.9, run: 11, xp: 1300, food: 9, level: 13, attacks: ['bloom', 'slam', 'mill', 'charge', 'stomp', 'shell'], swim: true,
   },
   {
     key: 'jaguar', title: 'Schattenpranke', subtitle: 'Königin des Lianendschungels', model: 'quad', size: 2.05,
     params: { bodyW: 8, bodyH: 7, bodyL: 14, legH: 5, legW: 2.8, headW: 8.5, headH: 7.5, headL: 7, snoutL: 2.6, snoutW: 4.6, snoutH: 3.2, ears: 'round', earH: 2.4, tail: 'thin', tailL: 11, pattern: 'spots', cheeks: true },
     c: { main: 0xe8a83a, belly: 0xfff0d2, dark: 0x3a2412, nose: 0x3a1c1c, inner: 0xffdca8, tip: 0x2c1a0e, spot: 0x3a2412 },
-    hp: 7200, dmg: 45, tempo: 1.5, regen: 142, families: 3, walk: 2.8, run: 13.5, xp: 1800, food: 10, level: 15, attacks: ['claw', 'charge', 'slam', 'scratches', 'shadow'],
+    hp: 7550, dmg: 45, tempo: 1.5, regen: 28, families: 3, walk: 2.8, run: 13.5, xp: 1800, food: 10, level: 15, attacks: ['claw', 'charge', 'slam', 'scratches', 'shadow'],
   },
 ];
 

@@ -21,6 +21,7 @@ export const INNER_R = 150; // Rand der ersten fünf Gebiete
 export const WORLD_R = 206; // Rand der beiden fernen Gebiete
 export const FOREST_R = 56;
 export const WATER_Y = 0.35;
+export const STONE_RING_RADIUS = 11.5;
 export const EXT = WORLD_R + 16;
 export const N = EXT * 2;
 const Q = Math.PI / 4;
@@ -955,7 +956,7 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
       for (const a of arenas) {
         for (let i = 0; i < 8; i++) {
           const ang = (i / 8) * Math.PI * 2 + 0.2;
-          const x = a.x + Math.cos(ang) * 11.5, z = a.z + Math.sin(ang) * 11.5;
+          const x = a.x + Math.cos(ang) * STONE_RING_RADIUS, z = a.z + Math.sin(ang) * STONE_RING_RADIUS;
           q.setFromAxisAngle(up, -ang + Math.PI / 2);
           m4.compose(new THREE.Vector3(x, this.groundAt(x, z) - 0.1, z), q, new THREE.Vector3(1.1, 1.1, 1.1));
           this.occ.add(im, n, m4);
