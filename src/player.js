@@ -8,16 +8,20 @@ export class Player extends Creature {
     super(game, { ...o, kind: 'player', key: o.species, def, hp: 100 });
     this.species = o.species;
     this.stats = def.stats;
-    this.energy = 100; // Sprint-Ausdauer
-    this.exhausted = false;
-    this.tired = 0; // 0..1, wie erschöpft die Figur aussieht
-    this.sweatT = 0;
+    this.restoreEnergy();
     this.biteCd = 0;
     this.pouncing = false;
     this.sprinting = false;
     this.invuln = 0;
     this.radius = 0.38 * def.size;
     this.applyLevel(1);
+  }
+
+  restoreEnergy() {
+    this.energy = 100;
+    this.exhausted = false;
+    this.tired = 0;
+    this.sweatT = 0;
   }
 
   applyLevel(level) {

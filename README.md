@@ -205,7 +205,8 @@ Alle Bilder und Texturen werden beim Laden im Code erzeugt, es gibt keine Bildda
   dann. Nach der Landung ist das Schleichen aus.
 - **Durchsicht**: Was zwischen Kamera und Spielfigur steht, wird weich durchsichtig.
 - **Erschöpfung**: Ist die Puste weg, hechelt das Tier mit heraushängender Zunge, lässt Kopf und Schwanz
-  hängen und schwitzt.
+  hängen und schwitzt. Futter und Beeren füllen die Ausdauer sofort komplett auf.
+  Fehlt dir nur Puste, kannst du auch mit vollem Bauch fressen.
 - Der Spielstand wird automatisch im Browser gespeichert. Freigeschaltete Tiere und Farben bleiben
   auch bei einem neuen Abenteuer erhalten.
 

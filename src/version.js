@@ -1,5 +1,5 @@
 // Automatisch erzeugt von tools/stamp_version.py – nicht von Hand ändern.
-export const BUILD = '20261224-151532';
+export const BUILD = '20261224-162322';
 export const FILES = {
  "icons/icon-180.png": "48001b48143f",
  "icons/icon-192.png": "5d54f99b80cf",
@@ -20,7 +20,7 @@ export const FILES = {
  "src/food.js": "c15b41a1133a",
  "src/fur.js": "5045f18d7140",
  "src/fx.js": "03d1a2ba87da",
- "src/game.js": "84eb45b526e9",
+ "src/game.js": "f50676d3e547",
  "src/gfx.js": "2f7b906c226b",
  "src/grass.js": "5748b9d27587",
  "src/input.js": "95d10b19424a",
@@ -32,7 +32,7 @@ export const FILES = {
  "src/moves.js": "bc76568b4376",
  "src/net.js": "bca99d666abc",
  "src/perf.js": "9fe5de330b87",
- "src/player.js": "a3b969c62470",
+ "src/player.js": "6353a1d35c89",
  "src/realanimals.js": "ee917a2a9fec",
  "src/realdecor.js": "68675bff4d3d",
  "src/realgrass.js": "a6f2ba00c940",

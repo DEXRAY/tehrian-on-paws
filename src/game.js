@@ -713,6 +713,7 @@ export class Game {
     if (!this.wantsToEat()) { this.overlay.float('Satt!', p.pos.x, p.pos.y + 1.8, p.pos.z, 'pickup'); return; }
     s.food--;
     s.hunger = Math.min(100, s.hunger + 38);
+    p.restoreEnergy();
     this.eatT = this.time + 0.4;
     const healed = shareHeal(p, this.pack);
     p.happy = 1;
@@ -750,7 +751,7 @@ export class Game {
 
   wantsToEat() {
     const s = this.s, p = this.player;
-    return s.food > 0 && (s.hunger < 99 || p.hp < p.maxHp || this.pack.some((m) => !m.down && !m.resting && m.hp < m.maxHp));
+    return s.food > 0 && (s.hunger < 99 || p.energy < 100 || p.hp < p.maxHp || this.pack.some((m) => !m.down && !m.resting && m.hp < m.maxHp));
   }
 
   // Symbol für den ✋-Knopf (Touch)
@@ -779,6 +780,7 @@ export class Game {
       }
       const hurt = this.pack.filter(isHurt).length;
       if (s.food > 0 && hurt && p.hp >= p.maxHp * 0.6) return act(`💔 Rudel heilen (${hurt} verletzt, 🍖 ${s.food})`);
+      if (s.food > 0 && p.exhausted) return act(`Fressen und Puste auffüllen (🍖 ${s.food})`);
       if (s.food > 0 && (s.hunger < 60 || p.hp < p.maxHp * 0.6)) return act(`Futter fressen (🍖 ${s.food})`);
       return null;
     }
@@ -885,6 +887,7 @@ export class Game {
         this.world.setBerries(it.bush, false);
         it.bush.regrow = 150;
         s.hunger = Math.min(100, s.hunger + 12);
+        p.restoreEnergy();
         p.hp = Math.min(p.maxHp, p.hp + 4);
         s.stats.berries++;
         p.happy = 0.8;

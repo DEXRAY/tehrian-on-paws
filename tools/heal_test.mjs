@@ -30,12 +30,31 @@ try {
     while (g.mode !== 'create') await new Promise((f) => setTimeout(f, 50));
     document.getElementById('btn-start').click();
     const s = JSON.parse(JSON.stringify(g.s));
-    Object.assign(s, { level: 11, food: 5, hunger: 100, partner: { name: 'P', palette: 'sand' },
+    Object.assign(s, { level: 11, food: 6, hunger: 100, partner: { name: 'P', palette: 'sand' },
       bosses: s.bosses.map((_, i) => i < 5),
       kids: [1, 2, 3, 4, 5, 6].map((k) => ({ name: 'K' + k, palette: 'red', stage: 'grown', fed: 3 })) });
     g.loadFamily(s);
     const p = g.player, pack = g.pack, out = { cap: g.foodCap(), bushes: g.world.berryBushes.length };
     const pct = () => [p, pack[2], pack[4]].map((m) => Math.round(100 * m.hp / m.maxHp));
+    // Auch satt und unverletzt kann man für die Ausdauer fressen.
+    p.hp = p.maxHp;
+    g.eat();
+    out.full = s.food;
+    Object.assign(p, { energy: 0, exhausted: true, tired: 1 });
+    g.doInteract(null);
+    out.meal = [s.food, p.energy, p.exhausted, p.tired];
+    p.energy = 35;
+    g.eat();
+    out.chewing = [s.food, p.energy];
+    const bush = g.world.berryBushes[0];
+    g.doInteract({ type: 'berry', bush });
+    out.berries = [s.food, bush.has, p.energy, p.exhausted];
+    g.input.keys.add('KeyW');
+    g.input.keys.add('ShiftLeft');
+    step(1);
+    out.sprint = p.sprinting;
+    g.input.keys.clear();
+    step(30);
     p.hp = p.maxHp * 0.9;
     pack[2].hp = pack[2].maxHp * 0.2;
     pack[4].hp = pack[4].maxHp * 0.4;
@@ -236,6 +255,12 @@ try {
   });
   assert.equal(r.cap, 20);
   assert.ok(r.bushes > 20 && r.bushes < 90, `${r.bushes} Beerensträucher`);
+  assert.equal(r.full, 6);
+  assert.deepEqual(r.meal, [5, 100, false, 0]);
+  assert.deepEqual(r.chewing, [5, 35]);
+  assert.deepEqual(r.berries, [5, false, 100, false]);
+  assert.ok(r.sprint);
+  console.log('✅ Futter und Beeren füllen die Ausdauer komplett auf und ermöglichen sofortiges Sprinten');
   assert.deepEqual(r.marks, [false, false, true, false, true, false, false]);
   assert.match(r.prompt, /Rudel heilen \(2 verletzt/);
   assert.deepEqual([r.first, r.tooFast, r.second], [[100, 65, 40], 4, [100, 80, 100]]);
