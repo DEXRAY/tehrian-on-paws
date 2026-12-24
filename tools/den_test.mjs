@@ -68,6 +68,9 @@ try {
         const heads = members.map(m => m.rig.head.children[0].geometry);
         const day = g.s.day;
         g.sleep();
+        // Erst wenn alle Fehlenden nach Hause gelaufen sind, legt sich die Familie hin
+        const waited = !!g.gathering === count > 1;
+        for (let i = 0; i < 160 && g.gathering; i++) step(1);
         let visible = true, signs = 0, breathing = false;
         const watch = () => {
           g.update(0.05);
@@ -78,7 +81,7 @@ try {
         const depth = members.map(m => (m.pos.x - den.x) * den.fwdX + (m.pos.z - den.z) * den.fwdZ);
         const sheltered = Math.min(...depth) < 1.75 && (count < 2 || Math.max(...depth) > 1.8);
         const firstBreath = g.player.rig.body.scale.y;
-        const together = members.every((m, i) => m.root.visible && m.rig.sleep === 1 && !m.marker?.visible
+        const together = waited && members.every((m, i) => m.root.visible && m.rig.sleep === 1 && !m.marker?.visible
           && heads[i] !== m.rig.head.children[0].geometry && m.pos.distanceTo(nest().position) < nest().scale.x
           && members.slice(i + 1).every(other => m.dist(other) > 0.2));
         for (let i = 0; i < 110; i++) {

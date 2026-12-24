@@ -4,9 +4,10 @@
 // Laufwege rechnet jeder selbst aus. Genaue Positionen kommen nur im Kampf.
 import { Creature } from './entities.js';
 import { PLAYABLE } from './data.js';
+import { startFlight, fleeStep, endFlight, placeOffscreen } from './flight.js';
 import { nestRadius, sleepingPlaces, updateSleep } from './den.js';
 
-export const FIT = 0, DOWN = 1, RESTING = 2; // einsatzbereit, gerade umgefallen, ruht sich aus
+export const FIT = 0, DOWN = 1, RESTING = 2; // einsatzbereit, flieht aus dem Kampf, ruht sich aus
 const FIGHT_RANGE = 40;
 
 const round = (n) => Math.round(n * 100) / 100;
@@ -28,7 +29,7 @@ export function describeFamily(g) {
 // Kämpfende Rudelmitglieder: [Rudelplatz, x, z, Richtung, Bisse, Lebenspunkte in Prozent]
 export function describeFight(g) {
   if (!g.packTarget && !g.bosses.some((b) => b.state !== 'defeated' && b.dist(g.player) < FIGHT_RANGE)) return [];
-  return g.pack.filter((m) => stateOf(m) === FIT).map((m) => [
+  return g.pack.filter((m) => stateOf(m) === FIT && !m.returning).map((m) => [
     m.slot, round(m.pos.x), round(m.pos.z), round(m.heading), m.biteCount, Math.ceil(m.hp / m.maxHp * 100),
   ]);
 }
@@ -103,18 +104,25 @@ class RemoteMember extends Creature {
 
   setState(state, fox) {
     if (state === this.memberState) return;
-    if (state === RESTING && this.root.visible) this.poof();
-    if (state === FIT && this.memberState === RESTING) {
-      this.place(this.besideFox(fox));
-      if (this.dist(this.game.player) < this.game.viewR) this.poof();
-    }
+    const before = this.memberState;
     this.memberState = state;
     this.down = state !== FIT;
     this.fight = null;
+    if (state === FIT) {
+      if (before === null) return;
+      this.returning = true;
+      this.tries = 3;
+      // Wer noch auf der Flucht ist, dreht um. Sonst kommt das Tier vom Bildrand gelaufen.
+      if (!this.flight) this.fetch(fox);
+      endFlight(this);
+    } else if (before === FIT && this.root.visible) startFlight(this, this.game.engagedBoss);
   }
 
-  poof() {
-    this.game.fx.poof(this.pos.x, this.pos.y + 0.5, this.pos.z, 0.6);
+  fetch(fox) {
+    if (this.returning && this.tries-- > 0 && fox.dist(this.game.player) < this.game.viewR
+      && placeOffscreen(this.game, this, fox.pos)) return;
+    this.returning = false;
+    this.place(this.besideFox(fox));
   }
 
   // Gemeldete Position ansteuern, Bisse und Treffer zeigen
@@ -124,7 +132,10 @@ class RemoteMember extends Creature {
       if (f.hp < this.fight.hp) this.flash = this.squash = 0.2;
     }
     this.fight = f;
-    const k = Math.min(1, dt * 9);
+    // Nach der Rückkehr nicht über das halbe Bild rutschen
+    const d = Math.hypot(f.x - this.pos.x, f.z - this.pos.z);
+    if (d < 1) this.returning = false;
+    const k = Math.min(1, dt * 9, this.returning ? this.def.stats.run * 1.4 * dt / d : 1);
     const dx = (f.x - this.pos.x) * k, dz = (f.z - this.pos.z) * k;
     this.pos.x += dx;
     this.pos.z += dz;
@@ -146,11 +157,12 @@ class RemoteMember extends Creature {
     this.steer(dx, dz, speed, dt, 8);
     this.physics(dt);
     this.stuckT = d > 3 && this.speedNow < 0.3 || this.blocked && d > 3 ? this.stuckT + dt : 0;
-    if (d > 25 || this.stuckT > 2) this.place(at);
+    if (d < 3) this.returning = false;
+    if (d > (this.returning ? 45 : 25) || this.stuckT > 2) this.fetch(fox);
   }
 
   show(dt, near) {
-    this.root.visible = near && this.memberState !== RESTING;
+    this.root.visible = near && (this.memberState === FIT || !!this.flight);
     if (!this.root.visible) return;
     this.nearShadow(this.dist(this.game.player));
     this.updateVisual(dt, this.game.time);
@@ -200,7 +212,7 @@ export class RemoteFamily {
   endSleep() {
     if (!this.bedtime) return;
     this.bedtime.nest.removeFromParent();
-    for (const { m } of this.bedtime.places) m.sleepPose = null;
+    for (const { m } of this.bedtime.places) { m.sleepPose = null; m.returning = false; }
     this.bedtime = null;
   }
 
@@ -218,7 +230,11 @@ export class RemoteFamily {
       const baby = m.slot === null;
       const near = present && Math.min(m.dist(g.player), baby ? Infinity : fox.dist(g.player)) < g.viewR;
       // Außer Sicht genügt der Platz neben dem Mitspieler
-      if (!near) { if (!baby && !m.down) m.place(fox.pos); }
+      if (!near) {
+        endFlight(m);
+        m.returning = false;
+        if (!baby && !m.down) m.place(fox.pos);
+      }
       else if (baby) { m.wander(dt, 1.4, 2.2); m.physics(dt); }
       else if (!m.down) {
         m.crouch = fox.crouch;
@@ -226,6 +242,7 @@ export class RemoteFamily {
         if (f) m.followFight(dt, f);
         else m.followFox(dt, fox);
       }
+      else if (m.flight) fleeStep(g, m, dt);
       m.show(dt, near);
     }
   }

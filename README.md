@@ -71,7 +71,7 @@ Bis zu 4 Spieler können gemeinsam durch die Welt laufen. Jeder spielt mit seine
 - Mitspieler erscheinen mit Namensschild in der Welt und als Symbol auf Karte und Minikarte (Tierart in ihrer Fellfarbe; wer außerhalb der Minikarte ist, erscheint blass an ihrem Rand). Mit den Knöpfen
   👋 ❤️ 😄 🎉 (Tasten 1–4) kann man sich grüßen. Die Tageszeit gibt der Gastgeber vor.
 - Auch die Familien der Mitspieler sind zu sehen, mit passender Tierart und Fellfarbe: Partner und Junge laufen
-  mit, Babys bleiben in ihrer Höhle. Wer erschöpft ist, verschwindet bei allen, bis er wieder fit ist. Nur
+  mit, Babys bleiben in ihrer Höhle. Wer erschöpft ist, flieht bei allen aus dem Bild, bis er wieder fit ist. Nur
   Mitglieder, die vor Ort sind, kämpfen gegen die Könige mit. Ein Tipp auf den Raum-Code zeigt pro Mitspieler,
   wie viele Tiere gerade dabei sind (z. B. 🐾 2/3, 🍼 1). Die Laufwege können sich leicht unterscheiden.
 - Jeder neue Raum startet auf der Sonnenwiese und übernimmt laufende Wartezeiten des Gastgebers. Offen sind für alle die Gebiete, die der Gastgeber sich erspielt hat,
@@ -98,6 +98,7 @@ Für die Tests müssen ein lokaler Webserver, Playwright und Chromium verfügbar
   angeben. Mit `RENDER=1` wird auch die 3D-Szene während des Tests gezeichnet.
 - `node tools/den_test.mjs http://127.0.0.1:8000/` prüft Nestgröße, Schlafplätze und Aufwachen.
 - `node tools/heal_test.mjs http://127.0.0.1:8000/` prüft Heilung, Verletzt-Symbol, Ausweichen, Gefahrenzonen, Rückkehr und Klettern des Rudels.
+- `node tools/flight_test.mjs http://127.0.0.1:8000/` prüft Flucht aus dem Bild, Rückkehr vom Bildrand und Heimkehr vor dem Schlafen.
 - `node tools/loot_coop_test.mjs http://127.0.0.1:8000/` prüft mit drei Spielern geteilte Beute, Siege pro Familie und
   offene Gebiete.
 - `node tools/coop_family_test.mjs http://127.0.0.1:8000/` prüft mit drei Spielern, dass alle dieselben
@@ -177,8 +178,9 @@ Alle Bilder und Texturen werden beim Laden im Code erzeugt, es gibt keine Bildda
   heilt zuerst dein eigenes Tier, der Rest geht an das am schlimmsten verletzte Familienmitglied. Sammelt also vor einem
   König genug Futter. Beim Rudel wirkt Futter dreimal so stark (75 % statt 25 %): Auf Level 1 passen 8 Bündel in die Pfoten, auf Level 11 schon 20.
 - **Verletzte** Familienmitglieder (unter 50 %) greifen nicht mehr an und bleiben in deiner Nähe, bis sie geheilt sind.
-- **Erschöpfte** Familienmitglieder kommen nacheinander zurück, alle 12 Sekunden eines, mit 49 % Gesundheit. Schlafen in
-  der Höhle macht alle auf einmal wieder ganz gesund.
+- **Erschöpfte** Familienmitglieder fliehen aus dem Kampf und rennen aus dem Bild. Sie kommen nacheinander vom Bildrand
+  zurückgelaufen, alle 12 Sekunden eines, mit 49 % Gesundheit. Schlafen in der Höhle macht alle auf einmal wieder ganz
+  gesund: Vorher laufen alle Fehlenden nach Hause und legen sich mit ins Nest.
 - **Klettern**: Dein Rudel springt dir auch steile Kanten hinauf nach.
 - **Rudel im Kampf** – Sobald der König ausholt, laufen Partner und Junge zu ihrem Spieler. Führt sie aus der
   Gefahrenzone. Zwischen den Angriffen kämpfen gesunde Rudelmitglieder mit, wenn ihr höchstens sechs Meter
@@ -260,6 +262,7 @@ Auf Tablets und Handys erscheinen automatisch ein Joystick und Touch-Knöpfe.
 | `src/moves.js` | Angriffe der Könige: Zonen, Zeiten, Schaden, Folgen |
 | `src/food.js` | Aussehen der fallengelassenen Beute |
 | `src/entities.js` | Tier-KI (Flucht, Angriff, Rudel, Bosse) |
+| `src/flight.js` | Erschöpfte fliehen aus dem Bild und kommen vom Bildrand zurück |
 | `src/player.js` | Spielfigur |
 | `src/families.js` | Spielstände pro Familie und Übernahme des früheren Spielstands |
 | `src/coop.js`, `src/net.js`, `src/boss-sync.js` | Raum, Mitspieler und gemeinsame Bosskämpfe |

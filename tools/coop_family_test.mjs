@@ -152,7 +152,8 @@ try {
   for (const p of [a, c]) {
     await p.waitForFunction(() => [...__game.coop.peers.values()].find((p) => p.info.name === 'Luna').pack.members.get(1).memberState === 2);
     assert.deepEqual(await states(p), [0, 2]);
-    assert.equal(await p.evaluate(() => [...__game.coop.peers.values()].find((p) => p.info.name === 'Luna').pack.members.get(1).root.visible), false);
+    // Es rennt erst noch aus dem Bild
+    await p.waitForFunction(() => !([...__game.coop.peers.values()].find((p) => p.info.name === 'Luna').pack.members.get(1).root.visible));
     assert.match(await p.textContent('#invite-players'), /Luna \(🐾 2\/3\)/);
   }
   assert.deepEqual(await fighters(), [-1, 0]);

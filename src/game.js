@@ -24,6 +24,7 @@ import { SeeThrough, blocksView } from './seethrough.js';
 import { RealSky } from './realism.js';
 import { families, familyId, saveFamily, saveFamilyNames, setFamilyNames } from './families.js';
 import { Coop } from './coop.js';
+import { startFlight, fleeStep, endFlight, placeOffscreen } from './flight.js';
 import { nestRadius, sleepingPlaces, updateSleep, sleepCloseUp, SLEEP_DURATION } from './den.js';
 
 const WORLD_SEED = 4242;
@@ -31,12 +32,18 @@ const META_KEY = 'tehrian_meta_v1';
 const DAY_LEN = 480; // Sekunden pro Tag
 const SLEEP_HOLD = 3; // Sekunden Aktionstaste halten zum Schlafen
 const REST_TIME = 12; // Sekunden, bis das nächste erschöpfte Familienmitglied zurückkommt
+const GATHER_TIME = 7; // so lange wartet die Familie vor dem Schlafen höchstens auf Nachzügler
 const REST_HEALTH = 0.49; // mit so viel Gesundheit, also noch verletzt
 
 const SLOTS = [[-1.8, -0.4], [1.8, -0.4], [-1.4, -2.3], [1.4, -2.3], [-3.0, -1.3], [3.0, -1.3], [0, -3.4]];
 
+const viewMatrix = new THREE.Matrix4();
+const viewSphere = new THREE.Sphere();
 const C = (hex) => new THREE.Color(hex);
 const SKY = { day: C(0x8fd4ff), night: C(0x1c2550), dusk: C(0xffa47a) };
+
+// Neben oder hinter dem Höhleneingang
+const isBehind = (m, cave) => (m.pos.x - cave.x) * cave.fwdX + (m.pos.z - cave.z) * cave.fwdZ < 1;
 
 export function loadMeta() {
   try {
@@ -87,6 +94,7 @@ export class Game {
     const GrassCls = GFX.real ? RealGrass : GrassField;
     this.grass = GFX.grass > 0 ? new GrassCls(this.scene, this.world, GFX.grass, GFX.grassR) : null;
     this.seeThrough = new SeeThrough(this.scene, this.world.occ);
+    this.frustum = new THREE.Frustum();
     this.fx = new Particles(this.scene);
     this.overlay = new Overlay(document.getElementById('overlay'), this.camera);
     this.telegraphs = new Telegraphs(this.scene, this.world);
@@ -281,6 +289,7 @@ export class Game {
     this.useHold = null;
     this.threats = [];
     this.bedtime = null;
+    this.gathering = null;
     this.ui.resetSession();
   }
 
@@ -412,7 +421,18 @@ export class Game {
     return { x: p.pos.x, z: p.pos.z };
   }
 
+  onScreen(x, y, z, r) {
+    return this.frustum.intersectsSphere(viewSphere.set(viewSphere.center.set(x, y, z), r));
+  }
+
+  // Abgehängte Tiere zum Spieler holen. Wer gerade zurückkehrt, läuft lieber noch einmal ins Bild.
+  fetch(m) {
+    if (m.returning && m.tries-- > 0 && placeOffscreen(this, m, this.player.pos)) return;
+    this.teleportNearPlayer(m);
+  }
+
   teleportNearPlayer(m) {
+    m.returning = false;
     const pos = this.behindPlayer(2.5);
     m.pos.set(pos.x, this.world.groundAt(pos.x, pos.z), pos.z);
     m.vel.set(0, 0, 0);
@@ -619,7 +639,11 @@ export class Game {
       p.invuln = 2;
       s.food = Math.floor(s.food / 2);
       s.hunger = Math.max(s.hunger, 40);
-      for (const m of this.pack) if (!m.resting) this.teleportNearPlayer(m);
+      for (const m of this.pack) {
+        // Hinter der Abblende ist die Flucht zu Ende
+        if (m.flight) this.restMember(m);
+        if (!m.resting) this.teleportNearPlayer(m);
+      }
       this.engagedBoss = null;
       this.ui.bossBar(null);
       this.camTarget.copy(p.pos);
@@ -629,16 +653,18 @@ export class Game {
   }
 
   packDown(m) {
-    const no = m.restNo = ++this.restNo;
+    m.restNo = ++this.restNo;
     m.down = true;
+    startFlight(m, m.lastHitBy || this.engagedBoss);
+    this.ui.toast(`${m.name} ist erschöpft und flieht aus dem Kampf!`, 'warn');
+  }
+
+  // Außer Sicht: ausruhen, bis das Tier an der Reihe ist
+  restMember(m) {
+    endFlight(m);
     m.vel.set(0, 0, 0);
-    this.ui.toast(`${m.name} ist erschöpft und ruht sich aus.`, 'warn');
-    this.timers.push({ t: 2, fn: () => {
-      if (!m.down || m.restNo !== no || this.bedtime) return; // inzwischen ausgeschlafen
-      this.fx.poof(m.pos.x, m.pos.y + 0.5, m.pos.z, 0.6);
-      m.resting = REST_TIME;
-      m.root.visible = false;
-    } });
+    m.resting = REST_TIME;
+    m.root.visible = false;
   }
 
   // -------------------------------------------------------------------------
@@ -930,20 +956,71 @@ export class Game {
     if (this.engagedBoss) { this.ui.toast('Jetzt nicht schlafen – ein König ist in der Nähe!', 'warn'); return; }
     if (this.mode !== 'play' || p.down) return;
     this.mode = 'sleeping';
-    p.down = true;
     p.vel.set(0, 0, 0);
+    p.pouncing = false;
+    this.packTarget = null;
     const cave = this.world.caves[s.den];
+    if (!cave || !this.gather(cave)) this.lieDown(cave);
+  }
+
+  // Vor dem Schlafen kommen alle Fehlenden nach Hause gelaufen. Gibt false zurück, wenn niemand fehlt.
+  gather(cave) {
+    const runs = new Map(), missing = [];
+    for (const { m, x, z } of sleepingPlaces([this.player, ...this.pack, ...this.babies], cave)) {
+      if (!this.pack.includes(m)) continue;
+      const to = { x: x + cave.fwdX * 1.6, z: z + cave.fwdZ * 1.6 };
+      const away = m.resting || m.down;
+      if (!away && !isBehind(m, cave) && Math.hypot(m.pos.x - x, m.pos.z - z) <= 7) continue;
+      if (away) missing.push(m.name);
+      // Wer noch zu sehen ist, dreht einfach um. Alle anderen kommen von außerhalb des Bildes.
+      const seen = !m.resting && this.onScreen(m.pos.x, m.pos.y + 0.4, m.pos.z, m.rig.length);
+      if (!seen && !placeOffscreen(this, m, to, cave)) continue;
+      endFlight(m);
+      m.resting = 0;
+      m.down = false;
+      m.hp = Math.max(m.hp, m.maxHp * REST_HEALTH);
+      m.root.visible = true;
+      runs.set(m, to);
+    }
+    if (!runs.size) return false;
+    for (const m of this.pack) m.returning = true; // solange kann niemandem etwas passieren
+    this.gathering = { cave, runs, t: 0 };
+    if (missing.length) this.ui.toast(`🏠 ${missing.join(', ')} ${missing.length > 1 ? 'kommen' : 'kommt'} nach Hause.`, 'tip');
+    return true;
+  }
+
+  updateGathering(dt) {
+    const g = this.gathering;
+    g.t += dt;
+    this.player.invuln = 0.5;
+    if (g.runs.size && g.t < GATHER_TIME) return;
+    this.gathering = null;
+    this.lieDown(g.cave);
+  }
+
+  gatherStep(m, dt) {
+    const { runs } = this.gathering, to = runs.get(m);
+    m.windup = 0;
+    m.crouch = false;
+    if (!to) { m.steer(0, 0, 0, dt); m.face(this.player, dt, 4); return; }
+    const dx = to.x - m.pos.x, dz = to.z - m.pos.z, d = Math.hypot(dx, dz);
+    if (d < 0.7) { runs.delete(m); return; }
+    m.leap(dx, dz);
+    m.steer(dx, dz, Math.min(this.player.runSpeed * 1.08, 2.5 + d * 2.5), dt, 12);
+  }
+
+  lieDown(cave) {
+    const s = this.s, p = this.player;
+    p.down = true;
     if (cave) {
-      this.packTarget = null;
-      p.pouncing = false;
       const places = sleepingPlaces([p, ...this.pack, ...this.babies], cave);
       this.bedtime = { cave, places, elapsed: 0 };
       this.ui.showHUD(false);
       for (const { m, x, z } of places) {
         if (m === p) continue;
+        endFlight(m);
         // Zurückgebliebene Tiere am Eingang abholen, statt sie durch Felsen zu ziehen.
-        const behind = (m.pos.x - cave.x) * cave.fwdX + (m.pos.z - cave.z) * cave.fwdZ < 1;
-        if (m.resting || m.down || behind || Math.hypot(m.pos.x - x, m.pos.z - z) > 7) {
+        if (m.resting || m.down || isBehind(m, cave) || Math.hypot(m.pos.x - x, m.pos.z - z) > 7) {
           m.pos.set(x + cave.fwdX * 1.6, cave.h, z + cave.fwdZ * 1.6);
         }
       }
@@ -955,6 +1032,8 @@ export class Game {
       s.hunger = Math.max(15, s.hunger - 15);
       for (const m of this.pack) {
         m.hp = m.maxHp;
+        endFlight(m);
+        m.returning = false;
         if (m.down && !cave) this.recoverMember(m);
         m.resting = 0;
         m.down = false;
@@ -996,7 +1075,12 @@ export class Game {
     m.down = false;
     m.hp = m.maxHp * health;
     m.root.visible = true;
-    this.teleportNearPlayer(m);
+    // Wer noch auf der Flucht ist, dreht um. Sonst kommt das Tier vom Bildrand gelaufen.
+    const fleeing = m.flight;
+    endFlight(m);
+    m.returning = true;
+    m.tries = 3;
+    if (!fleeing) this.fetch(m);
   }
 
   // -------------------------------------------------------------------------
@@ -1236,8 +1320,8 @@ export class Game {
     p.updateVisual(dt, this.time);
 
     // Bedrohungen = Spieler + Rudel
-    this.threats = [p];
-    for (const m of this.pack) if (!m.resting && !m.down) this.threats.push(m);
+    this.threats = this.gathering ? [] : [p];
+    for (const m of this.pack) if (!m.resting && !m.down && !m.returning) this.threats.push(m);
 
     // Rudel
     const recovering = this.pack.reduce((a, m) => (m.resting && (!a || m.restNo < a.restNo) ? m : a), null);
@@ -1246,12 +1330,12 @@ export class Game {
         // Immer nur eines erholt sich, das nächste danach. In der Höhle macht Schlafen alle auf einmal fit.
         if (m !== recovering) continue;
         m.resting -= dt;
-        if (m.resting <= 0) { this.recoverMember(m, REST_HEALTH); this.ui.toast(`${m.name} ist wieder da, aber noch verletzt. Gib ihm Futter!`, 'tip'); }
+        if (m.resting <= 0) { this.recoverMember(m, REST_HEALTH); this.ui.toast(`${m.name} kommt zurück, ist aber noch verletzt. Gib ihm Futter!`, 'tip'); }
         continue;
       }
-      if (!m.down) m.think(dt, this.time);
-      else m.steer(0, 0, 0, dt);
-      m.physics(dt);
+      if (this.gathering) { this.gatherStep(m, dt); m.physics(dt); }
+      else if (!m.down) { m.think(dt, this.time); m.physics(dt); }
+      else if (fleeStep(this, m, dt)) { this.restMember(m); continue; }
       m.updateVisual(dt, this.time);
     }
     for (const c of [p, ...this.pack]) c.showHurt(isHurt(c));
@@ -1281,7 +1365,10 @@ export class Game {
     if (this.bedtime) {
       this.threats = [];
       updateSleep(this.bedtime, dt);
-    } else this.updateFamily(dt);
+    } else {
+      this.updateFamily(dt);
+      if (this.gathering) this.updateGathering(dt);
+    }
 
     // Wilde Tiere
     for (const c of this.wild) {
@@ -1613,6 +1700,7 @@ void main() {
     if (this.sky) this.sky.position.copy(cam.position);
     if (this.grass) this.grass.update(this.camTarget, this.player ? this.player.pos : this.camTarget, cam);
     cam.updateMatrixWorld();
+    this.frustum.setFromProjectionMatrix(viewMatrix.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     const f = focusUniform.value;
     if (this.mode === 'title') f.set(0, 0, 1);
     else if (this.mode === 'create' && this.preview) f.copy(this.preview.pos).setY(this.preview.pos.y + 0.6).applyMatrix4(cam.matrixWorldInverse);

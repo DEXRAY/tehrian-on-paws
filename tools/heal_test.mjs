@@ -218,7 +218,7 @@ try {
     for (const m of pack) { m.hp = 0; g.packDown(m); }
     step(200);
     g.sleep();
-    step(240);
+    for (let f = 0; f < 60 * 20 && g.mode === 'sleeping'; f++) step(1);
     out.slept = pack.every((m) => !m.down && !m.resting && m.hp === m.maxHp && m.root.visible);
 
     // Steile Kanten: Spieler steht oben, das Rudel unten

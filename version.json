@@ -7,19 +7,20 @@
   "manifest.webmanifest": "d6ca42b7631d",
   "src/audio.js": "8f9b3f67b330",
   "src/boss-sync.js": "06197f298beb",
-  "src/coop-family.js": "bbad8a722927",
+  "src/coop-family.js": "b77c5a0ba1cc",
   "src/coop.js": "a87d292da1a9",
   "src/data.js": "c3e660d715f9",
   "src/decor.js": "ca18e9798449",
   "src/den.js": "11b8363486e5",
   "src/device.js": "90358a795689",
-  "src/entities.js": "b4b1b8cef75d",
+  "src/entities.js": "0b79053b1f85",
   "src/families.js": "db6dc476b6ff",
   "src/farlands.js": "2c7b9c9fb3c2",
+  "src/flight.js": "670eff3d7bab",
   "src/food.js": "c15b41a1133a",
   "src/fur.js": "5045f18d7140",
   "src/fx.js": "03d1a2ba87da",
-  "src/game.js": "f50676d3e547",
+  "src/game.js": "1f6ca3e6e759",
   "src/gfx.js": "2f7b906c226b",
   "src/grass.js": "5748b9d27587",
   "src/input.js": "95d10b19424a",
@@ -67,5 +68,5 @@
   "vendor/three.module.js": "6396ccd61f1f",
   "vendor/trystero.js": "ade3aa933342"
  },
- "version": "20261224-162322"
+ "version": "20261224-175752"
 }

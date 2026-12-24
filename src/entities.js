@@ -47,6 +47,8 @@ export class Creature {
     this.speedNow = 0;
     this.alive = true;
     this.down = false;
+    this.flight = null; // flieht gerade aus dem Kampf (flight.js)
+    this.returning = false; // kommt gerade von außerhalb des Bildes zurück
     this.happy = 0;
     this.crouch = false;
     this.stamina = o.def.tire ?? 4;
@@ -139,7 +141,7 @@ export class Creature {
   }
 
   takeHit(amount, from) {
-    if (!this.alive || this.down || this.sleepPose != null || this.invuln > 0) return false;
+    if (!this.alive || this.down || this.returning || this.sleepPose != null || this.invuln > 0) return false;
     if (this.kind === 'boss' && this.state === 'defeated') return false;
     this.hp -= amount;
     this.flash = 0.2;
@@ -199,7 +201,7 @@ export class Creature {
       move: Math.min(1, this.speedNow / ref),
       time, attack: this.atk, crouch: this.crouch, air: this.air,
       sleep: this.sleepPose, side: this.sleepSide, turn: this.sleepTurn,
-      down: this.down && this.sleepPose == null, hop: this.def.hop,
+      down: this.down && !this.flight && this.sleepPose == null, hop: this.def.hop,
       happy: this.happy > 0, tired: this.sleepPose == null ? this.tired || 0 : 0, fear: this.fear || 0,
     });
     if (this.happy > 0) this.happy -= dt;
@@ -477,7 +479,14 @@ export class Creature {
   thinkPack(dt) {
     const g = this.game, p = g.player;
     if (this.dist(p) > 42 && !p.down) {
-      g.teleportNearPlayer(this);
+      g.fetch(this);
+      return;
+    }
+    // Zurückkehrende laufen erst einmal zum Spieler
+    if (this.returning) {
+      const slot = g.slotPosition(this);
+      this.follow(dt, slot.x, slot.z, p);
+      if (this.dist(p) < 4.5) this.returning = false;
       return;
     }
     // Eine Warnung ruft auch Tiere zurück, die noch kein Ziel haben oder gerade jagen.
@@ -552,7 +561,7 @@ export class Creature {
       if (d < (this.bestD ?? Infinity) - 0.4 || d < 3) { this.bestD = d; this.stuckT = 0; }
       else if (held || this.blockT > 0) this.stuckT = (this.stuckT || 0) + dt;
       else this.bestD = Math.max(this.bestD, d - 2);
-      if (this.stuckT > 1.2) { this.game.teleportNearPlayer(this); this.stuckT = 0; this.bestD = Infinity; }
+      if (this.stuckT > 1.2) { this.game.fetch(this); this.stuckT = 0; this.bestD = Infinity; }
     } else {
       this.steer(0, 0, 0, dt);
       this.heading = turnTowards(this.heading, p.heading, dt * 3);
