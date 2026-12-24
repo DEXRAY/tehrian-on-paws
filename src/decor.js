@@ -656,6 +656,69 @@ const MAKERS = {
     bm(b, -1.7, 6.1, -0.9, 0.1, 6.5, 0.9, 0x6a9a5a);
     return b.geometry(U);
   },
+
+  // --- Silberzinnen ---
+  edelweiss(rnd) {
+    const b = new VoxBuilder();
+    b.fine = true;
+    b.tag = 'sway';
+    for (const [x, z, h] of [[0, 0, 3.4], [2.4, 1.4, 2.6], [-2, 1.8, 2.9], [0.6, -2.4, 2.4]]) {
+      bm(b, x - 0.25, 0, z - 0.25, x + 0.25, h, z + 0.25, 0x9ab08a);
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) bm(b, x + dx * 0.85 - 0.5, h, z + dz * 0.85 - 0.5, x + dx * 0.85 + 0.5, h + 0.4, z + dz * 0.85 + 0.5, 0xf6f8ee);
+      bm(b, x - 0.45, h + 0.1, z - 0.45, x + 0.45, h + 0.75, z + 0.45, 0xffe27a);
+    }
+    bm(b, -1.6, 0, -0.5, 1.6, 0.5, 0.5, 0x8aa87a);
+    return b.geometry(U * 0.8);
+  },
+  gentian(rnd) { return MAKERS.flower(rnd, 0x3a56e8); },
+  alpenrose(rnd) {
+    const b = new VoxBuilder();
+    leafBlob(b, 0, 0, 0, 5.4, 2.4, 5.4, 0x3f7a42, rnd);
+    b.tag = 'ball';
+    for (let i = 0; i < 14; i++) {
+      const a = rnd() * 6.28, y = 0.8 + rnd() * 2.4, r = y > 2.4 ? 1.7 : 2.8;
+      bm(b, Math.cos(a) * r - 0.55, y, Math.sin(a) * r - 0.55, Math.cos(a) * r + 0.55, y + 0.9, Math.sin(a) * r + 0.55, i % 3 ? 0xe8386a : 0xff7a96);
+    }
+    return b.geometry(U);
+  },
+  // Steinmännchen: aufgeschichtete flache Steine als Wegzeichen
+  cairn(rnd) {
+    const b = new VoxBuilder();
+    let y = -0.6;
+    for (const [w, h] of [[2.6, 1.5], [2.1, 1.1], [1.7, 1.2], [1.25, 0.8], [0.85, 1.0], [0.5, 0.7]]) {
+      const ox = (rnd() - 0.5) * 0.5, oz = (rnd() - 0.5) * 0.5, c = darken(0x9aa0aa, 0.82 + rnd() * 0.3);
+      bm(b, ox - w, y, oz - w * 0.8, ox + w, y + h, oz + w * 0.8, c);
+      bm(b, ox - w * 0.8, y + 0.05, oz - w, ox + w * 0.8, y + h - 0.05, oz + w, darken(c, 0.94));
+      y += h;
+    }
+    return b.geometry(U);
+  },
+  // Gipfelzeichen: Fahne auf einem Steinhaufen
+  summitflag(rnd) {
+    const b = new VoxBuilder('voxel');
+    for (const [w, y, h] of [[3.4, -0.8, 1.6], [2.6, 0.8, 1.2], [1.7, 2, 1.1]]) {
+      const c = darken(0x9aa0aa, 0.85 + rnd() * 0.25);
+      bm(b, -w, y, -w * 0.8, w, y + h, w * 0.8, c);
+      bm(b, -w * 0.8, y + 0.05, -w, w * 0.8, y + h - 0.05, w, darken(c, 0.92));
+    }
+    bm(b, -0.35, 2, -0.35, 0.35, 19, 0.35, 0x7a5a3e);
+    bm(b, -0.55, 18.8, -0.55, 0.55, 19.8, 0.55, 0xd8dee8);
+    for (let i = 0; i < 6; i++) bm(b, 0.35 + i * 1.3, 14 + i * 0.32, Math.sin(i * 1.1) * 0.5 - 0.12, 1.65 + i * 1.3, 18.4 - i * 0.32, Math.sin(i * 1.1) * 0.5 + 0.12, i % 2 ? 0xc22c3c : 0xd8384a);
+    return b.geometry(U);
+  },
+  // Felsnadel mit Silberadern und Schneehaube
+  peakstone(rnd) {
+    const b = new VoxBuilder('voxel');
+    const c = 0x7d838f;
+    bm(b, -1.9, -1.4, -1.4, 1.9, 2.2, 1.4, darken(c, 0.86));
+    bm(b, -1.5, 2.2, -1.1, 1.3, 6.2, 1.1, c);
+    bm(b, -1.1, 6.2, -0.8, 0.8, 9.6, 0.8, darken(c, 1.1));
+    bm(b, -0.8, 9.6, -0.55, 0.3, 11.6, 0.55, darken(c, 1.18));
+    for (let i = 0; i < 7; i++) { const y = 0.4 + i * 1.15, x = -1 + rnd() * 1.4, w = y < 2.2 ? 1.45 : y < 6.2 ? 1.15 : 0.85; bm(b, x, y, -w - 0.03, x + 0.5, y + 1.0, w + 0.03, 0xdfe8f6); }
+    bm(b, -0.95, 11.5, -0.7, 0.45, 12.1, 0.7, 0xf6faff);
+    bm(b, 0.7, 6.1, -1.15, 1.4, 6.6, 1.15, 0xf6faff); bm(b, -2, 2.1, -1.5, -1.4, 2.6, 1.5, 0xf6faff);
+    return b.geometry(U);
+  },
 };
 
 // Erzeugt eine Geometrie pro Deko-Typ (deterministisch)
@@ -683,6 +746,8 @@ export const DECOR_INFO = {
   bigleaf: { r: 0 }, orchid: { r: 0 }, ruinblock: { r: 0.8, climb: true, shadow: true },
   beachgrass: { r: 0 }, shell: { r: 0 }, conch: { r: 0 }, starfish: { r: 0 }, seaweed: { r: 0 }, coral: { r: 0.35, over: 0.55, shadow: true },
   driftwood: { r: 0.35, climb: true, shadow: true, long: 0.7 }, sandcastle: { r: 0.8, shadow: true }, shellstone: { r: 0.4, shadow: true },
+  edelweiss: { r: 0 }, gentian: { r: 0 }, alpenrose: { r: 0.5, over: 0.65, shadow: true }, cairn: { r: 0.6, shadow: true },
+  summitflag: { r: 0.8, shadow: true }, peakstone: { r: 0.4, shadow: true },
 };
 
 // ---------------------------------------------------------------------------

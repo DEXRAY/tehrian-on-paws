@@ -2,10 +2,11 @@
 // versetzt gezeichnet. In jeder Schicht bleiben nur die „Haare“ stehen, die so lang sind –
 // so entsteht ein flauschiger Rand mit einzelnen Haarspitzen. Augen und Nase bleiben frei.
 import * as THREE from '../vendor/three.module.js';
-import { NOISE_GLSL } from './materials.js';
+import { NOISE_GLSL, SHINE_GLSL, timeUniform } from './materials.js';
 
-export function furMaterial(shells, len, density) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
+// shine = silbern glänzend (kürzere, glattere Haare)
+export function furMaterial(shells, len, density, shine = false) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: shine ? 0.5 : 0.92, metalness: 0 });
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float gloss;\nattribute float furLen;\nvarying float vGl;\nvarying vec3 vFP;\nvarying float vSh;')
@@ -26,8 +27,11 @@ if (vGl > 0.3) discard;
 float hair = tpNoise3(vFP * ${density.toFixed(1)}) * 0.55 + tpHash13(floor(vFP * ${(density * 2.2).toFixed(1)})) * 0.45;
 if (hair < vSh * 0.92 + 0.06) discard;
 diffuseColor.rgb *= 0.62 + 0.5 * vSh;`);
+    if (!shine) return;
+    sh.uniforms.uTime = timeUniform;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <opaque_fragment>', SHINE_GLSL + '#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => 'fur' + shells;
+  m.customProgramCacheKey = () => 'fur' + shells + (shine ? 'shine' : '');
   return m;
 }
 

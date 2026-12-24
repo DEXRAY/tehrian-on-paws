@@ -104,10 +104,10 @@ try {
   // Zurück im Einzelspiel: eigener Fortschritt
   await a.evaluate(() => __game.coop.leave());
   await all([b, c], () => !__game.coop.active);
-  const solo = (p) => p.evaluate(() => [[1, 2, 3, 4, 5, 6, 7].filter((i) => __game.isBiomeOpen(i)), __game.bosses.map((x) => x.index), __game.foods.length]);
-  assert.deepEqual(await solo(a), [[1, 2, 3, 4, 5, 6], [0, 1, 2, 3, 4, 6, 7], 0]);
-  assert.deepEqual(await solo(b), [[4, 5, 6], [0, 1, 2, 3, 4, 6, 7], 0]);
-  assert.deepEqual(await solo(c), [[], [0, 1, 2, 3, 4, 5, 6, 7], 0]);
+  const solo = (p) => p.evaluate(() => [[1, 2, 3, 4, 5, 6, 7, 8].filter((i) => __game.isBiomeOpen(i)), __game.bosses.map((x) => x.index), __game.foods.length]);
+  assert.deepEqual(await solo(a), [[1, 2, 3, 4, 5, 6], [0, 1, 2, 3, 4, 6, 7, 8], 0]);
+  assert.deepEqual(await solo(b), [[4, 5, 6], [0, 1, 2, 3, 4, 6, 7, 8], 0]);
+  assert.deepEqual(await solo(c), [[], [0, 1, 2, 3, 4, 5, 6, 7, 8], 0]);
   // Solo-Sieg über den Dschungel-König gibt Grün und öffnet den Muschelstrand
   await a.evaluate(() => { const k = __game.bosses.find(x => x.index === 6); __game.player.pos.copy(k.pos); k.takeHit(1e6, __game.player); });
   assert.deepEqual(await a.evaluate(() => [__game.s.bosses[6], __game.isPaletteUnlocked('wolf', 'jungle'), __game.isBiomeOpen(7), __game.foods.length]), [true, true, true, 10]);

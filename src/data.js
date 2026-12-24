@@ -33,7 +33,7 @@ export const PLAYABLE = {
   },
 };
 
-// Fellfarben. unlock = Aufgaben-ID, die die Farbe freischaltet (null = sofort verfügbar)
+// Fellfarben. unlock = Aufgaben-ID, die die Farbe freischaltet (null = sofort verfügbar), shine = glänzt wie Metall
 export const PALETTES = {
   fox: [
     { id: 'red', name: 'Rotfuchs', unlock: null, c: { main: 0xf07a2a, belly: 0xfff4e4, dark: 0x3d2a26, nose: 0x2a1c1c, inner: 0xffe6d2, tip: 0xffffff } },
@@ -47,6 +47,7 @@ export const PALETTES = {
     { id: 'sakura', name: 'Rosafuchs', unlock: 'boss5', c: { main: 0xff8fbe, belly: 0xfff4f8, dark: 0x7a3a52, nose: 0x4a2030, inner: 0xffe0ec, tip: 0xffffff } },
     { id: 'jungle', name: 'Grünfuchs', unlock: 'boss6', c: { main: 0x4fbf4a, belly: 0xeafff0, dark: 0x14503c, nose: 0x0e2c22, inner: 0xc8ffd8, tip: 0xffe07a } },
     { id: 'wine', name: 'Weinrotfuchs', unlock: 'boss7', c: { main: 0x8c1c36, belly: 0xffe9e2, dark: 0x3a0c18, nose: 0x24080f, inner: 0xf0b8bc, tip: 0xffe2cc } },
+    { id: 'chrome', name: 'Glanzsilberfuchs', unlock: 'boss8', c: { main: 0xb9c1ce, belly: 0xf2f6fc, dark: 0x4c5464, nose: 0x1c1f27, inner: 0xe2e8f2, tip: 0xffffff, shine: 1 } },
   ],
   lynx: [
     { id: 'north', name: 'Nordluchs', unlock: null, c: { main: 0xcfa477, belly: 0xfbf1e2, dark: 0x3a2c24, nose: 0xd98a8a, inner: 0xf2dcc4, tip: 0x241c18, spot: 0x8a6040 } },
@@ -58,6 +59,7 @@ export const PALETTES = {
     { id: 'sakura', name: 'Rosaluchs', unlock: 'boss5', c: { main: 0xff96c2, belly: 0xfff6fa, dark: 0x7a3a52, nose: 0xe07898, inner: 0xffe4ee, tip: 0x6a2c44, spot: 0xd06a92 } },
     { id: 'jungle', name: 'Grünluchs', unlock: 'boss6', c: { main: 0x5cc456, belly: 0xecfff2, dark: 0x14503c, nose: 0xf0a0b0, inner: 0xd0ffe0, tip: 0x0e3a2a, spot: 0x1f7a54 } },
     { id: 'wine', name: 'Weinrotluchs', unlock: 'boss7', c: { main: 0x962440, belly: 0xffece6, dark: 0x3a0c18, nose: 0xf0a0a8, inner: 0xf4c4c6, tip: 0x2c0812, spot: 0x5a1024 } },
+    { id: 'chrome', name: 'Glanzsilberluchs', unlock: 'boss8', c: { main: 0xc2c9d5, belly: 0xf6f9fd, dark: 0x4a5160, nose: 0xe0a4ae, inner: 0xe8edf5, tip: 0x2e333f, spot: 0x7a8394, shine: 1 } },
   ],
   wolf: [
     { id: 'grey', name: 'Grauwolf', unlock: null, c: { main: 0x8d929c, belly: 0xeceef2, dark: 0x3c3f48, nose: 0x1c1c22, inner: 0xd8dae0, tip: 0x3c3f48 } },
@@ -70,6 +72,7 @@ export const PALETTES = {
     { id: 'sakura', name: 'Rosawolf', unlock: 'boss5', c: { main: 0xfb88b8, belly: 0xfff2f7, dark: 0x74384e, nose: 0x40202c, inner: 0xffdce8, tip: 0xffffff } },
     { id: 'jungle', name: 'Grünwolf', unlock: 'boss6', c: { main: 0x46ae42, belly: 0xe4fbec, dark: 0x124434, nose: 0x0c241c, inner: 0xc0f4d2, tip: 0xffe07a } },
     { id: 'wine', name: 'Weinrotwolf', unlock: 'boss7', c: { main: 0x7e1a30, belly: 0xf8e2da, dark: 0x340a16, nose: 0x20070e, inner: 0xe8acb0, tip: 0xf6d6c0 } },
+    { id: 'chrome', name: 'Glanzsilberwolf', unlock: 'boss8', c: { main: 0xaeb7c6, belly: 0xeef2f9, dark: 0x434b5b, nose: 0x171a21, inner: 0xdbe2ed, tip: 0xffffff, shine: 1 } },
   ],
 };
 
@@ -315,6 +318,37 @@ export const WILD = {
     c: { main: 0xf6eee6, belly: 0xffffff, dark: 0x4a4650, head: 0xfdf4e2, beak: 0xffa648, pouch: 0xffc890, leg: 0xe88a4a, wing: 0x8a8690 },
     hp: 270, walk: 1.7, run: 7.8, xp: 96, food: 3, detect: 7, behavior: 'grumpy', dmg: 30, aggro: 6, swim: true,
   },
+  // --- Silberzinnen ---
+  marmot: {
+    name: 'Murmeltier', model: 'quad', size: 0.62,
+    params: { bodyW: 6.5, bodyH: 5.5, bodyL: 7.5, legH: 1.8, legW: 1.7, headW: 6.2, headH: 5.4, headL: 5.2, snoutL: 0.9, snoutW: 3.4, snoutH: 2.6, ears: 'round', earH: 1.4, tail: 'short', tailL: 3, cheeks: true },
+    c: { main: 0xa8804e, belly: 0xf0d8a8, dark: 0x4a3426, nose: 0x241a16, inner: 0xd8b088, tip: 0x3a2a20 },
+    hp: 70, walk: 1.9, run: 8.8, xp: 42, food: 1, detect: 10, behavior: 'prey', tire: 3,
+  },
+  chamois: {
+    name: 'Gämse', model: 'quad', size: 0.95,
+    params: { bodyW: 5.5, bodyH: 5.5, bodyL: 9, legH: 6, legW: 1.6, headW: 5.6, headH: 5.4, headL: 6, snoutL: 2.6, snoutW: 3, snoutH: 2.4, ears: 'side', earH: 2.4, tail: 'puff', tailL: 2, horns: 'hook', headPattern: 'badger', pattern: 'socks' },
+    c: { main: 0x9a6a42, belly: 0xf4e4c8, dark: 0x3a2820, nose: 0x1e1612, inner: 0xf6ead4, tip: 0x3a2820, antler: 0x2e2622 },
+    hp: 130, walk: 2.4, run: 11, xp: 62, food: 2, detect: 11, behavior: 'prey', hop: true,
+  },
+  chough: {
+    name: 'Alpendohle', model: 'bird', size: 0.6,
+    params: { bodyW: 5, bodyH: 4.8, bodyL: 7.5, legH: 2, headW: 4.2, headH: 4.2, headL: 4.4, beak: 'long' },
+    c: { main: 0x262a36, belly: 0x2e3342, dark: 0x181b24, head: 0x262a36, beak: 0xffd23a, leg: 0xe8503a, wing: 0x323a50 },
+    hp: 60, walk: 2.1, run: 10.4, xp: 40, food: 1, detect: 11, behavior: 'prey', hop: true,
+  },
+  rockpartridge: {
+    name: 'Steinhuhn', model: 'bird', size: 0.66,
+    params: { bodyW: 6.5, bodyH: 5.8, bodyL: 7.5, legH: 1.8, headW: 4.4, headH: 4.2, headL: 4.2, beak: 'short' },
+    c: { main: 0x9aa4b4, belly: 0xe8d8be, dark: 0x6a4a3a, head: 0xe8e6e2, beak: 0xe23a2e, leg: 0xe2483a, wing: 0x7c8698 },
+    hp: 66, walk: 1.9, run: 9.4, xp: 40, food: 1, detect: 9, behavior: 'prey', zigzag: true,
+  },
+  eagle: {
+    name: 'Steinadler', model: 'bird', size: 1.2,
+    params: { bodyW: 6.5, bodyH: 6.5, bodyL: 9, legH: 2.6, headW: 5, headH: 4.6, headL: 5, beak: 'hook' },
+    c: { main: 0x5a3c26, belly: 0x7a5434, dark: 0x36241a, head: 0xb8843e, beak: 0x3c4048, leg: 0xf2b830, wing: 0x46301f },
+    hp: 320, walk: 1.8, run: 8.4, xp: 112, food: 3, detect: 8, behavior: 'grumpy', dmg: 34, aggro: 6,
+  },
 };
 
 // ---------------------------------------------------------------------------
@@ -371,6 +405,12 @@ export const BOSSES = [
     c: { main: 0xe0281e, belly: 0xffc89a, dark: 0x96140f, claw: 0xf03a26, tip: 0x3a0e0c, eye: 0x1a1420, spot: 0xff7a4a },
     hp: 8700, dmg: 47, tempo: 1.55, regen: 31, families: 3, walk: 2.7, run: 13, xp: 2400, food: 11, level: 17, attacks: ['pincers', 'charge', 'geysers', 'slam', 'sweep', 'tide'], swim: true,
   },
+  {
+    key: 'goat', title: 'Donnerhorn', subtitle: 'König der Silberzinnen', model: 'quad', size: 2.15,
+    params: { bodyW: 9, bodyH: 8, bodyL: 12, legH: 5.6, legW: 2.4, headW: 7, headH: 6.6, headL: 6.6, snoutL: 3.2, snoutW: 4, snoutH: 3, ears: 'side', earH: 3.2, tail: 'puff', tailL: 2, horns: 'ram', beard: true, coat: true, pattern: 'socks' },
+    c: { main: 0xbfc4d0, belly: 0xeceff5, dark: 0x4a4f5c, nose: 0x24262e, inner: 0xe8c8c0, tip: 0xffffff, antler: 0x4a4350, tine: 0xcfd9ea },
+    hp: 9950, dmg: 49, tempo: 1.6, regen: 34, families: 3, walk: 2.9, run: 14, xp: 3100, food: 12, level: 19, attacks: ['butt', 'charge', 'rockfall', 'slam', 'rifts', 'thunder'],
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -417,6 +457,11 @@ export const BIOMES = [
     ground: [0xf4deaa, 0xf0d8a0, 0xf8e4b4, 0xecd298, 0xf6e0ae], side: 0xd2ac74,
     fog: 0xcfeef6, spawns: [['shorecrab', 4.5], ['seabream', 3.5], ['redmullet', 2.5], ['seagull', 4], ['hermitcrab', 2], ['pelican', 1.2]], pop: 34,
   },
+  {
+    id: 'mountain', name: 'Silberzinnen', icon: '⛰️',
+    ground: [0x86bc62, 0x7eb45c, 0x90c46a, 0x7aae58, 0x8ac066], side: 0x8a8f99,
+    fog: 0xdbe8f4, spawns: [['marmot', 4.5], ['chamois', 3], ['chough', 3.5], ['rockpartridge', 3.5], ['eagle', 1.3]], pop: 32,
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -442,7 +487,8 @@ export const QUESTS = [
   { id: 'boss4', title: 'Hüter der Lande', desc: 'Besiege Frostpranke auf den Frostgipfeln.', type: 'boss', target: 4, n: 1, xp: 0, reward: 'Goldfell für alle Tiere, Weg in den Kirschblütengarten' },
   { id: 'boss5', title: 'Alter Hüter', desc: 'Besiege Moospanzer im Kirschblütengarten.', type: 'boss', target: 5, n: 1, xp: 0, reward: 'Fellfarbe Rosa für alle Tiere, Weg in den Lianendschungel' },
   { id: 'boss6', title: 'Herz des Dschungels', desc: 'Besiege Schattenpranke im Lianendschungel.', type: 'boss', target: 6, n: 1, xp: 0, reward: 'Fellfarbe Grün für alle Tiere, Weg zum Muschelstrand' },
-  { id: 'boss7', title: 'Krone der Gezeiten', desc: 'Besiege Rotschere am Muschelstrand.', type: 'boss', target: 7, n: 1, xp: 0, reward: 'Fellfarbe Weinrot für alle Tiere' },
+  { id: 'boss7', title: 'Krone der Gezeiten', desc: 'Besiege Rotschere am Muschelstrand.', type: 'boss', target: 7, n: 1, xp: 0, reward: 'Fellfarbe Weinrot für alle Tiere, Weg zu den Silberzinnen' },
+  { id: 'boss8', title: 'Dach der Welt', desc: 'Besiege Donnerhorn auf dem Gipfel der Silberzinnen.', type: 'boss', target: 8, n: 1, xp: 0, reward: 'Fellfarbe Glanzsilber für alle Tiere' },
 ];
 
 export const KID_NAMES = ['Flocke', 'Tapsi', 'Krümel', 'Pünktchen', 'Wuschel', 'Funke', 'Moos', 'Beere', 'Nebel', 'Kiesel', 'Sternchen', 'Zimt', 'Hummel', 'Knopf', 'Wolke', 'Eichel', 'Pfötchen', 'Socke'];
@@ -451,7 +497,7 @@ export const PARTNER_NAMES = ['Luna', 'Rubin', 'Ronja', 'Bodo', 'Mira', 'Fenja',
 // Gleiche Schadensberechnung für lokale Angriffe und die Anfragen der Gäste.
 // Ist Gebiet b offen, wenn diese Könige besiegt sind? Es öffnet sich mit dem Sieg über den vorherigen König.
 // Im Koop kann man Könige außer der Reihe besiegen. Damit nichts unerreichbar bleibt, sind dann auch das
-// Gebiet des besiegten Königs und der Weg dorthin offen (Frostgipfel → Kirschblütengarten → Dschungel → Strand).
+// Gebiet des besiegten Königs und der Weg dorthin offen (Frostgipfel → Kirschblütengarten → Dschungel → Strand → Silberzinnen).
 export function areaOpen(beaten, b) {
   if (b === 0 || beaten[b - 1] || beaten[b]) return true;
   return b >= 4 && b + 1 < BOSSES.length && areaOpen(beaten, b + 1);

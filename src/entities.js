@@ -4,6 +4,8 @@ import { createRig, animateRig } from './models.js';
 import { creatureMaterial } from './materials.js';
 import { GFX } from './gfx.js';
 import { biomeAt, edgeDist, WATER_Y } from './world.js';
+import { MOUNTAIN } from './farlands.js';
+import { STEP } from './mountain.js';
 import { LOW_DETAIL } from './device.js';
 import { turnTowards, angleDiff } from './util.js';
 import { MOVES, HEAVY_PAUSE, inZones, buildZones, packZones, unpackZones } from './moves.js';
@@ -19,7 +21,7 @@ export class Creature {
     this.def = o.def;
     this.colors = o.colors;
     this.size = o.size ?? o.def.size;
-    this.material = creatureMaterial(o.kind !== 'player' && o.kind !== 'preview');
+    this.material = creatureMaterial(o.kind !== 'player' && o.kind !== 'preview', !!o.colors.shine);
     this.rig = createRig(o.def.model, o.def.params, o.colors, this.size, { crown: o.crown, material: this.material, tongue: o.kind === 'player' });
     this.root = this.rig.root;
     game.scene.add(this.root);
@@ -94,6 +96,12 @@ export class Creature {
     const h = w.heightAt(x, z);
     const cur = this.air ? this.pos.y : Math.max(w.heightAt(this.pos.x, this.pos.z), this.perch ? this.pos.y : -Infinity);
     if (h - cur > (this.air ? 0.35 : 1.01)) return false;
+    if (this.air) {
+      // Mitten in einer Felswand kann man von unten nicht landen, sonst käme man Sprung für Sprung hinauf
+      if (h > w.heightAt(this.pos.x, this.pos.z) && h - cur > -1.2 && !w.canStand(x, z)) return false;
+      // Im weichen Gelände steht man am Fuß der Wand schon höher, für den Sprung zählt trotzdem der Boden davor
+      if (this.kind === 'player' && h - this.base > 2 && biomeAt(x, z) === MOUNTAIN) return false;
+    } else if (!this.perch && this.steep(x, z)) return false;
     if (this.kind === 'wild' || this.kind === 'boss' || this.kind === 'stranger' || this.kind === 'baby') {
       if (biomeAt(x, z) !== this.home) return false;
       if (this.def.aquatic && !w.isSwimmable(x, z)) return false; // Fische bleiben im Wasser
@@ -105,6 +113,18 @@ export class Creature {
       if (!this.game.isBiomeOpen(biomeAt(x, z)) || !this.game.isBiomeOpen(biomeAt(px, pz))) return false;
     }
     return true;
+  }
+
+  // An den Felswänden der Silberzinnen bleibt man stehen, statt hinauf- oder hinunterzurutschen. Springen geht.
+  // Wer doch einmal mitten in einer Wand landet, darf hinunterrutschen.
+  steep(x, z) {
+    if (x > -100 || biomeAt(x, z) !== MOUNTAIN) return false;
+    const w = this.game.world, from = w.heightAt(this.pos.x, this.pos.z), now = w.groundAt(this.pos.x, this.pos.z);
+    const tile = w.heightAt(x, z), to = w.groundAt(x, z);
+    // Im weichen Gelände ist der Rand einer Kachel schon schräg: nur zählen, wenn es wirklich steil weitergeht
+    const slope = (to - now) / (Math.hypot(x - this.pos.x, z - this.pos.z) || 1);
+    if (tile - from > STEP || (to - from > STEP && slope > STEP)) return true;
+    return (from - tile > STEP || (from - to > STEP && slope < -STEP)) && w.canStand(this.pos.x, this.pos.z);
   }
 
   physics(dt) {
@@ -141,6 +161,7 @@ export class Creature {
       if (s.h > ground) { ground = s.h; perch = s.prop; }
     }
     this.inWater = !perch && w.heightAt(this.pos.x, this.pos.z) < WATER_Y;
+    if (!this.air) this.base = perch ? this.pos.y : w.heightAt(this.pos.x, this.pos.z); // von hier springt es ab
     if (this.air) {
       this.vy -= 28 * dt;
       this.pos.y += this.vy * dt;
@@ -222,6 +243,11 @@ export class Creature {
   }
 
   updateVisual(dt, time) {
+    // Silbernes Fell funkelt ab und zu
+    if (this.colors.shine && this.root.visible && this.sleepPose == null && Math.random() < dt * 2.2) {
+      const a = Math.random() * 6.28, r = this.rig.length * 0.3;
+      this.game.fx.spawn(this.pos.x + Math.sin(a) * r, this.pos.y + this.rig.height * (0.35 + Math.random() * 0.45), this.pos.z + Math.cos(a) * r, { color: 0xffffff, spread: 0.15, vy: 0.25, gravity: 0, size: 0.05, life: 0.45 });
+    }
     if (this.atkT > 0) {
       this.atkT -= dt;
       this.atk = Math.sin(Math.max(0, this.atkT) / 0.28 * Math.PI);
@@ -524,7 +550,8 @@ export class Creature {
     }
     // Eine Warnung ruft auch Tiere zurück, die noch kein Ziel haben oder gerade jagen.
     const T = g.engagedBoss?.attacking ? g.engagedBoss : g.packTarget || g.engagedBoss;
-    const ready = T?.alive && !T.down && !p.down;
+    // Beute auf einer anderen Terrasse ist nicht zu erreichen
+    const ready = T?.alive && !T.down && !p.down && (T.air || Math.abs(T.pos.y - this.pos.y) < 3.5);
     if (ready && T.kind === 'boss' && T.attacking) {
       this.windup = 0;
       const area = T.areaAttack();
@@ -571,12 +598,16 @@ export class Creature {
 
   // Dem Spieler folgen, auch Kanten hinauf
   follow(dt, x, z, p) {
+    // Am Berg nicht geradewegs gegen die Felswand, sondern in der Spur des Spielers
+    this.wallT = this.blocked ? 1.5 : Math.max(0, (this.wallT || 0) - dt);
+    const step = this.game.trackStep(this);
+    if (step) [x, z] = step;
     const dx = x - this.pos.x, dz = z - this.pos.z, d = Math.hypot(dx, dz);
     let speed = 0;
-    if (d > 6) speed = p.runSpeed * 1.08;
+    if (d > 6 || step) speed = p.runSpeed * 1.08;
     else if (d > 1.0) speed = Math.max(p.speedNow * 1.05, Math.min(p.walkSpeed, d * 2.2));
     if (speed > 0) {
-      const leapt = this.leap(dx, dz);
+      const leapt = this.leap(dx, dz, !!step);
       // Baumstämme und Felsen schieben nur weg, darum zählt auch die wirklich gelaufene Strecke
       const moved = Math.hypot(this.pos.x - (this.lastX ?? x), this.pos.z - (this.lastZ ?? z));
       const held = this.blocked || moved < this.speedNow * dt * 0.4;
@@ -591,7 +622,7 @@ export class Creature {
       }
       this.steer(ax, az, speed, dt, 10);
       // Kommt es trotzdem nicht näher, holt es der Spieler zu sich
-      if (d < (this.bestD ?? Infinity) - 0.4 || d < 3) { this.bestD = d; this.stuckT = 0; }
+      if (d < (this.bestD ?? Infinity) - 0.4 || d < (step ? 0.8 : 3)) { this.bestD = d; this.stuckT = 0; }
       else if (held || this.blockT > 0) this.stuckT = (this.stuckT || 0) + dt;
       else this.bestD = Math.max(this.bestD, d - 2);
       if (this.stuckT > 1.2) { this.game.fetch(this); this.stuckT = 0; this.bestD = Infinity; }
@@ -602,7 +633,8 @@ export class Creature {
   }
 
   // Versperrt eine Kante den Weg in diese Richtung, darüberspringen. Gibt zurück, ob das Tier springt.
-  leap(dx, dz) {
+  // tracking: es folgt am Berg der Spur des Spielers.
+  leap(dx, dz, tracking = false) {
     if (this.air) return true;
     const d = Math.hypot(dx, dz), b = this.bump;
     if (d < 0.5) return false;
@@ -616,9 +648,16 @@ export class Creature {
     }
     if (!this.blocked) return false;
     const w = this.game.world, here = w.heightAt(this.pos.x, this.pos.z);
+    // Der Spieler ist eine Felswand hinuntergesprungen: hinterher. Kleine Stufen hinunter springt das Rudel immer
+    const ax = this.pos.x + dx / d * 0.6, az = this.pos.z + dz / d * 0.6, drop = here - w.heightAt(ax, az);
+    if ((drop > 0 && drop < 1.6 && biomeAt(ax, az) === MOUNTAIN && (tracking || w.canStand(ax, az))) || (this.steep(ax, az) && this.game.player.pos.y < this.pos.y - 2)) {
+      this.vy = 6;
+      this.air = true;
+      return true;
+    }
     let top = here;
     for (const s of [0.5, 1]) top = Math.max(top, w.heightAt(this.pos.x + dx / d * s, this.pos.z + dz / d * s));
-    if (top - here <= 1.01 || top - here > LEAP) return false;
+    if (top - here <= (biomeAt(this.pos.x, this.pos.z) === MOUNTAIN ? STEP : 1.01) || top - here > LEAP) return false;
     if (!this.game.isBiomeOpen(biomeAt(this.pos.x + dx / d * 1.6, this.pos.z + dz / d * 1.6))) return false;
     this.vy = Math.sqrt(2 * 28 * (top - this.pos.y + 0.7));
     this.air = true;
@@ -758,11 +797,17 @@ export class Boss extends Creature {
   }
 
   inArena(p, range = 24) {
-    return Math.hypot(p.pos.x - this.arena.x, p.pos.z - this.arena.z) < range;
+    return Math.hypot(p.pos.x - this.arena.x, p.pos.z - this.arena.z) < range && this.reaches(p);
+  }
+
+  // Auf dem Gipfel zählt nur, wer auch oben ist. Mitspieler melden keine Höhe, darum zählt der Boden unter ihnen.
+  reaches(p) {
+    return this.index !== MOUNTAIN || this.game.world.heightAt(p.pos.x, p.pos.z) > this.arena.h - 3;
   }
 
   think(dt, players, threats, waiting) {
     const g = this.game, a = this.arena;
+    threats = threats.filter((t) => this.reaches(t));
     const p = this.nearestThreat(t => this.inArena(t) ? Infinity : 0, players);
     const homeD = Math.hypot(this.pos.x - a.x, this.pos.z - a.z);
 

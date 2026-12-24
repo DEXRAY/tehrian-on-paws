@@ -833,10 +833,12 @@ export function makeRealDecor(type, seed = 1) {
     case 'banana': geo = makeBanana(seed); break;
     case 'bigleaf': geo = makeBigleaf(seed); break;
     case 'petals': geo = makePetals(seed); break;
-    case 'azalea': geo = makeAzalea(seed); break;
+    case 'edelweiss': geo = makeFlowers('flowerWhite', seed); break;
+    case 'gentian': geo = makeFlowers('flowerBlue', seed); break;
+    case 'azalea': case 'alpenrose': geo = makeAzalea(seed); break;
     case 'orchid': geo = makeFlowers(type, seed); break;
     // behauene Steine: Grundform wie in der Pixel-Grafik, aber mit Steinstruktur
-    case 'pathstone': case 'lantern': case 'fallenlantern': case 'ruinblock': case 'ruinpillar': case 'shellstone':
+    case 'pathstone': case 'lantern': case 'fallenlantern': case 'ruinblock': case 'ruinpillar': case 'shellstone': case 'cairn': case 'summitflag': case 'peakstone':
       return { geo: makeDecorGeometry(type, seed), mat: M.rock };
     case 'pine': geo = makePine(seed); break;
     case 'snowpine': geo = makePine(seed, 0.85); break;

@@ -13,10 +13,11 @@ import { OccluderGrid } from './seethrough.js';
 import { realTerrainMaterial } from './realmat.js';
 import { makeRealCave, caveLights, caveGlow, makeRealNest, makeRealDecor, makeRealBerries, realMaterials, makeRealLuckyShroom } from './realdecor.js';
 import {
-  GARDEN, JUNGLE, BEACH, FAR_CAVES, FAR_ARENAS, PATHS, bridges, structures, lanterns, waterfalls, Decks,
-  shoreDist, cliffHeight, farReserved, structureDist, buildStructure, bridgeGeometry, makeWaterfall, polar,
+  GARDEN, JUNGLE, BEACH, MOUNTAIN, FAR_CAVES, FAR_ARENAS, PATHS, bridges, structures, lanterns, waterfalls, Decks,
+  shoreDist, cliffHeight, farReserved, structureDist, buildStructure, buildRopes, bridgeGeometry, makeWaterfall, polar,
 } from './farlands.js';
 import { rockDist, deepDist, beachDist, beachHeight, inBay, EAST, WEST, SEA_FLOOR } from './coast.js';
+import { massif, snowAt, PEAK, PEAK_Y, STEP, TRAIL } from './mountain.js';
 import { Shore } from './shore.js';
 import { Props, surfaceOf, discOf, FOOTING } from './props.js';
 
@@ -42,8 +43,8 @@ function sectorWobble(r) {
 export function ringRadius(th) {
   return INNER_R + 1.4 * Math.sin(th * 9 + 1);
 }
-// Die fernen Gebiete liegen im Norden, Osten und Süden: Abstand zu den Enden dieses Bogens (negativ = dahinter)
-const ringArc = (a, r) => (3 * Q - Math.abs(a)) * r;
+// Im Westen liegen die Silberzinnen: Abstand zu den Grenzen dieses Viertels (positiv = darin)
+const westArc = (a, r) => (Math.abs(a) - 3 * Q) * r;
 function normAngle(a) {
   while (a > Math.PI) a -= Math.PI * 2;
   while (a <= -Math.PI) a += Math.PI * 2;
@@ -72,13 +73,13 @@ export function edgeDist(x, z) {
 }
 
 // Welches Biom liegt an Position x/z?
-// (0 Wiese in der Mitte, 1 Wald, 2 Sumpf, 3 Wüste, 4 Schnee, außen: 5 Kirschblütengarten, 6 Dschungel, 7 Strand)
+// (0 Wiese in der Mitte, 1 Wald, 2 Sumpf, 3 Wüste, 4 Schnee, außen: 5 Kirschblütengarten, 6 Dschungel, 7 Strand, 8 Silberzinnen)
 export function biomeAt(x, z) {
   const r = Math.hypot(x, z);
   const th = Math.atan2(-z, x);
   if (r < forestRadius(th)) return 0;
   const a = normAngle(th - sectorWobble(r));
-  if (r > ringRadius(th) && ringArc(a, r) > 0) return a >= Q ? GARDEN : a >= EAST ? JUNGLE : BEACH;
+  if (r > ringRadius(th)) return westArc(a, r) >= 0 ? MOUNTAIN : a >= Q ? GARDEN : a >= EAST ? JUNGLE : BEACH;
   if (a >= -Q && a < Q) return 1;
   if (a >= -3 * Q && a < -Q) return 2;
   if (a >= Q && a < 3 * Q) return 4;
@@ -104,24 +105,27 @@ function biomeWeights(x, z, out) {
   let wr = 0;
   if (r > INNER_R - 12) {
     const rr = ringRadius(th);
-    wr = smoothstep(rr - 8, rr + 6, r) * smoothstep(-6, 6, ringArc(a, r));
+    wr = smoothstep(rr - 8, rr + 6, r);
   }
   for (let k = 1; k <= 4; k++) out[k] = sum > 0 ? (out[k] / sum) * (1 - wf) * (1 - wr) : 0;
   const g = wr > 0 ? smoothstep(-6, 6, (a - Q) * r) : 0, sea = wr > 0 ? smoothstep(-6, 6, (EAST - a) * r) : 0;
-  out[GARDEN] = wr * g;
-  out[JUNGLE] = wr * (1 - g) * (1 - sea);
-  out[BEACH] = wr * sea;
+  const m = wr > 0 ? smoothstep(-6, 6, westArc(a, r)) : 0, rest = wr * (1 - m);
+  out[GARDEN] = rest * g;
+  out[JUNGLE] = rest * (1 - g) * (1 - sea);
+  out[BEACH] = rest * sea;
+  out[MOUNTAIN] = wr * m;
   return out;
 }
 
 const noWeights = () => BIOMES.map(() => 0);
 // Realistischer Boden: Anteile der fünf Bodenarten (Wiese, Wald, Sumpf, Sand, Schnee) je Gebiet
-const SURF = [[1, 0, 0, 0, 0], [0, 1, 0, 0, 0], [0, 0, 1, 0, 0], [0, 0, 0, 1, 0], [0, 0, 0, 0, 1], [0.75, 0.25, 0, 0, 0], [0.1, 0.5, 0.4, 0, 0], [0, 0, 0, 1, 0]];
-const GRASS_DENS = [1.0, 0.8, 0.85, 0.14, 0, 0.9, 0.85, 0.05];
+const SURF = [[1, 0, 0, 0, 0], [0, 1, 0, 0, 0], [0, 0, 1, 0, 0], [0, 0, 0, 1, 0], [0, 0, 0, 0, 1], [0.75, 0.25, 0, 0, 0], [0.1, 0.5, 0.4, 0, 0], [0, 0, 0, 1, 0], [0.85, 0.15, 0, 0, 0]];
+const GRASS_DENS = [1.0, 0.8, 0.85, 0.14, 0, 0.9, 0.85, 0.05, 0.8];
 
 const tmpC = new THREE.Color();
 const deepColor = new THREE.Color(0x1c4f78);
 const seaRock = new THREE.Color(0x857868);
+const snowC = new THREE.Color(0xf4f8fd), screeC = new THREE.Color(0x9aa08a), alpRock = new THREE.Color(0x868b95);
 
 export class World {
   constructor(scene, seed, opts = {}) {
@@ -147,6 +151,7 @@ export class World {
     this.waterfalls = waterfalls;
     this.farPath = new Uint8Array(N * N); // Pfade der fernen Gebiete
     this.land = new Uint8Array(N * N); // 1 = Gelände, 0 = außerhalb der Welt
+    this.footing = new Uint8Array(N * N); // Silberzinnen: 1 = zu Fuß erreichbar (nicht auf den Zacken)
     this.gates = [];
     this.caves = [];
     this.arenas = [];
@@ -203,12 +208,17 @@ export class World {
     // Startlichtung flach halten
     const c = 1 - smoothstep(6, 18, r);
     h = h * (1 - c) + 1.5 * c;
-    const wf = w[GARDEN] + w[JUNGLE], { rock, deep, shore } = borders(x, z);
+    const wf = w[GARDEN] + w[JUNGLE] + w[MOUNTAIN], { rock, deep, shore } = borders(x, z);
     if (wf > 0.001) {
-      // Garten: sanft gewellt. Dschungel: buckliges Gelände. Dazu angelegte Teiche und Bäche.
+      // Garten: sanft gewellt. Dschungel: buckliges Gelände. Silberzinnen: grüne Täler und der Berg.
+      // Dazu angelegte Teiche und Bäche.
       let hf = 0;
       if (w[GARDEN] > 0.001) hf += w[GARDEN] * Math.max(0.95, 1.6 + (fbm(x * 0.03, z * 0.03) - 0.5) * 3);
       if (w[JUNGLE] > 0.001) hf += w[JUNGLE] * Math.max(0.95, 2.2 + (fbm(x * 0.045, z * 0.045) - 0.5) * 6);
+      if (w[MOUNTAIN] > 0.001) {
+        const valley = Math.max(0.95, 1.9 + (fbm(x * 0.035, z * 0.035) - 0.5) * 3.6 + 2.4 * smoothstep(182, 203, r));
+        hf += w[MOUNTAIN] * massif(x, z, valley, noise(x * 0.21 + 40, z * 0.21));
+      }
       const t = 1 - smoothstep(-0.8, 3, shoreDist(x, z));
       h += hf + (wf * (WATER_Y - 0.75) - hf) * t;
     }
@@ -219,7 +229,8 @@ export class World {
     } else if (deep < 6) h += (SEA_FLOOR - h) * smoothstep(1, -6, deep); // Außenseite der Felsen neben dem Strand
     // Steilwand am Weltrand
     if (rock < 3) {
-      h += (3 - rock) * 1.3;
+      h += (3 - rock) * (1.3 + 1.1 * w[MOUNTAIN]);
+      if (w[MOUNTAIN] > 0.3) h += (noise(x * 0.17, z * 0.17) - 0.4) * 9 * w[MOUNTAIN] * smoothstep(2, -5, rock);
       if (w[BEACH] > 0.3 || deep < 6) h += (noise(x * 0.23, z * 0.23) - 0.5) * 5 * smoothstep(2.5, -2, rock);
     }
     return wf > 0.5 ? Math.max(h, cliffHeight(x, z)) : h;
@@ -258,10 +269,11 @@ export class World {
   }
 
   _planPaths() {
-    for (const { pts } of PATHS) {
+    for (const { pts, wide } of PATHS) {
+      const w = wide ? 1.9 : 1.45;
       for (const [x, z] of pts) {
-        for (let j = Math.floor(z - 1.5); j <= z + 1.5; j++) for (let i = Math.floor(x - 1.5); i <= x + 1.5; i++) {
-          if (Math.hypot(i + 0.5 - x, j + 0.5 - z) < 1.45) this.farPath[(j + EXT) * N + i + EXT] = 1;
+        for (let j = Math.floor(z - 2); j <= z + 2; j++) for (let i = Math.floor(x - 2); i <= x + 2; i++) {
+          if (Math.hypot(i + 0.5 - x, j + 0.5 - z) < w) this.farPath[(j + EXT) * N + i + EXT] = 1;
         }
       }
     }
@@ -308,24 +320,51 @@ export class World {
         h = Math.round(h * 2) / 2;
         h = Math.max(h, floor);
         this.heights[j * N + i] = h;
-        this.colors[j * N + i] = this._tileColor(x, z, h, w, i, j, rock);
-        const dom = w.indexOf(Math.max(...w));
+        const dom = w.indexOf(Math.max(...w)), snow = dom === MOUNTAIN ? snowAt(h, this.noise.noise(x * 0.12 + 9, z * 0.12)) : 0;
+        this.colors[j * N + i] = this._tileColor(x, z, h, w, i, j, rock, snow);
         this.dom[j * N + i] = dom;
         if (this.real) {
           const o = (j * N + i) * 8, rw = this.raw[j * N + i];
           for (let k = 0; k < BIOMES.length; k++) if (w[k] > 0) for (let q = 0; q < 5; q++) this.surf[o + q] += w[k] * SURF[k][q];
-          this.surf[o + 5] = this.onPath(x, z) ? (dom === BEACH ? 0.45 : 1) : 0;
+          for (let q = 0; q < 5; q++) this.surf[o + q] += ((q === 4 ? 1 : 0) - this.surf[o + q]) * snow;
+          this.surf[o + 5] = this.onPath(x, z) ? (dom === BEACH ? 0.45 : 1 - 0.35 * snow) : 0;
           // Am Strand bleibt der Sand auch unter Wasser hell, nur der Saum ist feucht
           this.surf[o + 6] = dom === BEACH ? 0.42 * smoothstep(-5, -1, shore) * smoothstep(4, 1, shore) : rw <= WATER_Y + 0.28 ? 1 : 0;
           this.surf[o + 7] = (dom === 3 && h > 5) || (dom === BEACH && rock < 2.5) ? 1 : 0;
         }
-        let dn = GRASS_DENS[dom];
+        let dn = GRASS_DENS[dom] * (1 - snow);
         if (h <= WATER_Y + 0.15 || (dom === 3 && h > 5) || (dom >= GARDEN && Math.min(rock, deep) < 1.5) || (dom === BEACH && shore < 9)) dn = 0;
         else if (this.onPath(x, z)) dn *= 0.08;
         this.dens[j * N + i] = Math.round(dn * 255);
       }
     }
     if (this.smooth) this._buildCorners();
+    this._findFooting();
+  }
+
+  // Vom Fuß der Serpentinen aus alles suchen, was man in den Silberzinnen gehend erreicht und wieder verlassen kann
+  _findFooting() {
+    const at = (x, z) => Math.floor(z + EXT) * N + Math.floor(x + EXT), todo = [at(...TRAIL[0])];
+    this.footing[todo[0]] = 1;
+    while (todo.length) {
+      const k = todo.pop();
+      for (const o of [k - 1, k + 1, k - N, k + N]) {
+        if (this.footing[o] || !this.land[o] || Math.abs(this.heights[o] - this.heights[k]) > STEP) continue;
+        const x = o % N - EXT + 0.5, z = Math.floor(o / N) - EXT + 0.5;
+        if (biomeAt(x, z) !== MOUNTAIN || edgeDist(x, z) < 3) continue;
+        this.footing[o] = 1;
+        todo.push(o);
+      }
+    }
+    // Kein Gras an Felswänden
+    for (let k = N; k < N * N - N; k++) {
+      if (this.dom[k] === MOUNTAIN && [1, -1, N, -N].some((o) => Math.abs(this.heights[k + o] - this.heights[k]) > 1.3)) this.dens[k] = 0;
+    }
+  }
+
+  // Gehend erreichbar? Außerhalb der Silberzinnen gilt das überall
+  canStand(x, z) {
+    return biomeAt(x, z) !== MOUNTAIN || this.footing[Math.floor(z + EXT) * N + Math.floor(x + EXT)] === 1;
   }
 
   // Eckhöhen und -farben für das weiche Gelände (Mittel der vier angrenzenden Felder)
@@ -378,7 +417,7 @@ export class World {
     return false;
   }
 
-  _tileColor(x, z, h, w, i, j, rock) {
+  _tileColor(x, z, h, w, i, j, rock, snow = 0) {
     const rh = hash2(i, j, this.seed);
     let r = 0, g = 0, b = 0;
     for (let k = 0; k < w.length; k++) {
@@ -399,9 +438,15 @@ export class World {
     } else if (dom === 3 && h > 5) {
       tmpC.setHex(rh < 0.5 ? 0xd88a52 : 0xe09a5e);
     } else if (this.onPath(x, z)) {
-      tmpC.setHex(dom === 4 ? (rh < 0.5 ? 0xd6dce8 : 0xcad2e0) : dom === 3 ? 0xe4b878 : dom === GARDEN ? (rh < 0.5 ? 0xc4baa4 : 0xb8ae98) : dom === JUNGLE ? (rh < 0.5 ? 0x8a6a48 : 0x7e6040) : dom === BEACH ? (rh < 0.5 ? 0xdcbc84 : 0xd4b47c) : (rh < 0.5 ? 0xc8a070 : 0xbc9464));
+      tmpC.setHex(dom === 4 ? (rh < 0.5 ? 0xd6dce8 : 0xcad2e0) : dom === 3 ? 0xe4b878 : dom === GARDEN ? (rh < 0.5 ? 0xc4baa4 : 0xb8ae98) : dom === JUNGLE ? (rh < 0.5 ? 0x8a6a48 : 0x7e6040) : dom === BEACH ? (rh < 0.5 ? 0xdcbc84 : 0xd4b47c) : dom === MOUNTAIN ? (rh < 0.5 ? 0xb9ad98 : 0xaba08c) : (rh < 0.5 ? 0xc8a070 : 0xbc9464));
     } else if (dom === 0 && rh > 0.93) {
       tmpC.multiplyScalar(0.9);
+    }
+    if (dom === MOUNTAIN && h > WATER_Y + 0.2) {
+      // Almwiese, darüber karger Boden, ganz oben Schnee. Der Pfad bleibt als Spur im Schnee sichtbar
+      const path = this.onPath(x, z);
+      if (!path) tmpC.lerp(screeC, 0.7 * smoothstep(5, 12, h));
+      tmpC.lerp(snowC, snow * (path ? 0.45 : 1));
     }
     const jitter = 0.96 + hash2(i + 7, j - 3, this.seed) * 0.08;
     tmpC.multiplyScalar(jitter);
@@ -547,7 +592,7 @@ export class World {
         const t = smoothstep(0.18, 0.45, slope);
         if (t > 0) {
           const dom = this.dom[Math.min(N - 1, j) * N + Math.min(N - 1, i)];
-          const rc = dom === 4 ? c.setHex(0x8d96a6) : dom === BEACH ? (H[k] > 2.8 ? seaRock : c.setRGB(r, g, b)) : rock[dom];
+          const rc = dom === 4 ? c.setHex(0x8d96a6) : dom === BEACH ? (H[k] > 2.8 ? seaRock : c.setRGB(r, g, b)) : dom === MOUNTAIN ? c.copy(alpRock).lerp(snowC, 0.85 * snowAt((H[k] - 14) * 0.6, this.noise.noise(H[k] * 0.35, k * 0.11))) : rock[dom];
           r += (rc.r - r) * t; g += (rc.g - g) * t; b += (rc.b - b) * t;
         }
         cc[k * 3] = r; cc[k * 3 + 1] = g; cc[k * 3 + 2] = b;
@@ -831,6 +876,7 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
       }
     }
     this._plantBeach(add, mulberry32(this.seed + 57));
+    this._plantMountain(add, mulberry32(this.seed + 83));
     // Trittsteine auf den Gartenpfaden und alte Steinlaternen
     for (const { stones, pts } of PATHS) {
       if (!stones) continue;
@@ -942,6 +988,33 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
     }
   }
 
+  // Silberzinnen: Tannen und Blumenwiesen in den Tälern, Edelweiß und Fels an den Kehren, oben verschneite Tannen
+  _plantMountain(add, rnd) {
+    const STEP = 2;
+    for (let gz = -EXT; gz < EXT; gz += STEP) for (let gx = -EXT; gx < -96; gx += STEP) {
+      const x = gx + rnd() * STEP, z = gz + rnd() * STEP, rr = rnd(), kind = rnd(), rot = rnd() * 6.28, s = rnd();
+      if (biomeAt(x, z) !== MOUNTAIN || edgeDist(x, z) < 2.5 || !this.canStand(x, z)) continue;
+      const h = this.heightAt(x, z), put = (table, size = 0.8 + s * 0.45) => add(weightedPick(table, kind), x, z, h, rot, size);
+      if (h < WATER_Y) { if (rr < 0.05) put([['reed', 1], ['rock', 0.5]]); continue; }
+      if (this._reserved(x, z)) continue;
+      // nicht an oder auf Felskanten
+      if ([[1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]].some(([a, b]) => Math.abs(this.heightAt(x + a, z + b) - h) > 1.3)) continue;
+      const flank = -x > 155 && z > -72 && z < 29 && h > 3; // am Berg selbst bleibt der Weg frei von Bäumen
+      const n = this.noise2.fbm(x * 0.05, z * 0.05, 3);
+      if (flank) {
+        if (h >= PEAK_Y - 0.5) {
+          const rim = Math.hypot(-x - PEAK.u, z - PEAK.z) > PEAK.r - 4;
+          if (rr < (rim ? 0.3 : 0.08)) put([['icerock', 1], ['rock', 1], ['snowbush', 1.4], ['snowpine', rim && -x > PEAK.u ? 1.6 : 0], ['cairn', 0.3]]);
+        } else if (rr < 0.34) put(h > 14 ? [['icerock', 1], ['rock', 1.2], ['snowbush', 1], ['edelweiss', 1.4]] : [['edelweiss', 2.4], ['gentian', 2.2], ['alpenrose', 0.8], ['rock', 1.1], ['mossrock', 0.6], ['grass', 2], ['drybush', 0.4]]);
+      } else if (rr < (n > 0.5 ? 0.085 : 0.016)) add('pine', x, z, h, rot, 0.85 + s * 0.45);
+      else if (rr < 0.55) put([['grass', 3], ['tallgrass', 1.6], ['gentian', 1.8], ['edelweiss', 1.1], ['flowerYellow', 1.2], ['flowerWhite', 1], ['alpenrose', 0.9], ['rock', 0.5], ['mossrock', 0.4], ['boulder', 0.16], ['log', 0.14], ['stump', 0.14], ['fern', n > 0.5 ? 1 : 0.2], ['berrybush', 0.3]]);
+    }
+    // Steinmännchen an den Wendepunkten und eine Fahne am Rand des Plateaus, die schon vom Tal aus zu sehen ist
+    for (const [x, z] of this.cairns = [[-163.5, -27], [-171, 27.2], [-178.5, -27], [-186.5, 27.2]]) add('cairn', x, z, this.groundAt(x, z), x, 1.15);
+    const [fx, fz] = this.flag = [-(PEAK.u - PEAK.r + 2.4), PEAK.z + 3];
+    add('summitflag', fx, fz, this.groundAt(fx, fz), 0.4, 1);
+  }
+
   setBerries(bush, has) {
     bush.has = has;
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), bush.rot);
@@ -955,7 +1028,7 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
   // Höhlen, Arenen, Dornenhecken, Glückspilze, Wolken
   // -------------------------------------------------------------------------
   _buildCaves() {
-    const rockCols = { 0: [0x9a9a9a, 0x7ac04a], 1: [0x8a8a96, 0x5aa040], 2: [0x6e7066, 0x4a7a3a], 3: [0xc8864e, 0xe0b070], 4: [0x9aa4b8, 0xf4f8ff], [GARDEN]: [0x8c8a84, 0x6fae4c], [JUNGLE]: [0x6c6e5e, 0x3f8a3a], [BEACH]: [0xb09c84, 0x9aae5a] };
+    const rockCols = { 0: [0x9a9a9a, 0x7ac04a], 1: [0x8a8a96, 0x5aa040], 2: [0x6e7066, 0x4a7a3a], 3: [0xc8864e, 0xe0b070], 4: [0x9aa4b8, 0xf4f8ff], [GARDEN]: [0x8c8a84, 0x6fae4c], [JUNGLE]: [0x6c6e5e, 0x3f8a3a], [BEACH]: [0xb09c84, 0x9aae5a], [MOUNTAIN]: [0x8d929c, 0x7fae5a] };
     this.nestGeo = this.smooth ? makeRealNest() : makeNestGeometry();
     this.nestMaterial = this.real ? realMaterials().foliage : baseMaterial({ side: THREE.DoubleSide });
     this.caveMaterial = this.real ? realMaterials().cave : baseMaterial();
@@ -1043,9 +1116,9 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
   }
 
   _buildArenas() {
-    // Steinkreis, im Garten aus alten Laternen, im Dschungel aus überwucherten Pfeilern, am Strand mit Muscheln besetzt
+    // Steinkreis, im Garten aus alten Laternen, im Dschungel aus überwucherten Pfeilern, am Strand mit Muscheln besetzt, auf dem Gipfel aus Felsnadeln
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-    for (const [type, arenas] of [['standingstone', this.arenas.slice(0, GARDEN)], ['lantern', [this.arenas[GARDEN]]], ['ruinpillar', [this.arenas[JUNGLE]]], ['shellstone', [this.arenas[BEACH]]]]) {
+    for (const [type, arenas] of [['standingstone', this.arenas.slice(0, GARDEN)], ['lantern', [this.arenas[GARDEN]]], ['ruinpillar', [this.arenas[JUNGLE]]], ['shellstone', [this.arenas[BEACH]]], ['peakstone', [this.arenas[MOUNTAIN]]]]) {
       const rs = this.real ? makeRealDecor(type, 4) : null;
       const im = new THREE.InstancedMesh(rs ? rs.geo : makeDecorGeometry(type, 4), rs ? rs.mat : sharedMaterial, arenas.length * 8);
       let n = 0;
@@ -1108,7 +1181,30 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
       }
     }
     this.decks = decks;
+    const ropes = this._ropeRuns();
+    if (ropes.length) place(buildRopes(ropes), 0, 0, 0, 0);
     for (const w of waterfalls) this.group.add(makeWaterfall(w, WATER_Y - 0.06));
+  }
+
+  // Pfosten dort, wo der Boden neben den Serpentinen zur Talseite hin abbricht
+  _ropeRuns() {
+    const runs = [];
+    let run = [];
+    const end = () => { if (run.length > 2) runs.push(run); run = []; };
+    for (let i = 0; i < TRAIL.length; i++) {
+      const [x, z] = TRAIL[i], h = this._stepAt(x, z);
+      if (z < -23.5 || z > 23.5) { end(); continue; }
+      const last = run.at(-1);
+      if (last && Math.hypot(last[0] - x, last[2] - z) < 0.1) continue;
+      let off = 0;
+      while (off < 5 && this._stepAt(x + off + 0.6, z) > h - 1.5) off += 0.2;
+      if (off >= 5 || this._stepAt(x + off + 2.4, z) > h - 2) { end(); continue; }
+      const px = x + off - 0.25;
+      if (last && Math.abs(last[2] - z) < 1.9) continue;
+      run.push([px, this._terrainAt(px, z), z]);
+    }
+    end();
+    return runs;
   }
 
   _buildGates() {
@@ -1152,6 +1248,10 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
     for (let r = INNER_R + 2; r < WORLD_R; r += 1.7) {
       const th = EAST + sectorWobble(r), x = Math.cos(th) * r, z = -Math.sin(th) * r;
       if (edgeDist(x, z) > 0.5) addPiece('rad67', [JUNGLE, BEACH], x, z);
+    }
+    for (let r = INNER_R + 2; r < WORLD_R; r += 1.7) {
+      const th = WEST + sectorWobble(r), x = Math.cos(th) * r, z = -Math.sin(th) * r;
+      if (edgeDist(x, z) > 0.5) addPiece('rad78', [BEACH, MOUNTAIN], x, z);
     }
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     const rnd = mulberry32(this.seed + 5);
@@ -1250,7 +1350,7 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
         const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * (FOREST_R - 3);
         x = Math.cos(a) * r; z = Math.sin(a) * r;
       } else if (b >= GARDEN) {
-        const a = b === GARDEN ? 2 * Q : b === JUNGLE ? 0 : -2 * Q;
+        const a = b === GARDEN ? 2 * Q : b === JUNGLE ? 0 : b === BEACH ? -2 * Q : 4 * Q;
         const th = a + (rnd() - 0.5) * 2 * Q, r = INNER_R + 4 + rnd() * (WORLD_R - INNER_R - 9);
         x = Math.cos(th) * r; z = -Math.sin(th) * r;
       } else {
@@ -1260,7 +1360,7 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
         x = Math.cos(a) * r; z = -Math.sin(a) * r;
       }
       if (biomeAt(x, z) !== b) continue;
-      if (b === BEACH && edgeDist(x, z) < 4) continue;
+      if (b === BEACH && edgeDist(x, z) < 4 || !this.canStand(x, z)) continue;
       const h = this.heightAt(x, z);
       if (opts.fish ? !this.isSwimmable(x, z) : !opts.water && h < WATER_Y) continue;
       if (opts.awayX !== undefined && Math.hypot(x - opts.awayX, z - opts.awayZ) < (opts.awayR || 30)) continue;
@@ -1298,7 +1398,9 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
         const h = this.heights[j * N + i];
         if (h < WATER_Y) hex = 0x5ab8ee;
         if (e < 3) hex = 0x8a7a6a;
-        const shade = 0.85 + Math.min(0.3, h * 0.03);
+        // Am Berg zeigen Schatten an den Felswänden den Verlauf der Serpentinen
+        const drop = this.dom[j * N + i] === MOUNTAIN ? h - (this.heights[j * N + i + 1] ?? h) : 0;
+        const shade = 0.85 + Math.min(0.3, h * 0.03) - clamp(drop * 0.16, 0, 0.42);
         img.data[o] = Math.min(255, ((hex >> 16) & 255) * shade);
         img.data[o + 1] = Math.min(255, ((hex >> 8) & 255) * shade);
         img.data[o + 2] = Math.min(255, (hex & 255) * shade);

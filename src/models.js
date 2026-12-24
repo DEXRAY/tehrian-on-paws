@@ -133,6 +133,17 @@ function buildQuad(p, c, opt) {
       bm(bb, xx - 0.5, H - 0.42, zz - 0.5, xx + 0.5, H - 0.3, zz + 0.5, spot);
     }
   }
+  if (p.coat) {
+    // Zottiges Winterfell: Behang an den Flanken und eine Mähne an der Brust
+    const n = 7, w = (L - 1.6) / n;
+    for (const s of [-1, 1]) for (let i = 0; i < n; i++) {
+      const z = -L / 2 + 0.8 + i * w, drop = 1.3 + (i % 2) * 0.8;
+      bm(bb, s * (W / 2 - 0.7), -drop, z, s * (W / 2 + 0.3), H * 0.45, z + w - (SM ? 0 : 0.15), i % 2 ? main : darken(main, 0.93));
+    }
+    bm(bb, -W * 0.34, -2.4, L / 2 - 0.9, W * 0.34, H * 0.7, L / 2 + 0.9, belly);
+    bm(bb, -W * 0.18, -3.5, L / 2 - 0.6, W * 0.18, -2.2, L / 2 + 0.6, belly);
+    bm(bb, -1.3, H - 0.9, -L / 2 + 1.5, 1.3, H + 0.5, L / 2 - 0.4, darken(main, 0.93));
+  }
   if (p.pattern === 'mane') {
     bm(bb, -1.2, H - 1, -L / 2 + 1, 1.2, H + 0.6, L / 2 - 0.5, dark);
     for (let z = -L / 2 + 2; z < L / 2 - 1; z += 2.2) bm(bb, -0.6, H + 0.6, z - 0.5, 0.6, H + 1.4, z + 0.5, dark);
@@ -278,7 +289,26 @@ function buildQuad(p, c, opt) {
       if (k > 1) bm(hb, s * (1.3 + 1.2 * k), hy1 + 2.8 * k, z + 0.4, s * (2.1 + 1.2 * k), hy1 + 2.8 * k + 0.8, z + 1.8, a);
     }
   }
-  if (opt.crown) addCrown(hb, 0, hy1, hz0 + hl * 0.45, p.antlers ? 1.2 : 2.3);
+  // Hörner: gebogene Reihe von Ringen, die zur Spitze hin schmaler werden
+  if (p.horns) {
+    const a = c.antler || 0x4a4038, ram = p.horns === 'ram', n = ram ? 13 : 6;
+    let y = hy1 - 0.7, z = ez + (ram ? 0.9 : 1.2), r = ram ? 1.35 : 0.5, x = ram ? 1.6 : 1.2;
+    for (let i = 0; i < n; i++) {
+      const t = i / (n - 1), dir = ram ? 0.35 + t * 2.5 : t < 0.6 ? 0 : (t - 0.5) * 4.4, step = ram ? 1.25 : 0.95;
+      const col = i > n - 3 && c.tine ? c.tine : i % 2 ? a : darken(a, 1.35);
+      const k = r * (i % 2 ? 0.9 : 1);
+      for (const s of [-1, 1]) bm(hb, s * (x - k * 0.8), y - k, z - k, s * (x + k * 0.8), y + k, z + k, col);
+      y += Math.cos(dir) * step;
+      z -= Math.sin(dir) * step;
+      x += ram ? 0.2 + t * 0.16 : 0.03;
+      r -= ram ? 0.07 : 0.045;
+    }
+  }
+  if (p.beard) {
+    bm(hb, -0.9, sy0 - 2.2, hz1 - 0.4, 0.9, sy0 + 0.3, hz1 + sl * 0.55, belly);
+    bm(hb, -0.5, sy0 - 3.8, hz1 - 0.1, 0.5, sy0 - 2.0, hz1 + sl * 0.35, belly);
+  }
+  if (opt.crown) addCrown(hb, 0, hy1, hz0 + hl * (p.horns ? 0.78 : 0.45), p.antlers || p.horns ? 1.2 : 2.3);
 
   if (opt.asleep) return { head: hb.geometry() };
 
@@ -351,7 +381,7 @@ function buildQuad(p, c, opt) {
     tail: p.tail && p.tail !== 'none' ? tb.geometry() : null, tailPos: [0, H * 0.62, -L / 2 + 0.4], tailRest,
     legs: legPos.map((pos) => ({ geo: legGeo, pos })),
     wings: [],
-    height: lh + H * 0.62 + hy1 + Math.max(eh, p.antlers ? 6 : 0, opt.crown ? 2.4 : 0) + 1,
+    height: lh + H * 0.62 + hy1 + Math.max(eh, p.antlers || p.horns === 'ram' ? 6 : 0, opt.crown ? 2.4 : 0) + 1,
     length: L + hl + sl,
   };
 }
@@ -387,6 +417,11 @@ function buildBird(p, c, opt) {
     bm(hb, -0.85, ny + 1.1, fz - 0.2, 0.85, ny + 1.8, fz + 5.2, c.beak);
     bm(hb, -0.5, ny + 0.75, fz + 4.9, 0.5, ny + 1.6, fz + 5.7, darken(c.beak, 0.85));
     bm(hb, -0.75, ny - 0.7, fz - 0.4, 0.75, ny + 1.1, fz + 3.9, c.pouch);
+  } else if (p.beak === 'hook') {
+    // Greifvogel: kräftiger Schnabel mit Haken
+    bm(hb, -0.95, ny + 0.9, fz - 0.2, 0.95, ny + 2.3, fz + 1.5, 0xf2b830);
+    bm(hb, -0.7, ny + 0.6, fz + 1.3, 0.7, ny + 2.0, fz + 2.5, c.beak);
+    bm(hb, -0.45, ny - 0.4, fz + 1.8, 0.45, ny + 0.9, fz + 2.6, c.beak);
   } else if (p.beak === 'long') bm(hb, -0.8, ny + 0.7, fz - 0.2, 0.8, ny + 1.9, fz + 2.4, c.beak);
   else bm(hb, -0.75, ny + 1.0, fz - 0.2, 0.75, ny + 2.1, fz + 1.3, c.beak);
   addEyes(hb, hw * 0.28 + 0.1, ny + 2.0, fz, 1.6, {});
@@ -693,7 +728,7 @@ function getParts(model, params, colors, opt) {
 // ---------------------------------------------------------------------------
 // Rig erzeugen
 // ---------------------------------------------------------------------------
-let sharedFur = null;
+let sharedFur = null, sharedShineFur = null;
 export function createRig(model, params, colors, size, opt = {}) {
   const parts = getParts(model, params, colors, opt);
   const material = opt.material || sharedMaterial;
@@ -704,7 +739,8 @@ export function createRig(model, params, colors, size, opt = {}) {
   inner.scale.setScalar(scale);
   // Fell (nur Säugetiere, nur realistische Grafik)
   const furOn = REAL && GFX.furShells > 0 && model === 'quad' && opt.fur !== false;
-  const furMat = furOn ? (sharedFur || (sharedFur = furMaterial(GFX.furShells, 0.32, 8))) : null;
+  const furMat = !furOn ? null : colors.shine ? sharedShineFur || (sharedShineFur = furMaterial(GFX.furShells, 0.2, 8, true))
+    : sharedFur || (sharedFur = furMaterial(GFX.furShells, 0.32, 8));
   const fur = [];
   const mk = (geo) => {
     const m = new THREE.Mesh(geo, material);

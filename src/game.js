@@ -1,7 +1,7 @@
 // Spiellogik: Zustand, Rudel, Höhle, Aufgaben, Level, Tag/Nacht, Speichern.
 import * as THREE from '../vendor/three.module.js';
 import { World, biomeAt, borders, edgeDist, WATER_Y } from './world.js';
-import { GARDEN, JUNGLE, BEACH } from './farlands.js';
+import { GARDEN, JUNGLE, BEACH, MOUNTAIN } from './farlands.js';
 import { Creature, Boss, isHurt } from './entities.js';
 import { MOVES } from './moves.js';
 import { Player } from './player.js';
@@ -113,11 +113,13 @@ export class Game {
     this.player = null;
     this.stranger = null;
     this.packTarget = null;
+    this.track = []; // letzte Schritte des Spielers am Berg
     this.s = null;
     this.camYaw = 0.7;
     this.camPitch = LOW_DETAIL ? 0.6 : 0.42;
     this.camDist = LOW_DETAIL ? 10 : 8.5;
     this.camTarget = new THREE.Vector3(0, 1.5, 0);
+    this.camFree = 1; // Anteil der Entfernung, den die Kamera gerade nutzt
     this.shakeT = 0;
     this.respawnT = 0;
     this.saveT = 0;
@@ -419,7 +421,7 @@ export class Game {
     for (let i = 0; i < 12; i++) {
       const a = p.heading + Math.PI + (Math.random() - 0.5) * 2.4;
       const x = p.pos.x + Math.sin(a) * dist, z = p.pos.z + Math.cos(a) * dist;
-      if (this.isBiomeOpen(biomeAt(x, z)) && this.world.heightAt(x, z) - p.pos.y < 1) return { x, z };
+      if (this.isBiomeOpen(biomeAt(x, z)) && Math.abs(this.world.heightAt(x, z) - p.pos.y) < (biomeAt(x, z) === MOUNTAIN ? 1 : Infinity) && this.world.heightAt(x, z) - p.pos.y < 1) return { x, z };
     }
     return { x: p.pos.x, z: p.pos.z };
   }
@@ -440,6 +442,34 @@ export class Game {
     m.pos.set(pos.x, this.world.groundAt(pos.x, pos.z), pos.z);
     m.vel.set(0, 0, 0);
     this.fx.poof(pos.x, m.pos.y + 0.5, pos.z, 0.6);
+  }
+
+  // Spur des Spielers am Berg, damit das Rudel die Kehren mitläuft
+  recordTrack() {
+    const p = this.player, t = this.track, last = t.at(-1);
+    if (biomeAt(p.pos.x, p.pos.z) !== MOUNTAIN) { t.length = 0; return; }
+    if (last && Math.hypot(p.pos.x - last.x, p.pos.z - last.z) > 12) t.length = 0; // woanders aufgewacht
+    if (p.air || (last && Math.hypot(p.pos.x - last.x, p.pos.y - last.y, p.pos.z - last.z) < 0.8)) return;
+    t.push({ x: p.pos.x, y: p.pos.y, z: p.pos.z });
+    if (t.length > 90) t.shift();
+  }
+
+  // Nächster Punkt der Spur für ein Tier, zu dem kein gerader Weg führt. null = geradeaus laufen
+  trackStep(m) {
+    const p = this.player.pos, t = this.track;
+    if (t.length < 3 || (Math.abs(p.y - m.pos.y) < 1.4 && !(m.wallT > 0 && m.dist(this.player) > 3))) return null;
+    let best = -1, bd = Infinity;
+    t.forEach((o, i) => {
+      const d = Math.hypot(o.x - m.pos.x, (o.y - m.pos.y) * 2.5, o.z - m.pos.z);
+      if (d <= bd) { bd = d; best = i; }
+    });
+    if (bd > 14) return null;
+    // Ist der Spieler hier hinuntergesprungen, führt der Weg über die Kante
+    const jumped = t.findIndex((o, i) => i >= best && i <= best + 3 && t[i + 1] && o.y - t[i + 1].y > 1.5);
+    // Schon auf der Spur (auch im Sprung oder leicht daneben): ein Stück vorausschauen, sonst erst einmal hin
+    const near = Math.hypot(t[best].x - m.pos.x, t[best].z - m.pos.z) < 4 && Math.abs(t[best].y - m.pos.y) < 2.5;
+    const o = t[jumped >= 0 && bd < 5 ? jumped + 1 : Math.min(t.length - 1, best + (near ? 4 : 0))];
+    return [o.x, o.z];
   }
 
   slotPosition(m, p = this.player) {
@@ -715,7 +745,8 @@ export class Game {
       if (f.vy !== 0 || f.y > this.world.groundAt(f.x, f.z) + 0.01) {
         f.vy -= 18 * dt;
         // Beute darf nicht ins tiefe Wasser oder in den Fels rollen, dort käme niemand mehr heran
-        if (edgeDist(f.x + f.vx * dt, f.z + f.vz * dt) > 2.8) { f.x += f.vx * dt; f.z += f.vz * dt; }
+        const wall = biomeAt(f.x, f.z) === MOUNTAIN && Math.abs(this.world.heightAt(f.x + f.vx * dt, f.z + f.vz * dt) - this.world.heightAt(f.x, f.z)) > 1.01;
+        if (!wall && edgeDist(f.x + f.vx * dt, f.z + f.vz * dt) > 2.8) { f.x += f.vx * dt; f.z += f.vz * dt; }
         f.vx *= 1 - dt * 2; f.vz *= 1 - dt * 2;
         f.y += f.vy * dt;
         const g = Math.max(this.world.groundAt(f.x, f.z), WATER_Y - 0.1);
@@ -1321,6 +1352,7 @@ export class Game {
   updateFamily(dt) {
     const p = this.player;
     p.physics(dt);
+    this.recordTrack();
     p.updateVisual(dt, this.time);
 
     // Bedrohungen = Spieler + Rudel
@@ -1489,6 +1521,12 @@ export class Game {
       }
     }
     let noise = Math.max(0, 1 - near / 45);
+    // Auf dem Berg weht der Wind, oben wirbelt Schnee
+    const high = biome === MOUNTAIN ? smoothstep(8, 22, p.y) : 0;
+    noise = Math.max(noise, high * (0.34 + 0.1 * Math.sin(this.time * 0.7) + 0.06 * Math.sin(this.time * 1.9)));
+    if (Math.random() < high * dt * (LOW_DETAIL ? 9 : 22)) {
+      this.fx.spawn(p.x + 8 + (Math.random() - 0.5) * 26, p.y + 2 + Math.random() * 6, p.z + (Math.random() - 0.5) * 26, { color: 0xffffff, vx: -2.6, vy: -0.6, vz: 0.8, spread: 0.6, gravity: 0.5, size: 0.08, life: 4 });
+    }
     if (p.z > 100) noise = Math.max(noise, this.world.shore.surf(p.x, p.z, this.time) * 0.62);
     this.audio.waterfall(noise);
     for (const m of [this.player, ...this.pack]) {
@@ -1502,6 +1540,10 @@ export class Game {
       this.ui.toast('🪨 Auf Steine, Baumstämme und Baumstümpfe kannst du springen ([jump])! Im Rennen springst du darüber hinweg.', 'tip');
     }
     // Am Rand des Flachwassers einmal erklären, warum es nicht weitergeht
+    if (biome === MOUNTAIN && !this.s.seenTips.climb && p.y < 9) {
+      this.s.seenTips.climb = 1;
+      this.ui.toast('⛰️ Folge dem Pfad in Serpentinen nach oben! Auf dem Gipfel wartet Donnerhorn. An einer Felskante kannst du mit [jump] eine Kehre tiefer springen.', 'tip');
+    }
     if (biome === BEACH && !this.s.seenTips.deep && this.player.inWater && borders(p.x, p.z).deep < 3.4) {
       this.s.seenTips.deep = 1;
       this.ui.toast('🌊 Hier wird das Meer zu tief. Im flachen Wasser kannst du nach Fischen jagen!', 'tip');
@@ -1571,7 +1613,7 @@ export class Game {
     const dir = dayF > 0.5 ? new THREE.Vector3(sx, Math.max(0.35, sy), 0.45) : new THREE.Vector3(-sx * 0.6, Math.max(0.45, -sy), -0.4);
     dir.normalize();
     const tgt = this.player ? this.player.pos : this.camTarget;
-    this.sun.target.position.set(Math.round(tgt.x), 0, Math.round(tgt.z));
+    this.sun.target.position.set(Math.round(tgt.x), Math.round(tgt.y / 5) * 5, Math.round(tgt.z)); // auch auf dem Berg
     this.sun.position.copy(this.sun.target.position).addScaledVector(dir, 90);
     if (this.sky) {
       const u = this.sky.material.uniforms;
@@ -1614,7 +1656,7 @@ export class Game {
     const dir = isDay ? new THREE.Vector3(sunDir.x, Math.max(0.12, sunDir.y), sunDir.z) : moonDir.clone();
     dir.normalize();
     const tgt = this.player ? this.player.pos : this.camTarget;
-    this.sun.target.position.set(Math.round(tgt.x), 0, Math.round(tgt.z));
+    this.sun.target.position.set(Math.round(tgt.x), Math.round(tgt.y / 5) * 5, Math.round(tgt.z)); // auch auf dem Berg
     this.sun.position.copy(this.sun.target.position).addScaledVector(dir, 90);
     this.world.shroomMaterial.emissiveIntensity = 0.4 + (1 - dayF) * 1.4;
     if (this.player && dayF < 0.4 && Math.random() < dt * 8) {
@@ -1663,6 +1705,15 @@ void main() {
   // -------------------------------------------------------------------------
   // Kamera
   // -------------------------------------------------------------------------
+  // Wie weit ist die Sicht von der Spielfigur aus in diese Richtung frei? Mindestens 3
+  clearView(dir, dist) {
+    const t = this.camTarget;
+    for (let d = 1.5; d < dist + 0.5; d += 0.5) {
+      if (this.world.groundAt(t.x + dir.x * d, t.z + dir.z * d) > t.y + dir.y * d + 0.1) return Math.max(3, d - 0.9);
+    }
+    return dist;
+  }
+
   updateCamera(dt) {
     const input = this.input, cam = this.camera;
     let target, yaw, pitch, dist;
@@ -1707,7 +1758,11 @@ void main() {
     }
     const k = this.mode === 'play' || this.mode === 'sleeping' ? 1 - Math.exp(-dt * 10) : 1 - Math.exp(-dt * 3);
     this.camTarget.lerp(target, k);
-    const off = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist);
+    const off = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+    // Steht am Berg eine Felswand im Weg, rückt die Kamera näher heran
+    const free = this.mode === 'play' && this.currentBiome === MOUNTAIN ? this.clearView(off, dist) : dist;
+    this.camFree = free < dist ? Math.min(this.camFree, free / dist) : this.camFree + (1 - this.camFree) * Math.min(1, dt * 2);
+    off.multiplyScalar(dist * this.camFree);
     cam.position.copy(this.camTarget).add(off);
     const gh = this.world.groundAt(cam.position.x, cam.position.z) + 0.7;
     if (cam.position.y < gh) cam.position.y = gh;

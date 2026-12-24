@@ -1,10 +1,10 @@
 // Küste des Muschelstrands: Uferlinie, flaches Wasser, Tiefwasser und die beiden Landzungen aus Fels.
-// Der Strand liegt im Süden hinter dem Nebelsumpf, zwischen Dschungel (Osten) und Glutschlucht (Westen).
+// Der Strand liegt im Süden hinter dem Nebelsumpf, zwischen Dschungel (Osten) und Silberzinnen (Westen).
 // Alle Funktionen rechnen mit dem Winkel a (ohne Schlängeln der Gebietsgrenzen, siehe world.js) und dem Abstand r zur Weltmitte.
 import { smoothstep } from './util.js';
 
 const Q = Math.PI / 4;
-export const EAST = -Q, WEST = -3 * Q; // Grenzen zum Dschungel und zur Glutschlucht
+export const EAST = -Q, WEST = -3 * Q; // Grenzen zum Dschungel und zu den Silberzinnen
 export const SEA_FLOOR = -3.7; // Höhe des Meeresbodens
 export const BAY_ARENA = [166, -1.62]; // hier rückt das Ufer etwas weiter hinaus
 
@@ -12,7 +12,10 @@ export const BAY_ARENA = [166, -1.62]; // hier rückt das Ufer etwas weiter hina
 const SPUR_W = 5;
 const spur = (a0, r0, r1, a, r) => Math.hypot((a - a0) * r, Math.max(0, r0 - r, r - r1)) - SPUR_W;
 const spurEast = (a, r) => spur(EAST, 192, 216, a, r);
-const spurWest = (a, r) => spur(WEST, 156, 194, a, r);
+const spurWest = (a, r) => spur(WEST, 180, 216, a, r);
+// Felsgrat zwischen Kirschblütengarten und Silberzinnen
+const RIDGE = 8;
+const ridge = (a, r) => Math.abs((a - 3 * Q) * r - RIDGE) - RIDGE;
 
 // Neben den Landzungen fällt der Fels außen zum Meer hin ab. Weiter weg steigt er immer höher an, das verdeckt der Nebel.
 const FLANK = 0.7;
@@ -27,12 +30,13 @@ export function rockDist(a, r, inner, outer) {
     const top = a < EAST + FLANK ? crest(outer, (a - EAST) * r) : 1e9;
     return Math.max(inner - r, Math.min(Math.max(outer - r, r - 2 * top + outer), (3 * Q - a) * r, spurEast(a, r)));
   }
-  if (a > 0) return Math.max(inner - r, (3 * Q - a) * r);
-  if (a < WEST - FLANK) return inner - r;
-  return Math.min(Math.max(inner - r, r - 2 * crest(inner, (WEST - a) * r) + inner), spurWest(a, r));
+  // Silberzinnen im Westen, spiegelbildlich zum Dschungel
+  if (a > 0) return Math.max(inner - r, Math.min(outer - r, ridge(a, r)));
+  const top = a > WEST - FLANK ? crest(outer, (WEST - a) * r) : 1e9;
+  return Math.max(inner - r, Math.min(Math.max(outer - r, r - 2 * top + outer), spurWest(a, r)));
 }
 
-// Uferlinie: leicht geschwungen, im Westen rückt sie näher an die Glutschlucht heran
+// Uferlinie: leicht geschwungen, im Westen rückt sie weiter ins Land
 function shoreRadius(a) {
   return 179 + 3 * Math.sin(a * 7 + 0.5) + 1.5 * Math.sin(a * 17)
     + 5 * Math.exp(-(((a - BAY_ARENA[1]) * BAY_ARENA[0] / 22) ** 2))
@@ -45,7 +49,7 @@ export const beachDist = (a, r) => shoreRadius(a) - r;
 export function deepDist(a, r, inner, outer) {
   if (inBay(a)) return r < inner ? Infinity : shoreRadius(a) + 20 + 2 * Math.sin(a * 11 + 2) - r;
   if (a >= EAST && a < EAST + FLANK) return seaside(crest(outer, (a - EAST) * r), r);
-  if (a <= WEST && a > WEST - FLANK) return seaside(crest(inner, (WEST - a) * r), r);
+  if (a <= WEST && a > WEST - FLANK) return seaside(crest(outer, (WEST - a) * r), r);
   return Infinity;
 }
 const seaside = (top, r) => (r > top ? top - r : Infinity);

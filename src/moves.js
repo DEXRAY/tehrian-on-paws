@@ -64,6 +64,16 @@ export const MOVES = {
   sweep: { r: 6.5, w: 3.6, parts: [{ dir: H }, { dir: -H }], time: 0.95, dmg: 1.05, color: 0xff8a4a, sound: 'whoosh' },
   tide: { name: 'Springflut', r: 16, w: 3.2, parts: lanes([0, -6.4, 6.4]), time: 2.6, dmg: 1.6, heavy: true, then: 'tideBack', color: 0x2aa8ff, glow: 0xff3418, sound: 'water' },
   tideBack: { r: 16, w: 3.2, parts: lanes([-3.2, 3.2, -9.6, 9.6]), time: 1.9, dmg: 1.6, rest: 1.8, color: 0x2aa8ff, glow: 0xff3418, sound: 'water' },
+  // 9 Donnerhorn: Hornstoß nach vorn, gleich danach schlägt er nach hinten aus. Steinschlag in zwei Wellen, Risse im
+  // Fels als Stern, dann um eine halbe Zacke gedreht. Beim Donnerhall erst ganz nah heran, dann schnell weg
+  butt: { r: 8.5, arc: 0.52, time: 0.95, dmg: 1.15, then: 'kick', color: 0xb8ccff, sound: 'whoosh' },
+  kick: { r: 6.5, dir: PI, arc: 0.75, time: 0.8, dmg: 1.05, color: 0xb8ccff, sound: 'earth' },
+  rockfall: { r: 2.6, at: 'players', extra: 6, time: 1.2, dmg: 1, then: 'rockfallAgain', color: 0xa8a29a, glow: 0x8fb0ff, sound: 'rock' },
+  rockfallAgain: { r: 2.6, at: 'players', extra: 6, time: 1, dmg: 1, color: 0xa8a29a, glow: 0x8fb0ff, sound: 'rock' },
+  rifts: { r: 13, w: 2.2, parts: star(5), time: 1.2, dmg: 1.05, then: 'riftsTurn', color: 0x8fb0ff, sound: 'rock' },
+  riftsTurn: { r: 13, w: 2.2, parts: star(5, PI / 5), time: 1, dmg: 1.05, color: 0x8fb0ff, sound: 'rock' },
+  thunder: { name: 'Donnerhall – ganz nah heran!', r: 16, inner: 4.4, arc: PI, time: 2.7, dmg: 1.6, heavy: true, then: 'thunderClose', color: 0x9ab4ff, sound: 'thunder' },
+  thunderClose: { r: 6.2, arc: PI, time: 1.7, dmg: 1.6, rest: 1.8, color: 0x9ab4ff, sound: 'thunder' },
 };
 
 const zone = (x, z, m, heading) => ({ x, z, r: m.r, inner: m.inner || 0, heading, arc: m.arc ?? PI, w: m.w || 0 });

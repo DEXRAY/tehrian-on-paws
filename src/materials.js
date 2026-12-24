@@ -46,9 +46,29 @@ const WIND = `
   transformed.z += cos(uTime * 1.25 + wip.z * 0.27 + wip.x * 0.11) * 0.035 * swy;
 `;
 
+// Silberglanz: Himmel, Horizont und Boden spiegeln sich als helle und dunkle Bänder im Fell, dazu wandert ein
+// Lichtstreifen über das Tier. Verändert nur das schon berechnete Licht, damit es nachts nicht leuchtet.
+// Dunkle Stellen wie Augen, Nase und Pfoten bleiben matt.
+export const SHINE_GLSL = `
+{
+  vec3 shV = normalize(vViewPosition), shN = normalize(normal);
+  vec3 shR = inverseTransformDirection(reflect(-shV, shN), viewMatrix);
+  float shSky = smoothstep(-0.12, 0.1, shR.y), shUp = smoothstep(0.25, 0.95, shR.y);
+  float shLine = exp(-pow((shR.y - 0.18) * 5.5, 2.0));
+  float shRim = pow(1.0 - clamp(dot(shN, shV), 0.0, 1.0), 3.0);
+  float shAt = dot(vViewPosition, vec3(1.5, 2.3, 0.4)); // auch auf ebenen Flächen wandern die Streifen
+  float shBand = 0.5 + 0.5 * sin(shR.x * 5.0 + shR.z * 4.0 + shR.y * 7.0 + shAt * 2.2);
+  float shK = 0.3 + 0.36 * shSky - 0.12 * shUp + 1.0 * shLine + 0.4 * shRim + 0.14 * shBand + 0.16 * shBand * shSky;
+  float shSweep = pow(0.5 + 0.5 * sin(shR.x * 1.6 + shR.y * 2.6 + shR.z * 1.1 + shAt * 2.4 - uTime * 1.7), 26.0);
+  float shW = smoothstep(0.03, 0.22, dot(diffuseColor.rgb, vec3(0.33)));
+  outgoingLight *= mix(1.0, shK + shSweep * 1.1, shW);
+  outgoingLight = mix(outgoingLight, outgoingLight * vec3(0.95, 1.0, 1.09), shW);
+}
+`;
+
 // Ergänzt einen Standard-Shader um die gewünschten Effekte
 export function patchMaterial(mat, f) {
-  const key = ['see', 'gloss', 'wind', 'fur', 'detail'].filter((k) => f[k]).join('-') || 'plain';
+  const key = ['see', 'gloss', 'wind', 'fur', 'detail', 'shine'].filter((k) => f[k]).join('-') || 'plain';
   const isStd = !!mat.isMeshStandardMaterial;
   mat.customProgramCacheKey = () => key + (isStd ? '-std' : '-lam');
   mat.onBeforeCompile = (shader) => {
@@ -79,6 +99,7 @@ export function patchMaterial(mat, f) {
   diffuseColor.rgb *= 1.0 + (dn - 0.5) * 0.45 * uDetail;
 }`);
     }
+    if (f.shine) fs = fs.replace('#include <opaque_fragment>', SHINE_GLSL + '#include <opaque_fragment>');
     shader.vertexShader = vs;
     shader.fragmentShader = fs;
   };
@@ -94,8 +115,9 @@ export function baseMaterial(extra = {}) {
 export const sharedMaterial = patchMaterial(baseMaterial(), { gloss: GFX.smooth });
 
 // Jedes Tier bekommt sein eigenes Material (für das Aufleuchten bei Treffern und die Durchsicht)
-export function creatureMaterial(seeThrough) {
-  const m = patchMaterial(baseMaterial(), { see: seeThrough, gloss: GFX.smooth, fur: GFX.fur });
+// shine = silbern glänzendes Fell
+export function creatureMaterial(seeThrough, shine = false) {
+  const m = patchMaterial(baseMaterial(shine && GFX.pbr ? { roughness: 0.42 } : {}), { see: seeThrough, gloss: GFX.smooth, fur: GFX.fur, shine });
   m.userData.uSee = { value: 0 };
   return m;
 }

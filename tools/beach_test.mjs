@@ -34,9 +34,9 @@ try {
     out.open = g.isBiomeOpen(BEACH);
 
     // Der Pfad führt ohne Hindernis vom Dschungel bis zur Arena
-    put(...PATHS.at(-2).pts[0]);
+    put(...PATHS.at(-7).pts[0]);
     out.start = biomeAt(p.pos.x, p.pos.z);
-    for (const [x, z] of PATHS.at(-2).pts) {
+    for (const [x, z] of PATHS.at(-7).pts) {
       for (let i = 0; i < 90 && Math.hypot(x - p.pos.x, z - p.pos.z) > 0.7; i++) {
         p.steer(x - p.pos.x, z - p.pos.z, 6, 1 / 30, 30);
         p.physics(1 / 30);
@@ -176,11 +176,11 @@ try {
     assert.ok(y >= -0.55, `zu tief: ${y}`);
   }
   assert.ok(r.depth.every((h) => h < r.floor + 1.2), JSON.stringify(r.depth));
-  assert.deepEqual(r.reach.areas, [1, 2, 6, 7]); // Wald nur an der Ecke, an der alle vier Gebiete zusammentreffen
+  assert.deepEqual(r.reach.areas, [1, 2, 6, 7, 8]); // Wald nur an der Ecke, an der alle vier Gebiete zusammentreffen
   assert.ok(r.reach.worst >= 2.5 && r.reach.shallow > 1500, JSON.stringify(r.reach));
   assert.deepEqual(r.caves, [true, true]);
   assert.deepEqual(r.shrooms, [true, true, true]);
-  assert.deepEqual(r.ids, [true, true, 14, 24]);
+  assert.deepEqual(r.ids, [true, true, 16, 27]);
   assert.deepEqual(r.kinds, ['hermitcrab', 'pelican', 'redmullet', 'seabream', 'seagull', 'shorecrab']);
   assert.deepEqual(r.models, ['bird', 'crab', 'fish']);
   assert.ok(r.fish.n > 3 && r.fish.dry === 0 && r.fish.fled > 200 && r.fish.moved >= Math.min(8, r.fish.n) / 2, JSON.stringify(r.fish));
@@ -189,9 +189,9 @@ try {
   assert.ok(r.wide > 0.6 && r.shut < 0.3, `Scheren: ${r.wide} / ${r.shut}`);
   assert.deepEqual([r.before, r.after], [[false, false, false], [true, true, true]]);
   assert.deepEqual(r.names, ['Weinrotfuchs', 'Weinrotluchs', 'Weinrotwolf']);
-  assert.deepEqual(r.done, [true, true, 8, 8]);
+  assert.deepEqual(r.done, [true, true, 9, 9]);
   assert.ok(r.food > 2.5, `Futter liegt im Tiefen: ${r.food}`);
-  assert.deepEqual(r.migrated, [8, false, true]);
+  assert.deepEqual(r.migrated, [9, false, true]);
   assert.equal(r.color, 0x7e1a30);
   assert.deepEqual(errors, []);
   console.log('Strand:', JSON.stringify({ ...r, sea: r.sea.length, depth: Math.max(...r.depth) }));

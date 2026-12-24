@@ -1,5 +1,6 @@
-// Die fernen Gebiete: Kirschblütengarten hinter den Frostgipfeln, Lianendschungel hinter dem Flüsterwald und
-// der Muschelstrand hinter dem Nebelsumpf (Uferlinie und Tiefwasser stehen in coast.js).
+// Die fernen Gebiete: Kirschblütengarten hinter den Frostgipfeln, Lianendschungel hinter dem Flüsterwald,
+// der Muschelstrand hinter dem Nebelsumpf (Uferlinie und Tiefwasser stehen in coast.js) und die Silberzinnen
+// hinter der Glutschlucht (Berg und Serpentinen stehen in mountain.js).
 // Hier stehen Lageplan (Pfade, Bäche, Brücken, Bauwerke) und die Bauwerke selbst.
 // Orte sind in Polarkoordinaten angegeben: Abstand zur Weltmitte und Winkel (0 = Osten, π/2 = Norden).
 import * as THREE from '../vendor/three.module.js';
@@ -7,8 +8,9 @@ import { VoxBuilder, darken } from './voxel.js';
 import { mulberry32 } from './util.js';
 import { timeUniform } from './materials.js';
 import { BAY_ARENA } from './coast.js';
+import { MOUNTAIN_ARENA, TRAIL } from './mountain.js';
 
-export const GARDEN = 5, JUNGLE = 6, BEACH = 7;
+export const GARDEN = 5, JUNGLE = 6, BEACH = 7, MOUNTAIN = 8;
 
 export const polar = (r, th) => [Math.cos(th) * r, -Math.sin(th) * r];
 
@@ -30,10 +32,10 @@ function curve(list) {
 // ---------------------------------------------------------------------------
 // Lageplan
 // ---------------------------------------------------------------------------
-export const FAR_CAVES = [[190, 1.62], [163, 1.02], [163, 0.36], [188, 0.2], [170, -0.66], [161, -1.13], [160, -2.06]];
-export const FAR_ARENAS = [[182, 2.02], [182, -0.29], BAY_ARENA];
+export const FAR_CAVES = [[190, 1.62], [163, 1.02], [163, 0.36], [188, 0.2], [170, -0.66], [161, -1.13], [160, -2.06], [178, 2.56], [178, -2.5]];
+export const FAR_ARENAS = [[182, 2.02], [182, -0.29], BAY_ARENA, MOUNTAIN_ARENA];
 
-const WATERFALLS = [[197, 0.42], [197, -0.02], [197, -0.55]];
+const WATERFALLS = [[197, 0.42], [197, -0.02], [197, -0.55], [197, -2.73]];
 
 // Pfade. Im Garten liegen darauf geschwungene Reihen aus Trittsteinen.
 export const PATHS = [
@@ -53,6 +55,12 @@ export const PATHS = [
   // vom Dschungel an den Strand, am Wrack vorbei zur Arena und weiter nach Westen
   { stones: false, pts: curve([[170, -0.58], [168, -0.70], [166, -0.82], [168, -0.97], [165, -1.12], [163, -1.28], [167, -1.42], [166, -1.54]]) },
   { stones: false, pts: curve([[166, -1.70], [164, -1.84], [167, -1.96], [165, -2.05]]) },
+  // Silberzinnen: aus der Glutschlucht an den Fuß des Berges, die Serpentinen hinauf, ins Nordtal und zum Strand
+  { stones: false, pts: curve([[90, 3.02], [104, 3.17], [128, 3.21], [150, 3.2], [156, 3.26], [161, 3.281]]) },
+  { stones: false, wide: true, pts: TRAIL },
+  { stones: false, pts: curve([[150, 3.2], [153.5, 3.1], [153, 2.92], [154, 2.77], [165, 2.65], [174, 2.59]]) },
+  { stones: false, pts: curve([[161, 3.281], [157, 3.4], [162, 3.55], [168, 3.7], [172, 3.79]]) },
+  { stones: false, pts: curve([[168, 3.7], [165, 3.86], [161, 3.99], [165, 4.12], [165, 4.233]]) },
 ];
 
 // Teiche [r, th, Radius] und Bäche (Kurve, halbe Breite)
@@ -60,6 +68,7 @@ const PONDS = [
   [159, 1.20, 6], [165, 1.86, 7], [189, 0.95, 5.5], [190, 2.28, 6], [160, 1.66, 3.5],
   ...WATERFALLS.map(([r, th]) => [r - 5.2, th, 5.4]),
   [176, 0.43, 4], [164, -0.10, 6], [178, -0.62, 4],
+  [177, -2.76, 7], // Bergsee
 ];
 const STREAMS = [
   curve([[159, 1.20], [167, 1.34], [164, 1.50], [170, 1.72], [165, 1.86]]),
@@ -68,6 +77,7 @@ const STREAMS = [
   curve([[192, 0.42], [184, 0.40], [176, 0.43]]),
   curve([[192, -0.02], [182, 0.02], [172, -0.02], [164, -0.10]]),
   curve([[192, -0.55], [185, -0.60], [178, -0.62]]),
+  curve([[192, -2.73], [184, -2.72], [177, -2.76]]),
 ];
 const STREAM_W = 1.4;
 const ponds = PONDS.map(([r, th, rad]) => [...polar(r, th), rad]);
@@ -508,3 +518,31 @@ diffuseColor.a = smoothstep(1.0, 0.15, fr) * smoothstep(0.28, 0.62, ff + (1.0 - 
   return g;
 }
 
+
+// Seilgeländer an den Felskanten der Serpentinen. runs: Reihen von Pfosten [x, y, z]
+export function buildRopes(runs) {
+  const pos = [], nor = [], col = [], c = new THREE.Color(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  const bar = (a, b, w, hex) => {
+    const d = b.clone().sub(a), g = new THREE.BoxGeometry(w, d.length(), w).toNonIndexed();
+    g.applyMatrix4(m.compose(a.clone().add(b).multiplyScalar(0.5), q.setFromUnitVectors(up, d.normalize()), new THREE.Vector3(1, 1, 1)));
+    pos.push(...g.attributes.position.array);
+    nor.push(...g.attributes.normal.array);
+    c.setHex(hex);
+    for (let i = 0; i < g.attributes.position.count; i++) col.push(c.r, c.g, c.b);
+  };
+  const at = ([x, y, z], h) => new THREE.Vector3(x, y + h, z);
+  for (const run of runs) run.forEach((p, i) => {
+    bar(at(p, -0.5), at(p, 0.95), 0.15, i % 2 ? 0x7a5a3e : 0x86664a);
+    if (!i) return;
+    // Das Seil hängt zwischen den Pfosten leicht durch
+    const o = run[i - 1], mid = at(o, 0.82).add(at(p, 0.82)).multiplyScalar(0.5);
+    mid.y -= 0.2;
+    bar(at(o, 0.82), mid, 0.06, 0xd8c49a);
+    bar(mid, at(p, 0.82), 0.06, 0xd8c49a);
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return g;
+}
