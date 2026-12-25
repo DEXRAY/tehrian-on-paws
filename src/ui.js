@@ -156,7 +156,14 @@ export class UI {
     }
     const detail = document.createElement('small');
     detail.textContent = `${role} · ${palette.name}`;
-    label.append(detail);
+    const need = xpForLevel(member.level);
+    const level = document.createElement('small');
+    level.className = 'family-level';
+    level.textContent = `Level ${member.level} · ${member.xp}/${need} EP`;
+    const bar = document.createElement('span');
+    bar.className = 'family-xp';
+    bar.style.setProperty('--progress', Math.min(100, 100 * member.xp / need) + '%');
+    label.append(detail, level, bar);
     row.append(furSwatch(palette), label);
     return row;
   }
@@ -164,8 +171,7 @@ export class UI {
   familyCard(s, selected) {
     const btn = document.createElement('button');
     btn.className = 'family-option' + (selected ? ' current' : '');
-    const role = `${PLAYABLE[s.species].name} · Lv. ${s.level}`;
-    btn.append(this.familyMember(s.species, s, role, s.bosses.filter(Boolean).length));
+    btn.append(this.familyMember(s.species, s, PLAYABLE[s.species].name, s.bosses.filter(Boolean).length));
     if (s.partner || s.kids.length) {
       const pack = document.createElement('span');
       pack.className = 'family-pack';
@@ -255,7 +261,8 @@ export class UI {
     for (const s of all) {
       const card = document.createElement('div');
       card.className = 'family-card';
-      const btn = this.familyCard(s, s.id === current);
+      const active = from === 'pause' && s.id === current;
+      const btn = this.familyCard(active ? g.s : s, s.id === current);
       const actions = document.createElement('div');
       actions.className = 'family-actions';
       const edit = document.createElement('button');
@@ -265,11 +272,11 @@ export class UI {
       edit.onclick = () => { this.click(); this.editNames(s, from); };
       actions.append(edit);
       card.append(btn, actions);
-      if (from === 'pause' && s.id === g.s.id) {
-        const active = document.createElement('span');
-        active.className = 'family-active';
-        active.textContent = 'Aktiv';
-        actions.append(active);
+      if (active) {
+        const badge = document.createElement('span');
+        badge.className = 'family-active';
+        badge.textContent = 'Aktiv';
+        actions.append(badge);
       } else {
         const remove = document.createElement('button');
         remove.className = 'family-delete';
@@ -772,7 +779,7 @@ export class UI {
       BIOMES.forEach((bi, i) => {
         const c = centers[i], r = i === 7 ? 195 : i > 4 ? 172 : 80; // Strand: im Wasser davor
         // Dschungel und Silberzinnen etwas versetzt beschriften, sonst stoßen sie an den Nachbarn
-        const th = i === 6 ? 0.32 : i === 8 ? Math.PI + 0.36 : c; // am Berg bleiben die Serpentinen frei
+        const th = i === 6 ? 0.32 : i === 8 ? Math.PI + 0.36 : c; // am Berg bleibt der Spiralpfad frei
         let [lx, ly] = i === 0 ? toC(0, -22) : toC(Math.cos(th) * r, -Math.sin(th) * r);
         // Die Streifen am Ost- und Westrand sind zu schmal für eine Zeile
         const lines = i === 6 ? ['Lianen-', 'dschungel'] : i === 8 ? ['Silber-', 'zinnen'] : [bi.name];

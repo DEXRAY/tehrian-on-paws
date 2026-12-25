@@ -1,6 +1,6 @@
 // Die fernen Gebiete: Kirschblütengarten hinter den Frostgipfeln, Lianendschungel hinter dem Flüsterwald,
 // der Muschelstrand hinter dem Nebelsumpf (Uferlinie und Tiefwasser stehen in coast.js) und die Silberzinnen
-// hinter der Glutschlucht (Berg und Serpentinen stehen in mountain.js).
+// hinter der Glutschlucht (Berg und Spiralpfad stehen in mountain.js).
 // Hier stehen Lageplan (Pfade, Bäche, Brücken, Bauwerke) und die Bauwerke selbst.
 // Orte sind in Polarkoordinaten angegeben: Abstand zur Weltmitte und Winkel (0 = Osten, π/2 = Norden).
 import * as THREE from '../vendor/three.module.js';
@@ -38,6 +38,7 @@ export const FAR_ARENAS = [[182, 2.02], [182, -0.29], BAY_ARENA, MOUNTAIN_ARENA]
 const WATERFALLS = [[197, 0.42], [197, -0.02], [197, -0.55], [197, -2.73]];
 
 // Pfade. Im Garten liegen darauf geschwungene Reihen aus Trittsteinen.
+const foot = [Math.hypot(...TRAIL[0]), Math.atan2(-TRAIL[0][1], TRAIL[0][0])];
 export const PATHS = [
   // von den Frostgipfeln in den Garten und weiter zur Arena
   { stones: false, pts: curve([[88, 1.517], [100, 1.46], [115, 1.42], [132, 1.47], [150, 1.52]]) },
@@ -55,11 +56,11 @@ export const PATHS = [
   // vom Dschungel an den Strand, am Wrack vorbei zur Arena und weiter nach Westen
   { stones: false, pts: curve([[170, -0.58], [168, -0.70], [166, -0.82], [168, -0.97], [165, -1.12], [163, -1.28], [167, -1.42], [166, -1.54]]) },
   { stones: false, pts: curve([[166, -1.70], [164, -1.84], [167, -1.96], [165, -2.05]]) },
-  // Silberzinnen: aus der Glutschlucht an den Fuß des Berges, die Serpentinen hinauf, ins Nordtal und zum Strand
-  { stones: false, pts: curve([[90, 3.02], [104, 3.17], [128, 3.21], [150, 3.2], [156, 3.26], [161, 3.281]]) },
+  // Silberzinnen: aus der Glutschlucht an den Fuß des Berges, um den Gipfel hinauf, ins Nordtal und zum Strand
+  { stones: false, pts: curve([[90, 3.02], [104, 3.17], [128, 3.21], [150, 3.2], [151, 3.26], [155, 3.30], foot]) },
   { stones: false, wide: true, pts: TRAIL },
-  { stones: false, pts: curve([[150, 3.2], [153.5, 3.1], [153, 2.92], [154, 2.77], [165, 2.65], [174, 2.59]]) },
-  { stones: false, pts: curve([[161, 3.281], [157, 3.4], [162, 3.55], [168, 3.7], [172, 3.79]]) },
+  { stones: false, pts: curve([[150, 3.2], [151, 3.1], [153, 2.92], [154, 2.77], [165, 2.65], [174, 2.59]]) },
+  { stones: false, pts: curve([foot, [157, 3.4], [162, 3.55], [168, 3.7], [172, 3.79]]) },
   { stones: false, pts: curve([[168, 3.7], [165, 3.86], [161, 3.99], [165, 4.12], [165, 4.233]]) },
 ];
 
@@ -519,7 +520,7 @@ diffuseColor.a = smoothstep(1.0, 0.15, fr) * smoothstep(0.28, 0.62, ff + (1.0 - 
 }
 
 
-// Seilgeländer an den Felskanten der Serpentinen. runs: Reihen von Pfosten [x, y, z]
+// Seilgeländer an den Felskanten des Bergpfads. runs: Reihen von Pfosten [x, y, z]
 export function buildRopes(runs) {
   const pos = [], nor = [], col = [], c = new THREE.Color(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   const bar = (a, b, w, hex) => {

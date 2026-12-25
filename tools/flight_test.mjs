@@ -50,10 +50,11 @@ try {
     await page.screenshot({ path: `${SHOTS}/${name}.png` });
   };
 
-  const r = await page.evaluate(() => {
+  const r = await page.evaluate(async () => {
+    const { TRAIL } = await import('/src/mountain.js');
     const g = __game, out = { places: 0, runs: 0, popped: 0, lying: 0, slow: 0, flight: 0, backs: 0, poppedIn: 0, jumps: 0, lost: 0, back: 0 };
     const spots = [[0, 3], ...g.bosses.map((b) => [b.arena.x + 5, b.arena.z]), ...g.world.caves.slice(0, 5).map((c) => [c.denX + c.fwdX * 6, c.denZ + c.fwdZ * 6]),
-      [-168.5, 2], [-184, -4]]; // auch mitten auf den Serpentinen
+      TRAIL[300], TRAIL[600]]; // auch mitten auf dem Spiralpfad
     for (const b of g.bosses) b.think = () => {};
     for (const [x, z] of spots) for (const yaw of [0.4, 3.5]) {
       setup(x, z, yaw);

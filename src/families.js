@@ -10,13 +10,21 @@ export function familyId() {
   return Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
 }
 
+// Ältere Spielstände haben nur für die Hauptfigur ein Level und EP.
+export function initProgress(member) {
+  if (!Number.isInteger(member.level) || member.level < 1) member.level = 1;
+  if (!Number.isFinite(member.xp) || member.xp < 0) member.xp = 0;
+}
+
 export function families() {
   try {
     const saved = storage.get(KEY);
     // Auch beim ersten „Neues Abenteuer“ den bisherigen Spielstand mitnehmen.
     const all = saved ? JSON.parse(saved) : [{ ...JSON.parse(storage.get(LEGACY_KEY)), id: 'legacy' }];
-    return all.filter(s => s?.id && s.v === 1 && Object.hasOwn(PLAYABLE, s.species)
+    const valid = all.filter(s => s?.id && s.v === 1 && Object.hasOwn(PLAYABLE, s.species)
       && Array.isArray(s.kids) && Array.isArray(s.bosses) && Array.isArray(s.done));
+    for (const s of valid) familyMembers(s).forEach(initProgress);
+    return valid;
   } catch {
     return [];
   }

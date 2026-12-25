@@ -10,6 +10,7 @@ import { LOW_DETAIL } from './device.js';
 import { turnTowards, angleDiff } from './util.js';
 import { MOVES, HEAVY_PAUSE, inZones, buildZones, packZones, unpackZones } from './moves.js';
 
+export const PACK_FOLLOW_RANGE = 42; // weiter entfernte Tiere werden zum Spieler zurückgeholt
 const tmp2 = [0, 0];
 const tint = new THREE.Color();
 
@@ -537,7 +538,7 @@ export class Creature {
 
   thinkPack(dt) {
     const g = this.game, p = g.player;
-    if (this.dist(p) > 42 && !p.down) {
+    if (this.dist(p) > PACK_FOLLOW_RANGE && !p.down) {
       g.fetch(this);
       return;
     }

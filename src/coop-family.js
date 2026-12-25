@@ -2,7 +2,7 @@
 // Jeder Spieler meldet verbindlich, wer zu seiner Familie gehört und wer gerade einsatzbereit ist.
 // Diese Liste gilt bei allen gleich, auch für den Kampf beim Gastgeber.
 // Laufwege rechnet jeder selbst aus. Genaue Positionen kommen nur im Kampf.
-import { Creature } from './entities.js';
+import { Creature, PACK_FOLLOW_RANGE } from './entities.js';
 import { PLAYABLE } from './data.js';
 import { startFlight, fleeStep, endFlight, placeOffscreen } from './flight.js';
 import { nestRadius, sleepingPlaces, updateSleep } from './den.js';
@@ -17,10 +17,10 @@ const stateOf = (m) => (m.resting ? RESTING : m.down ? DOWN : FIT);
 // ---------------------------------------------------------------------------
 // Senden
 // ---------------------------------------------------------------------------
-// pack: [Rudelplatz (0 = Partner, 1..6 = Junge), Fellfarbe, Zustand], babies: Fellfarben
+// pack: [Rudelplatz (0 = Partner, 1..6 = Junge), Fellfarbe, Zustand, Level], babies: Fellfarben
 export function describeFamily(g) {
   return {
-    pack: g.pack.map((m) => [m.slot, m.data.palette, stateOf(m)]),
+    pack: g.pack.map((m) => [m.slot, m.data.palette, stateOf(m), m.data.level]),
     babies: g.babies.map((b) => b.data.palette),
     den: g.s.den, sleeping: !!g.bedtime,
   };
@@ -42,9 +42,10 @@ export function readFamily(d, caves) {
   if (Array.isArray(d?.pack)) {
     for (const m of d.pack.slice(0, 7)) {
       if (!Array.isArray(m)) continue;
-      const [slot, palette, state] = m;
+      const [slot, palette, state, level = 1] = m;
+      if (!Number.isInteger(level) || level < 1 || level > 10000) continue;
       if (Number.isInteger(slot) && slot >= 0 && slot <= 6 && [FIT, DOWN, RESTING].includes(state)) {
-        pack.set(slot, { palette: String(palette), state });
+        pack.set(slot, { palette: String(palette), state, level });
       }
     }
   }
@@ -60,7 +61,7 @@ export function readFight(list, family, x, z) {
   for (const item of list.slice(0, 7)) {
     if (!Array.isArray(item) || item.length < 6 || !item.every(finite)) continue;
     const [slot, px, pz, heading, bites, hp] = item;
-    if (family.pack.get(slot)?.state !== FIT || Math.hypot(px - x, pz - z) >= 42) continue;
+    if (family.pack.get(slot)?.state !== FIT || Math.hypot(px - x, pz - z) >= PACK_FOLLOW_RANGE) continue;
     out.set(slot, { x: px, z: pz, heading, bites, hp });
   }
   return out;

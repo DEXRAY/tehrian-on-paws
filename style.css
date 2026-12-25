@@ -496,6 +496,10 @@ body.compact .floater.emote { font-size: 26px; }
 .family-swatch { flex: none; width: 32px; height: 32px; border: 2px solid var(--ink); border-radius: 50%; }
 .family-option > .family-member .family-swatch { width: 42px; height: 42px; }
 .family-member small { display: block; font-size: 0.82em; margin-top: 2px; font-weight: 700; opacity: 0.85; }
+.family-member > span:last-child { flex: 1; min-width: 0; }
+.family-member .family-level { margin-top: 4px; font-size: 0.78em; font-variant-numeric: tabular-nums; opacity: 1; }
+.family-xp { display: block; height: 5px; margin-top: 4px; border-radius: 6px;
+  background: linear-gradient(to right, #7652b7 var(--progress), #3a2e3f22 var(--progress)); }
 .family-crowns { font-size: 0.8em; font-weight: 700; white-space: nowrap; }
 .family-pack { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(195px, 100%), 1fr)); gap: 9px;
   margin-top: 9px; border-top: 1px solid #3a2e3f33; padding-top: 9px; font-size: 0.94em; }

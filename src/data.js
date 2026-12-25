@@ -529,7 +529,10 @@ export function shareHeal(player, pack, share = FOOD_HEAL) {
 // Zum Durchtesten der Gebiete: Unter diesem Namen macht das ganze Rudel zehnfachen Schaden
 const TEST_NAME = 'CHEATER', TEST_DAMAGE = 10;
 
-// Grundschaden des Spielers. Der Schaden von Partner und Jungen leitet sich davon ab.
+// Dieselbe Wachstumskurve für jedes Tier, jeweils mit seinem eigenen Level.
+export function healthForLevel(stats, level) {
+  return Math.round(stats.hp * (1 + 0.14 * (level - 1)));
+}
 export function playerDamage(stats, level, name) {
   return Math.round(stats.dmg * (1 + 0.12 * (level - 1)) * 10) / 10 * (name === TEST_NAME ? TEST_DAMAGE : 1);
 }
@@ -543,6 +546,16 @@ export function biteDamage(dmg, pouncing) {
 export function xpForLevel(level) {
   return Math.round(55 + 32 * Math.pow(level, 1.45));
 }
+export function gainXp(member, amount) {
+  const before = member.level;
+  member.xp += amount;
+  while (member.xp >= xpForLevel(member.level)) {
+    member.xp -= xpForLevel(member.level);
+    member.level++;
+  }
+  return member.level > before;
+}
+
 export function kidSlotsForLevel(level) {
   return Math.max(0, Math.min(6, level - 2));
 }

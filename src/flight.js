@@ -1,6 +1,8 @@
 // Flucht aus dem Kampf und Rückkehr: Familienmitglieder verlassen das Bild und kommen auch
 // von außerhalb wieder hereingelaufen. „Außerhalb“ bestimmt die Kamera des jeweiligen Spielers.
 import { biomeAt, edgeDist } from './world.js';
+import { MOUNTAIN } from './farlands.js';
+import { STEP as MOUNTAIN_STEP } from './mountain.js';
 
 const LEAP = 5; // so hohe Kanten überspringen Familienmitglieder
 const STEP = 1.2;
@@ -15,8 +17,11 @@ export function offscreen(game, m, x, z) {
 
 // Aufwand für einen Schritt. Infinity: kein Durchkommen
 function stepCost(game, m, x0, z0, x1, z1) {
-  if (edgeDist(x1, z1) < 3 || !game.isBiomeOpen(biomeAt(x1, z1))) return Infinity;
+  const biome = biomeAt(x1, z1);
+  if (edgeDist(x1, z1) < 3 || !game.isBiomeOpen(biome)) return Infinity;
   const rise = game.world.heightAt(x1, z1) - game.world.heightAt(x0, z0);
+  // Auf dem Spiralpfad versperren Felswände auch bergab den Fluchtweg.
+  if (biome === MOUNTAIN && Math.abs(rise) > MOUNTAIN_STEP) return Infinity;
   if (rise > LEAP) return Infinity;
   game.world.resolveCollision(x1, z1, m.radius, hit);
   const bump = Math.hypot(hit[0] - x1, hit[1] - z1);

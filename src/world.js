@@ -17,7 +17,7 @@ import {
   shoreDist, cliffHeight, farReserved, structureDist, buildStructure, buildRopes, bridgeGeometry, makeWaterfall, polar,
 } from './farlands.js';
 import { rockDist, deepDist, beachDist, beachHeight, inBay, EAST, WEST, SEA_FLOOR } from './coast.js';
-import { massif, snowAt, PEAK, PEAK_Y, STEP, TRAIL } from './mountain.js';
+import { massif, westRidge, snowAt, PEAK, PEAK_Y, STEP, TRAIL } from './mountain.js';
 import { Shore } from './shore.js';
 import { Props, surfaceOf, discOf, FOOTING } from './props.js';
 
@@ -57,7 +57,9 @@ export function borders(x, z) {
   const r = Math.hypot(x, z);
   if (r < INNER_R - 40) return { rock: INNER_R - r, deep: Infinity, shore: Infinity };
   const a = normAngle(Math.atan2(-z, x) - sectorWobble(r));
-  return { rock: rockDist(a, r, INNER_R, WORLD_R), deep: deepDist(a, r, INNER_R, WORLD_R), shore: inBay(a) ? beachDist(a, r) : Infinity };
+  // Hinter dem Gipfel weicht die Randwand zurück und lässt Platz für den Pfad.
+  const west = x < -180 ? smoothstep(-180, -200, x) * smoothstep(75, 28, Math.abs(z)) * (4 + Math.sin(z * 0.13) + 0.6 * Math.cos(z * 0.29)) : 0;
+  return { rock: rockDist(a, r, INNER_R, WORLD_R + west), deep: deepDist(a, r, INNER_R, WORLD_R), shore: inBay(a) ? beachDist(a, r) : Infinity };
 }
 
 // Weltposition eines Punkts der Küste (Winkel ohne Schlängeln der Gebietsgrenzen)
@@ -105,7 +107,8 @@ function biomeWeights(x, z, out) {
   let wr = 0;
   if (r > INNER_R - 12) {
     const rr = ringRadius(th);
-    wr = smoothstep(rr - 8, rr + 6, r);
+    // Die Ostkante des Bergpfads bleibt oberhalb des Übergangs zur Glutschlucht.
+    wr = smoothstep(rr - 8, rr + 6 - smoothstep(-140, -150, x), r);
   }
   for (let k = 1; k <= 4; k++) out[k] = sum > 0 ? (out[k] / sum) * (1 - wf) * (1 - wr) : 0;
   const g = wr > 0 ? smoothstep(-6, 6, (a - Q) * r) : 0, sea = wr > 0 ? smoothstep(-6, 6, (EAST - a) * r) : 0;
@@ -227,11 +230,17 @@ export class World {
       const dunes = clamp((fbm(x * 0.05 + 30, z * 0.05) - 0.36) * 2.4, 0, 1), bank = smoothstep(0.6, 0.72, this.noise2.noise(x * 0.07 + 20, z * 0.07));
       h += w[BEACH] * beachHeight(shore, deep, WATER_Y, dunes, bank);
     } else if (deep < 6) h += (SEA_FLOOR - h) * smoothstep(1, -6, deep); // Außenseite der Felsen neben dem Strand
-    // Steilwand am Weltrand
+    // Am westlichen Kartenrand geht die Steilwand in eine Kette von Felsrücken über.
+    const west = x < -160 ? smoothstep(-160, -178, x) * smoothstep(96, 68, Math.abs(z)) : 0;
+    const ground = h;
     if (rock < 3) {
       h += (3 - rock) * (1.3 + 1.1 * w[MOUNTAIN]);
       if (w[MOUNTAIN] > 0.3) h += (noise(x * 0.17, z * 0.17) - 0.4) * 9 * w[MOUNTAIN] * smoothstep(2, -5, rock);
       if (w[BEACH] > 0.3 || deep < 6) h += (noise(x * 0.23, z * 0.23) - 0.5) * 5 * smoothstep(2.5, -2, rock);
+    }
+    if (west > 0) {
+      const ridge = westRidge(x, z, rock, noise(x * 0.18, z * 0.15));
+      h += (Math.max(ground, ridge) - h) * west;
     }
     return wf > 0.5 ? Math.max(h, cliffHeight(x, z)) : h;
   }
@@ -304,7 +313,12 @@ export class World {
         const x = i - EXT + 0.5, z = j - EXT + 0.5;
         const { rock, deep, shore } = borders(x, z);
         if (deep < -13 && rock > 4) { this.raw[j * N + i] = this.heights[j * N + i] = SEA_FLOOR; continue; }
-        if (rock < -14.5) { this.raw[j * N + i] = this.heights[j * N + i] = 22; continue; }
+        if (rock < -14.5) {
+          // Die letzte sichtbare Ecke mittelt auch die Höhe hinter der Gratlinie.
+          const h = x < -178 && Math.abs(z) < 70 ? westRidge(x, z, rock, this.noise.noise(x * 0.18, z * 0.15)) : 22;
+          this.raw[j * N + i] = this.heights[j * N + i] = h;
+          continue;
+        }
         this.land[j * N + i] = 1;
         biomeWeights(x, z, w);
         let h = this._rawHeight(x, z, w);
@@ -342,7 +356,7 @@ export class World {
     this._findFooting();
   }
 
-  // Vom Fuß der Serpentinen aus alles suchen, was man in den Silberzinnen gehend erreicht und wieder verlassen kann
+  // Vom Fuß des Bergpfads aus alles suchen, was man in den Silberzinnen gehend erreicht und wieder verlassen kann
   _findFooting() {
     const at = (x, z) => Math.floor(z + EXT) * N + Math.floor(x + EXT), todo = [at(...TRAIL[0])];
     this.footing[todo[0]] = 1;
@@ -507,6 +521,7 @@ export class World {
             side.copy(sideCols[dom]);
             if (dom === 3 && h > 5) side.setHex(0xc06a3e);
             if (dom === BEACH && h > 3.5 && edgeDist(x0, z0) < 3) side.copy(seaRock);
+            if (dom === MOUNTAIN) side.multiplyScalar(0.72 + 0.55 * this.noise.noise(i * 0.27, j * 0.27));
             const nb = [
               [i + 1, j, [1, 0, 0], 0.8], [i - 1, j, [-1, 0, 0], 0.8],
               [i, j + 1, [0, 0, 1], 0.9], [i, j - 1, [0, 0, -1], 0.68],
@@ -593,6 +608,11 @@ export class World {
         if (t > 0) {
           const dom = this.dom[Math.min(N - 1, j) * N + Math.min(N - 1, i)];
           const rc = dom === 4 ? c.setHex(0x8d96a6) : dom === BEACH ? (H[k] > 2.8 ? seaRock : c.setRGB(r, g, b)) : dom === MOUNTAIN ? c.copy(alpRock).lerp(snowC, 0.85 * snowAt((H[k] - 14) * 0.6, this.noise.noise(H[k] * 0.35, k * 0.11))) : rock[dom];
+          if (dom === MOUNTAIN) {
+            // Im Fels wechseln sich helle Schichten und dunkle Rinnen ab.
+            const grain = this.noise.noise(i * 0.27, j * 0.27);
+            rc.multiplyScalar(0.62 + 0.65 * grain + 0.12 * Math.sin(H[k] * 1.6 + i * 0.3 + j * 0.18));
+          }
           r += (rc.r - r) * t; g += (rc.g - g) * t; b += (rc.b - b) * t;
         }
         cc[k * 3] = r; cc[k * 3 + 1] = g; cc[k * 3 + 2] = b;
@@ -988,7 +1008,7 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
     }
   }
 
-  // Silberzinnen: Tannen und Blumenwiesen in den Tälern, Edelweiß und Fels an den Kehren, oben verschneite Tannen
+  // Silberzinnen: Tannen und Blumenwiesen in den Tälern, Edelweiß und Fels am Pfad, oben verschneite Tannen
   _plantMountain(add, rnd) {
     const STEP = 2;
     for (let gz = -EXT; gz < EXT; gz += STEP) for (let gx = -EXT; gx < -96; gx += STEP) {
@@ -999,18 +1019,20 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
       if (this._reserved(x, z)) continue;
       // nicht an oder auf Felskanten
       if ([[1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]].some(([a, b]) => Math.abs(this.heightAt(x + a, z + b) - h) > 1.3)) continue;
-      const flank = -x > 155 && z > -72 && z < 29 && h > 3; // am Berg selbst bleibt der Weg frei von Bäumen
+      const flank = Math.hypot(x + PEAK.u, z - PEAK.z) < 41 && h > 3; // am Berg selbst bleibt der Weg frei von Bäumen
       const n = this.noise2.fbm(x * 0.05, z * 0.05, 3);
       if (flank) {
         if (h >= PEAK_Y - 0.5) {
           const rim = Math.hypot(-x - PEAK.u, z - PEAK.z) > PEAK.r - 4;
           if (rr < (rim ? 0.3 : 0.08)) put([['icerock', 1], ['rock', 1], ['snowbush', 1.4], ['snowpine', rim && -x > PEAK.u ? 1.6 : 0], ['cairn', 0.3]]);
-        } else if (rr < 0.34) put(h > 14 ? [['icerock', 1], ['rock', 1.2], ['snowbush', 1], ['edelweiss', 1.4]] : [['edelweiss', 2.4], ['gentian', 2.2], ['alpenrose', 0.8], ['rock', 1.1], ['mossrock', 0.6], ['grass', 2], ['drybush', 0.4]]);
+        } else if (h < 11 && rr < 0.12 && n > 0.45 && !this.onPath(x - 1.5, z) && !this.onPath(x + 1.5, z)
+          && !this.onPath(x, z - 1.5) && !this.onPath(x, z + 1.5)) add('pine', x, z, h, rot, 0.55 + s * 0.3);
+        else if (rr < 0.34) put(h > 14 ? [['icerock', 1], ['rock', 1.2], ['snowbush', 1], ['edelweiss', 1.4]] : [['edelweiss', 2.4], ['gentian', 2.2], ['alpenrose', 0.8], ['rock', 1.1], ['mossrock', 0.6], ['grass', 2], ['drybush', 0.4]]);
       } else if (rr < (n > 0.5 ? 0.085 : 0.016)) add('pine', x, z, h, rot, 0.85 + s * 0.45);
       else if (rr < 0.55) put([['grass', 3], ['tallgrass', 1.6], ['gentian', 1.8], ['edelweiss', 1.1], ['flowerYellow', 1.2], ['flowerWhite', 1], ['alpenrose', 0.9], ['rock', 0.5], ['mossrock', 0.4], ['boulder', 0.16], ['log', 0.14], ['stump', 0.14], ['fern', n > 0.5 ? 1 : 0.2], ['berrybush', 0.3]]);
     }
-    // Steinmännchen an den Wendepunkten und eine Fahne am Rand des Plateaus, die schon vom Tal aus zu sehen ist
-    for (const [x, z] of this.cairns = [[-163.5, -27], [-171, 27.2], [-178.5, -27], [-186.5, 27.2]]) add('cairn', x, z, this.groundAt(x, z), x, 1.15);
+    // Steinmännchen am Berghang und eine Fahne am Rand des Plateaus, die schon vom Tal aus zu sehen ist
+    for (const [x, z] of this.cairns = [100, 300, 490, 680].map((i) => this._trailSide(i, -2.1))) add('cairn', x, z, this.groundAt(x, z), x, 1.15);
     const [fx, fz] = this.flag = [-(PEAK.u - PEAK.r + 2.4), PEAK.z + 3];
     add('summitflag', fx, fz, this.groundAt(fx, fz), 0.4, 1);
   }
@@ -1186,22 +1208,26 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
     for (const w of waterfalls) this.group.add(makeWaterfall(w, WATER_Y - 0.06));
   }
 
-  // Pfosten dort, wo der Boden neben den Serpentinen zur Talseite hin abbricht
+  // Senkrecht zur Laufrichtung, positive Abstände zeigen ins Tal.
+  _trailSide(i, offset) {
+    const [x, z] = TRAIL[i], [ax, az] = TRAIL[i - 1], [bx, bz] = TRAIL[i + 1];
+    const scale = offset / Math.hypot(bx - ax, bz - az);
+    return [x + (bz - az) * scale, z - (bx - ax) * scale];
+  }
+
   _ropeRuns() {
     const runs = [];
     let run = [];
     const end = () => { if (run.length > 2) runs.push(run); run = []; };
-    for (let i = 0; i < TRAIL.length; i++) {
-      const [x, z] = TRAIL[i], h = this._stepAt(x, z);
-      if (z < -23.5 || z > 23.5) { end(); continue; }
+    for (let i = 1; i < TRAIL.length - 1; i++) {
+      const h = this._stepAt(...TRAIL[i]);
+      if (this._stepAt(...this._trailSide(i, 4.5)) > h - 2) { end(); continue; }
+      let offset = 2.2;
+      while (offset > 1.4 && this._terrainAt(...this._trailSide(i, offset)) < h - 0.45) offset -= 0.2;
+      const [x, z] = this._trailSide(i, offset);
       const last = run.at(-1);
-      if (last && Math.hypot(last[0] - x, last[2] - z) < 0.1) continue;
-      let off = 0;
-      while (off < 5 && this._stepAt(x + off + 0.6, z) > h - 1.5) off += 0.2;
-      if (off >= 5 || this._stepAt(x + off + 2.4, z) > h - 2) { end(); continue; }
-      const px = x + off - 0.25;
-      if (last && Math.abs(last[2] - z) < 1.9) continue;
-      run.push([px, this._terrainAt(px, z), z]);
+      if (last && Math.hypot(last[0] - x, last[2] - z) < 1.9) continue;
+      run.push([x, this._terrainAt(x, z), z]);
     }
     end();
     return runs;
@@ -1398,8 +1424,9 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
         const h = this.heights[j * N + i];
         if (h < WATER_Y) hex = 0x5ab8ee;
         if (e < 3) hex = 0x8a7a6a;
-        // Am Berg zeigen Schatten an den Felswänden den Verlauf der Serpentinen
-        const drop = this.dom[j * N + i] === MOUNTAIN ? h - (this.heights[j * N + i + 1] ?? h) : 0;
+        // Am Berg zeigen Schatten an den Felswänden den Verlauf des Spiralpfads
+        const k = j * N + i, H = this.heights;
+        const drop = this.dom[k] === MOUNTAIN ? h - Math.min(H[k + 1], H[k - 1], H[k + N], H[k - N]) : 0;
         const shade = 0.85 + Math.min(0.3, h * 0.03) - clamp(drop * 0.16, 0, 0.42);
         img.data[o] = Math.min(255, ((hex >> 16) & 255) * shade);
         img.data[o + 1] = Math.min(255, ((hex >> 8) & 255) * shade);

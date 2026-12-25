@@ -1,6 +1,6 @@
 // Die Spielfigur: Steuerung, Sprungangriff, Ausdauer.
 import { Creature, HOP } from './entities.js';
-import { PLAYABLE, playerDamage } from './data.js';
+import { PLAYABLE, healthForLevel, playerDamage } from './data.js';
 
 const GRAVITY = 28;
 
@@ -29,7 +29,7 @@ export class Player extends Creature {
 
   applyLevel(level) {
     const k = level - 1;
-    this.maxHp = Math.round(this.stats.hp * (1 + 0.14 * k));
+    this.maxHp = healthForLevel(this.stats, level);
     this.dmg = playerDamage(this.stats, level, this.name);
     this.walkSpeed = this.stats.walk;
     this.runSpeed = this.stats.run + Math.min(1.2, k * 0.1);
@@ -61,7 +61,7 @@ export class Player extends Creature {
     const wantSprint = input.sprint && moving && !this.crouch;
     if (wantSprint && this.energy > 0 && !this.exhausted) {
       this.sprinting = true;
-      this.energy = Math.max(0, this.energy - dt * 22);
+      this.energy = Math.max(0, this.energy - dt * 11);
     } else {
       this.sprinting = false;
       // Erschöpft erholt sich das Tier langsamer

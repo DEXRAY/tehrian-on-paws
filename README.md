@@ -19,8 +19,8 @@ Dort leben Strandkrabben, Einsiedlerkrebse, Meerbrassen, Rotbarben, Seemöwen un
 Wasser. Der Weg dorthin öffnet sich mit dem Sieg über Schattenpranke. Königin ist **Rotschere**, eine riesige rote
 Krabbe mit zwei Scheren.
 
-In den Silberzinnen führt ein Pfad in fünf Kehren den Berg hinauf. An den Felskanten hängt ein Seil, dort bleibt man
-stehen. Mit einem Sprung geht es eine Kehre tiefer, das Rudel kommt hinterher. Unterwegs leben Murmeltiere, Gämsen,
+In den Silberzinnen führt ein Pfad in einer Spirale zum Gipfel. An steilen Kanten mit Seilgeländer bleibt man
+stehen. Springt man hinunter, folgt das Rudel. Unterwegs leben Murmeltiere, Gämsen,
 Alpendohlen, Steinhühner und Steinadler. Oben liegt ein weites Plateau, auf dem **Donnerhorn** wartet, eine riesige
 Bergziege. Der Weg dorthin öffnet sich mit dem Sieg über Rotschere und beginnt in der Glutschlucht oder am Strand.
 
@@ -60,7 +60,7 @@ oder die Arena verlässt, zählt für den Bonus nicht mit.
 - **Neues Abenteuer** legt eine weitere Familie an, auch wenn dein Tier noch allein ist. Der bisherige
   Spielstand bleibt erhalten. Alle Familien werden im aktuellen Browser gespeichert.
 - **Familie wählen** zeigt dir alle Spielstände mit Level und Solo-Kronen. Für jedes Familienmitglied
-  siehst du den Namen, ein Farbmuster und die Bezeichnung der Fellfarbe. Bei Babys siehst du auch,
+  siehst du Namen, Fellfarbe, Level und die EP bis zum nächsten Level. Bei Babys siehst du auch,
   wie oft sie schon gefüttert wurden.
   Jede Familie hat ihre eigene Einzelspielerwelt mit eigenem Standort, eigenen Aufgaben, Höhlen und Königen.
 - Mit **Namen ändern** kannst du dein Tier, den Partner und alle Jungen umbenennen. Jeder Name darf
@@ -110,12 +110,13 @@ Für die Tests müssen ein lokaler Webserver, Playwright und Chromium verfügbar
   zwei Browserprofilen mit lokalem Nachrichtentransport. Optional kann `CHROMIUM` den Pfad zum Browser
   angeben. Mit `RENDER=1` wird auch die 3D-Szene während des Tests gezeichnet.
 - `node tools/den_test.mjs http://127.0.0.1:8000/` prüft Nestgröße, Schlafplätze und Aufwachen.
+- `node tools/family_levels_test.mjs http://127.0.0.1:8000/` prüft eigene Level, die EP-Vergabe, alte Spielstände und den Schaden im Koop-Spiel.
 - `node tools/heal_test.mjs http://127.0.0.1:8000/` prüft Heilung, Verletzt-Symbol, Ausweichen, Gefahrenzonen, Rückkehr und Klettern des Rudels.
 - `node tools/flight_test.mjs http://127.0.0.1:8000/` prüft Flucht aus dem Bild, Rückkehr vom Bildrand und Heimkehr vor dem Schlafen.
 - `node tools/hop_test.mjs http://127.0.0.1:8000/` prüft das Springen auf und über Steine, Baumstämme, Büsche und das Boot.
 - `node tools/cheater_test.mjs http://127.0.0.1:8000/` prüft den zehnfachen Schaden mit dem Testnamen.
 - `node tools/beach_test.mjs http://127.0.0.1:8000/` prüft den Muschelstrand: Wassergrenze, Beute, Rotschere und die Fellfarbe Weinrot.
-- `node tools/mountain_test.mjs http://127.0.0.1:8000/` prüft die Silberzinnen: Serpentinen, Felswände, Rudel am Berg, Beute, Donnerhorn
+- `node tools/mountain_test.mjs http://127.0.0.1:8000/` prüft die Silberzinnen: Spiralpfad, Felswände, Rudel am Berg, Beute, Donnerhorn
   und die Fellfarbe Glanzsilber.
 - `node tools/loot_coop_test.mjs http://127.0.0.1:8000/` prüft mit drei Spielern geteilte Beute, Siege pro Familie und
   offene Gebiete.
@@ -184,7 +185,11 @@ Alle Bilder und Texturen werden beim Laden im Code erzeugt, es gibt keine Bildda
   Kirschblütengarten, Lianendschungel, Muschelstrand und Silberzinnen. Überall gibt es Pflanzen, Pilze und eigene Tiere.
 - **Könige (Bosse)**: Jedes Gebiet hat einen König mit Krone. Wird er besiegt, verschwindet die
   Dornenhecke zum nächsten Gebiet.
-- **Levelsystem mit Erfahrungspunkten**: Jedes Level macht dich stärker und erweitert das Rudel.
+- **Eigene Level im Rudel** – Partner und Junge starten auf Level 1, auch in älteren Spielständen ohne eigenes Level.
+  Alle, die bei der EP-Vergabe mit dir unterwegs sind (höchstens 42 Spieleinheiten entfernt), erhalten genauso viele EP wie du.
+  Babys im Nest sowie flüchtende, ruhende oder noch zurückkehrende Tiere erhalten keine EP.
+  Bei jedem eigenen Aufstieg steigen Lebenspunkte und Schaden, und das Tier heilt vollständig.
+  Dein Level bestimmt weiterhin, wann du einen Partner findest und wie viele Junge Platz haben.
 - **Rudel aus bis zu 8 Tieren**: du, 1 Partner und 6 Junge. Ab Level 2 triffst du einen Partner,
   ab Level 3 bis 8 kommt jeweils ein Platz für ein Junges dazu.
 - **Höhle als Zuhause** – Goldene Leuchtpilze zeigen euch nachts den Eingang. Ein goldener Bogen auf der Minikarte markiert die Eingangsseite.
@@ -288,7 +293,7 @@ Auf Tablets und Handys erscheinen automatisch ein Joystick und Touch-Knöpfe.
 | `src/props.js` | Oberflächen kleiner Hindernisse, auf die man springen kann |
 | `src/farlands.js` | Lage der äußeren Gebiete: Wege, Höhlen, Bauwerke |
 | `src/coast.js` | Form der Bucht: Strandlinie, flaches und tiefes Wasser, Felsnasen |
-| `src/mountain.js` | Form des Berges: Kehren, Felswände, Gipfelplateau, Schneegrenze |
+| `src/mountain.js` | Form des Berges: Spiralpfad, Felswände, Gipfelplateau, Schneegrenze |
 | `src/shore.js` | Brandung, Meeresboden, kreisende Möwen |
 | `src/moves.js` | Angriffe der Könige: Zonen, Zeiten, Schaden, Folgen |
 | `src/food.js` | Aussehen der fallengelassenen Beute |

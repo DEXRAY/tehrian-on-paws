@@ -173,7 +173,8 @@ export class BossSync {
     if (t[cooldown] > c.clock) return;
     t[cooldown] = c.clock + (pounce ? 0.45 : player ? 0.3 : d.slot === 0 ? 0.9 : 1.1);
     const stats = PLAYABLE[peer.info.species].stats;
-    const dmg = playerDamage(stats, peer.info.level, peer.info.name);
+    const level = player ? peer.info.level : peer.info.family?.pack.get(d.slot)?.level ?? 1;
+    const dmg = playerDamage(stats, level, peer.info.name);
     const amount = player
       ? (pounce ? Math.round(dmg * stats.pounce) : biteDamage(dmg, d.jumping))
       : packDamage(dmg, stats.packBonus, d.slot === 0);

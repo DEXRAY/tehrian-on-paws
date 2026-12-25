@@ -2,13 +2,13 @@
 import * as THREE from '../vendor/three.module.js';
 import { World, biomeAt, borders, edgeDist, WATER_Y } from './world.js';
 import { GARDEN, JUNGLE, BEACH, MOUNTAIN } from './farlands.js';
-import { Creature, Boss, isHurt } from './entities.js';
+import { Creature, Boss, isHurt, PACK_FOLLOW_RANGE } from './entities.js';
 import { MOVES } from './moves.js';
 import { Player } from './player.js';
 import { Particles, Overlay, Telegraphs } from './fx.js';
 import {
   PLAYABLE, PALETTES, WILD, BOSSES, BIOMES, QUESTS, SPECIES_UNLOCK, KID_NAMES, PARTNER_NAMES,
-  areaOpen, foodCapacity, shareHeal, xpForLevel, kidSlotsForLevel, PARTNER_LEVEL, biteDamage, packDamage,
+  areaOpen, foodCapacity, shareHeal, gainXp, healthForLevel, playerDamage, kidSlotsForLevel, PARTNER_LEVEL, biteDamage, packDamage,
 } from './data.js';
 import { createFood, animateFood } from './food.js';
 import { focusUniform } from './models.js';
@@ -22,7 +22,7 @@ import { RealGrass } from './realgrass.js';
 import { K } from './keys.js';
 import { SeeThrough, blocksView } from './seethrough.js';
 import { RealSky } from './realism.js';
-import { families, familyId, saveFamily, saveFamilyNames, setFamilyNames } from './families.js';
+import { families, familyId, initProgress, saveFamily, saveFamilyNames, setFamilyNames } from './families.js';
 import { Coop } from './coop.js';
 import { startFlight, fleeStep, endFlight, placeOffscreen } from './flight.js';
 import { nestRadius, sleepingPlaces, updateSleep, sleepCloseUp, SLEEP_DURATION } from './den.js';
@@ -238,7 +238,7 @@ export class Game {
       this.player.name = this.s.name;
       for (const m of [...this.pack, ...this.babies]) m.name = m.data.name;
       this.player.applyLevel(this.s.level); // der Testname ändert den Schaden
-      this.updatePackStats();
+      for (const m of this.pack) m.dmg = this.packStats(m.kind, m.data.level).dmg;
       this.ui.refreshAll();
       this.coop.sendHello();
     }
@@ -356,17 +356,18 @@ export class Game {
     this.wild.push(c);
   }
 
-  packStats(kind) {
-    const p = this.player;
-    const bonus = p.stats.packBonus;
-    if (kind === 'partner') return { hp: Math.round(p.maxHp * 0.8), dmg: packDamage(p.dmg, bonus, true) };
-    return { hp: Math.round(p.maxHp * 0.5), dmg: packDamage(p.dmg, bonus, false) };
+  packStats(kind, level) {
+    const { stats, name } = this.player, partner = kind === 'partner';
+    const hp = Math.round(healthForLevel(stats, level) * (partner ? 0.8 : 0.5));
+    const dmg = packDamage(playerDamage(stats, level, name), stats.packBonus, partner);
+    return { hp, dmg };
   }
 
   addPartnerCreature(at) {
     const s = this.s;
     const def = PLAYABLE[s.species];
-    const st = this.packStats('partner');
+    initProgress(s.partner);
+    const st = this.packStats('partner', s.partner.level);
     const pos = at || this.behindPlayer(2);
     const m = new Creature(this, { kind: 'partner', key: s.species, def, colors: paletteOf(s.species, s.partner.palette).c, x: pos.x, z: pos.z, hp: st.hp, dmg: st.dmg, size: def.size * 0.94, name: s.partner.name, chaseSpeed: this.player.runSpeed * 1.05 });
     m.data = s.partner;
@@ -378,6 +379,7 @@ export class Game {
   addKidCreature(k, at) {
     const s = this.s;
     const def = PLAYABLE[s.species];
+    initProgress(k);
     if (k.stage === 'baby') {
       const nest = this.nestPos();
       if (!nest) return null;
@@ -388,7 +390,7 @@ export class Game {
       this.babies.push(b);
       return b;
     }
-    const st = this.packStats('kid');
+    const st = this.packStats('kid', k.level);
     const pos = at || this.behindPlayer(3);
     const m = new Creature(this, { kind: 'kid', key: s.species, def, colors: paletteOf(s.species, k.palette).c, x: pos.x, z: pos.z, hp: st.hp, dmg: st.dmg, size: def.size * 0.66, name: k.name, chaseSpeed: this.player.runSpeed * 1.02 });
     m.data = k;
@@ -402,17 +404,6 @@ export class Game {
     for (const m of this.pack) {
       if (m.kind === 'partner') m.slot = 0;
       else m.slot = i++;
-    }
-  }
-
-  updatePackStats() {
-    for (const m of this.pack) {
-      const st = this.packStats(m.kind);
-      const frac = m.hp / m.maxHp;
-      m.maxHp = st.hp;
-      m.hp = Math.max(1, Math.round(st.hp * frac));
-      m.dmg = st.dmg;
-      m.chaseSpeed = this.player.runSpeed * 1.04;
     }
   }
 
@@ -444,7 +435,7 @@ export class Game {
     this.fx.poof(pos.x, m.pos.y + 0.5, pos.z, 0.6);
   }
 
-  // Spur des Spielers am Berg, damit das Rudel die Kehren mitläuft
+  // Spur des Spielers am Berg, damit das Rudel dem Pfad folgt
   recordTrack() {
     const p = this.player, t = this.track, last = t.at(-1);
     if (biomeAt(p.pos.x, p.pos.z) !== MOUNTAIN) { t.length = 0; return; }
@@ -1122,24 +1113,26 @@ export class Game {
   // Erfahrung & Aufgaben
   // -------------------------------------------------------------------------
   addXp(n, pos) {
-    const s = this.s;
-    if (!n) return;
-    s.xp += n;
+    if (!Number.isFinite(n) || n <= 0) return;
     if (pos) this.overlay.float(`+${n} EP`, pos.x, pos.y + 1.2, pos.z, 'xp');
-    let leveled = false;
-    while (s.xp >= xpForLevel(s.level)) {
-      s.xp -= xpForLevel(s.level);
-      s.level++;
-      leveled = true;
+    // Nur das anwesende Rudel erhält dieselbe Belohnung. Babys bleiben im Nest.
+    for (const m of this.pack) {
+      if (!m.alive || m.down || m.resting || m.flight || m.returning || m.dist(this.player) > PACK_FOLLOW_RANGE) continue;
+      if (!gainXp(m.data, n)) continue;
+      const st = this.packStats(m.kind, m.data.level);
+      m.hp = m.maxHp = st.hp;
+      m.dmg = st.dmg;
+      this.overlay.float(`⭐ Lv. ${m.data.level}`, m.pos.x, m.pos.y + m.rig.height + 0.6, m.pos.z, 'xp');
     }
-    if (leveled) this.onLevelUp();
+    if (gainXp(this.s, n)) this.onLevelUp();
   }
 
   onLevelUp() {
     const s = this.s, p = this.player;
     p.applyLevel(s.level);
     p.hp = p.maxHp;
-    this.updatePackStats();
+    // Das Rudel hält beim Laufen mit, unabhängig vom eigenen Kampflevel.
+    for (const m of this.pack) m.chaseSpeed = p.runSpeed * (m.kind === 'partner' ? 1.05 : 1.02);
     this.audio.play('level');
     this.fx.burst(p.pos.x, p.pos.y + 1, p.pos.z, 30, { colors: [0xffe14a, 0xffffff, 0x8affc8], spread: 5, up: 6, size: 0.18 });
     this.ui.levelUp(s.level);
@@ -1542,7 +1535,7 @@ export class Game {
     // Am Rand des Flachwassers einmal erklären, warum es nicht weitergeht
     if (biome === MOUNTAIN && !this.s.seenTips.climb && p.y < 9) {
       this.s.seenTips.climb = 1;
-      this.ui.toast('⛰️ Folge dem Pfad in Serpentinen nach oben! Auf dem Gipfel wartet Donnerhorn. An einer Felskante kannst du mit [jump] eine Kehre tiefer springen.', 'tip');
+      this.ui.toast('⛰️ Der Pfad führt in einer Spirale hinauf zu Donnerhorn. Mit [jump] kannst du von einer Felskante hinunterspringen.', 'tip');
     }
     if (biome === BEACH && !this.s.seenTips.deep && this.player.inWater && borders(p.x, p.z).deep < 3.4) {
       this.s.seenTips.deep = 1;

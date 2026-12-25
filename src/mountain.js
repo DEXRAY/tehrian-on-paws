@@ -1,81 +1,84 @@
-// Die Silberzinnen: ein Berg im Westen hinter der Glutschlucht. Ein Pfad windet sich in fünf Kehren
-// die Bergflanke hinauf bis zum Gipfelplateau mit der Arena.
-// Gerechnet wird in u = -x (Richtung Weltrand) und z. Die Flanke besteht aus Stufen: Jede Kehre ist eine Terrasse,
-// zwischen zwei Terrassen steht eine Felswand. An den Wendepunkten sind beide gleich hoch, dort biegt der Pfad um.
-import { clamp, smoothstep } from './util.js';
+// Silberzinnen. Pfad und Gelände verwenden denselben Winkel um das Gipfelplateau.
+// x zeigt nach Osten, z nach Süden. Der Aufstieg beginnt im Südosten.
+import { smoothstep } from './util.js';
 
-const LEGS = [160, 167.5, 175, 182.5, 190]; // Abstand der Kehren (u)
-const HALF = 24; // halbe Länge einer Kehre (z)
-const TURN = 3.6; // Platz hinter dem Wendepunkt
-const FRONT = 2.7; // so weit reicht eine Terrasse vor die Pfadmitte
-const BASE = 2, GAIN = 4.6; // Höhe am Fuß und Anstieg je Kehre
-const STEEP = 4.5; // Neigung der Felswände
 export const STEP = 0.9; // höhere Stufen sind hier Felswände, über die man nur springen kann
-export const PEAK_Y = BASE + GAIN * LEGS.length;
-export const PEAK = { u: 176.5, z: -50, r: 19.5 }; // Gipfelplateau
-export const MOUNTAIN_ARENA = [Math.hypot(PEAK.u, PEAK.z), Math.PI - Math.atan2(-PEAK.z, PEAK.u)];
+export const PEAK_Y = 25;
+export const PEAK = { u: 178.5, z: 0, r: 17.5 };
+export const MOUNTAIN_ARENA = [Math.hypot(PEAK.u, PEAK.z), Math.atan2(-PEAK.z, -PEAK.u)];
 
-const bend = (z) => 1.1 * Math.sin(z * 0.16 + 0.6); // die Kehren sind leicht geschwungen
+const BASE = 3.5, START = 0.94, SWEEP = 7.5;
+const TAU = 2 * Math.PI, END = 1.13; // ab t = 1 führt der Pfad über das Plateau
 
-// Höhe der Kehre i an der Stelle z: abwechselnd nach Norden und nach Süden ansteigend
-function legHeight(i, z) {
-  const t = clamp((i % 2 ? z + HALF : HALF - z) / (2 * HALF), 0, 1);
-  return BASE + GAIN * (i + t);
+// In Nord-Süd-Richtung ist mehr Platz. Dort folgt der Weg den langen Felsrücken.
+// Am Ende zieht er in einem Bogen auf das Plateau.
+function radius(a, t) {
+  const spur = 5 + 14 * Math.sin(a) ** 2 + 1.2 * Math.sin(3 * a + 0.8);
+  return 21 + (1 - t) * spur - 0.6 * smoothstep(0.75, 1, Math.cos(a)) - 12 * smoothstep(0.96, END, t);
 }
 
-const segment = (u, z, [ua, za], [ub, zb]) => {
-  const du = ub - ua, dz = zb - za, t = clamp(((u - ua) * du + (z - za) * dz) / (du * du + dz * dz), 0, 1);
-  return Math.hypot(u - ua - du * t, z - za - dz * t);
-};
-const SADDLE = [[190, -22], [181, -40]]; // von der letzten Kehre hinüber zum Plateau
-
-// Höhe des Berges über dem Talboden (kleiner als valley = hier ist kein Berg). rough: 0 … 1 (Rauschen)
-export function massif(x, z, valley, rough) {
-  const u0 = -x;
-  if (u0 < 135 || z < -95 || z > 60) return valley;
-  const jag = (rough - 0.5) * 1.5, u = u0 - bend(z) + jag;
-  const first = LEGS[0] - FRONT;
-  let h = legHeight(0, z);
-  for (let i = 1; i < LEGS.length; i++) {
-    const rise = legHeight(i, z) - legHeight(i - 1, z), wide = Math.max(0.8, rise / STEEP), edge = LEGS[i] - FRONT;
-    h += rise * clamp((u - edge + wide) / wide, 0, 1);
-  }
-  // Hinter der letzten Kehre steigt der Fels weiter an
-  h += clamp((u - LEGS.at(-1) - 3.4) * 2.6, 0, 5 + 9 * rough);
-  // Seitlich bricht der Berg steil ab, ganz hinten läuft er als Grat in den Randfelsen aus.
-  // Im Norden reicht dieser Grat hinter dem Gipfelplateau vorbei.
-  const end = HALF + TURN + (z < 0 ? 38 * smoothstep(188, 196, u) : 0);
-  h -= STEEP * (Math.max(0, first - u) + Math.max(0, Math.abs(z) - end + jag) * (1 - 0.72 * smoothstep(195, 205, u)));
-  // Übergang und Plateau
-  const saddle = segment(u0, z, ...SADDLE) - 4.6 + jag * 0.5, flat = Math.hypot(u0 - PEAK.u, z - PEAK.z) - PEAK.r + jag;
-  h = Math.max(h, PEAK_Y - STEEP * Math.max(0, saddle));
-  h = flat <= 0 ? PEAK_Y : Math.max(h, PEAK_Y - STEEP * flat);
-  return Math.max(valley, h);
-}
-
-// Mitte des Serpentinenpfads vom Fuß bis zur Arena als Punkte [x, z], etwa alle 0,5 Einheiten
+// Pfadmitte in Abständen von höchstens einer halben Kachel.
 export const TRAIL = (() => {
   const line = [];
-  LEGS.forEach((u, i) => {
-    const s = i % 2 ? -1 : 1;
-    for (let k = 0; k <= 88; k++) {
-      const z = s * (HALF - 2 - k * (2 * HALF - 4) / 88);
-      line.push([-(u + bend(z)), z]);
-    }
-    if (i === LEGS.length - 1) return;
-    // Bogen um den Wendepunkt
-    const z0 = -s * (HALF - 2), a = u + bend(z0), b = LEGS[i + 1] + bend(z0), mid = (a + b) / 2, r = (b - a) / 2;
-    for (let k = 1; k < 24; k++) {
-      const t = k / 24 * Math.PI;
-      line.push([-(mid - Math.cos(t) * r), z0 - s * Math.sin(t) * 3.4]);
-    }
-  });
-  const [x0, z0] = line.at(-1);
-  // von der letzten Kehre im Bogen zur Arena
-  const P = [[x0, z0], [-187, -29], [-181.5, -37], [-177.5, -41.5]];
-  for (let i = 0; i < 3; i++) for (let k = 1; k <= 18; k++) line.push([0, 1].map((q) => P[i][q] + (P[i + 1][q] - P[i][q]) * k / 18));
+  for (let i = 0; i <= 900; i++) {
+    const t = END * i / 900, a = START + SWEEP * t, r = radius(a, t);
+    line.push([r * Math.cos(a) - PEAK.u, r * Math.sin(a) + PEAK.z]);
+  }
   return line;
 })();
+
+// Ein Strahl vom Gipfel schneidet jede Windung einmal. Bis zur Außenkante
+// trägt der Fels den Weg, dahinter fällt er zum tieferen Weg oder ins Tal ab.
+export function massif(x, z, valley, rough) {
+  const dx = x + PEAK.u, dz = z - PEAK.z, r = Math.hypot(dx, dz);
+  if (r > 65) return valley;
+  const a = Math.atan2(dz, dx), jag = rough - 0.5;
+  const rim = PEAK.r + 0.65 * Math.sin(4 * a) + 0.45 * Math.cos(7 * a) + jag;
+  let h = PEAK_Y - 5 * Math.max(0, r - rim);
+  for (let i = 0; i <= 2; i++) {
+    const t = (a + i * TAU - START) / SWEEP;
+    if (t < -0.15 || t > END) continue;
+    const level = Math.min(PEAK_Y, BASE + (PEAK_Y - BASE) * t);
+    const offset = r - radius(a, t);
+    // Felsrippen zwischen Weg und Gipfel brechen die breiten Terrassen auf.
+    const rib = smoothstep(0.18, 0.3, t) * smoothstep(0.74, 0.62, t)
+      * smoothstep(-3, -8, offset) * (0.65 + 0.18 * Math.sin(9 * a) + 0.32 * jag);
+    const slope = 3.2 + 0.8 * Math.cos(5 * a) + jag;
+    const ledge = 3 + jag + smoothstep(0.7, 0.9, t) * (0.7 + 0.9 * Math.sin(14 * a) + 2.5 * jag);
+    const cliff = level + (PEAK_Y - level) * rib - slope * Math.max(0, offset - ledge);
+    // Der Einstieg geht an der Weggabelung sanft in beide Talwege über.
+    const entry = smoothstep(-0.15, 0, t) * smoothstep(8, 2, offset);
+    const ramp = valley + (level - valley) * entry;
+    h = Math.max(h, ramp + (cliff - ramp) * smoothstep(0.02, 0.1, t));
+  }
+  // Felszinnen an der Nordseite und ein Schutthang zum unteren Weg.
+  const needle = 28 - 2.8 * Math.hypot(dx + 7, dz + 21);
+  const shoulder = 24 - 1.9 * Math.hypot(dx - 5, dz + 20);
+  const scree = 14 - Math.hypot(dx * 0.8, (dz - 25) * 1.7);
+  const spur = 18 - 2.8 * Math.hypot(dx - 5, dz - 28);
+  const crag = 16 - 2.6 * Math.hypot(dx + 9, dz - 27);
+  const foot = 12 - Math.hypot((dx - 6) * 1.35, (dz + 38) * 0.75);
+  h = Math.max(h, Math.max(needle, shoulder, scree, spur, crag, foot) + 6 * jag);
+  // Ausläufer mit unregelmäßigen Graten laufen weich in die Almwiesen aus.
+  const toes = 42 + 9 * Math.sin(3 * a + 0.7) + 6 * Math.cos(5 * a) + 3 * jag;
+  const foothills = (2.6 + 2 * jag) * smoothstep(toes, 24, r) * smoothstep(14, 33, Math.abs(dz));
+  // An der Ostseite bleibt eine schmale Talsohle vor der Glutschlucht frei.
+  const floor = valley + foothills;
+  const wall = smoothstep(-152, -154.1, x + 0.7 * jag) + smoothstep(16, 25, Math.abs(dz));
+  return floor + Math.max(0, h - floor) * Math.min(1, wall);
+}
+
+// Nebengipfel am Kartenrand. Ihre Ausläufer reichen bis an den See und ins Nordtal.
+// Die Grate verlaufen schräg zum Rand, zwischen ihnen bleiben niedrigere Sättel.
+export function westRidge(x, z, rock, rough) {
+  const jag = rough - 0.5;
+  const crest = 24 + 6 * Math.sin(z * 0.16) + 4 * Math.cos(z * 0.31) + 10 * jag;
+  const ridge = crest * smoothstep(6 + 3 * jag, -10, rock);
+  const saddle = 17 - Math.hypot((x + 211) * 2.05, z * 1.4);
+  const north = 24 - Math.hypot((x + 195) * 1.1, (z + 49 - 0.45 * (x + 195)) * 1.65);
+  const south = 21 - Math.hypot((x + 193) * 1.2, (z - 51 + 0.45 * (x + 193)) * 1.3);
+  return Math.max(ridge, Math.max(north, south, saddle) + 6 * jag);
+}
 
 // Schnee ab halber Höhe, 0 … 1
 export const snowAt = (h, rough) => smoothstep(12.5, 17, h + (rough - 0.5) * 7);

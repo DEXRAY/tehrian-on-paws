@@ -1,4 +1,4 @@
-// Silberzinnen: Zugang, Serpentinenpfad, Felswände, Beute, Rudel am Berg, Donnerhorn und die Fellfarbe Glanzsilber.
+// Silberzinnen: Zugang, Spiralpfad, Felswände, Beute, Rudel am Berg, Donnerhorn und die Fellfarbe Glanzsilber.
 // Läuft ohne Internet.
 // python3 -m http.server 3000
 // node tools/mountain_test.mjs [http://127.0.0.1:3000/]
@@ -25,7 +25,7 @@ try {
     const r = await page.evaluate(async () => {
       const { biomeAt, borders, N, EXT } = await import('/src/world.js');
       const { PATHS, BEACH, MOUNTAIN } = await import('/src/farlands.js');
-      const { TRAIL, PEAK_Y } = await import('/src/mountain.js');
+      const { TRAIL, PEAK_Y, PEAK } = await import('/src/mountain.js');
       const { BIOMES, BOSSES, PALETTES } = await import('/src/data.js');
       const g = __game, w = g.world, out = {};
       g.newGame({ species: 'fox', palette: 'red', name: 'Gipfelfuchs' });
@@ -53,21 +53,24 @@ try {
 
       g.s.bosses = g.s.bosses.map((_, i) => i !== MOUNTAIN);
 
-      // Aus der Glutschlucht an den Fuß des Berges, dann die Serpentinen hinauf bis zur Arena
+      // Aus der Glutschlucht an den Fuß des Berges, dann dem Spiralpfad folgen bis zur Arena
       const [desert, trail, north, south, beach] = PATHS.slice(-5).map((o) => o.pts);
       put(...desert[0]);
       out.start = biomeAt(p.pos.x, p.pos.z);
       out.stuck = [walk(desert)];
-      let steps = 0, drop = 0, last = p.pos.y, turns = 0, dir = 0;
+      let drop = 0, last = p.pos.y, angle = 0;
+      const bearing = ([x, z]) => Math.atan2(z - PEAK.z, x + PEAK.u);
+      for (let i = 1; i < trail.length; i++) {
+        const d = bearing(trail[i]) - bearing(trail[i - 1]);
+        const delta = Math.atan2(Math.sin(d), Math.cos(d));
+        if (delta <= 0) throw new Error('Richtungswechsel am Pfadpunkt ' + i);
+        angle += delta;
+      }
       out.stuck.push(walk(trail, () => {
-        steps++;
         drop = Math.max(drop, last - p.pos.y);
         last = p.pos.y;
-        const d = p.vel.z > 3 ? 1 : p.vel.z < -3 ? -1 : 0;
-        if (d && dir && d !== dir) turns++;
-        if (d) dir = d;
       }));
-      out.trail = { turns, y: p.pos.y, peak: PEAK_Y, drop, toBoss: Math.hypot(p.pos.x - boss.arena.x, p.pos.z - boss.arena.z) };
+      out.trail = { angle, y: p.pos.y, peak: PEAK_Y, drop, toBoss: Math.hypot(p.pos.x - boss.arena.x, p.pos.z - boss.arena.z) };
       // Die übrigen Wege: Nordtal, Südtal und zum Strand
       for (const pts of [north, south, beach]) { put(...pts[0]); out.stuck.push(walk(pts)); }
       out.beach = biomeAt(p.pos.x, p.pos.z);
@@ -94,10 +97,10 @@ try {
       };
       const top = [boss.arena.x, boss.arena.z], all = flood(top);
       out.reach = { areas: all.areas, worst: all.worst, low: all.low, high: all.high, cells: all.seen.size };
-      // Nur der Pfad führt hinauf: auf jeder Kehre einmal gesperrt, kommt man vom Gipfel nicht mehr ins Tal
-      out.shortcuts = [161, 168.5, 176, 183.5, 191].map((u, i) => {
-        const s = flood(top, (x, z) => Math.abs(z - (i % 2 ? 4 : -4)) < 1.5 && Math.abs(-x - u) < 5);
-        return s.low;
+      // Den Pfad nacheinander an mehreren Stellen sperren. Keine Abkürzung ins Tal.
+      out.shortcuts = [0.18, 0.32, 0.47, 0.62, 0.75].map((t) => {
+        const [px, pz] = TRAIL[Math.floor(t * TRAIL.length)];
+        return flood(top, (x, z) => Math.hypot(x - px, z - pz) < 6).low;
       });
       const near = (x, z, set = all.seen) => [-2, -1, 0, 1, 2].some((i) => [-2, -1, 0, 1, 2].some((j) => set.has((Math.floor(x + i) + 0.5) + ',' + (Math.floor(z + j) + 0.5))));
       out.caves = w.caves.filter((c) => c.biome === MOUNTAIN).map((c) => near(c.denX, c.denZ));
@@ -108,8 +111,8 @@ try {
       for (let x = -15; x <= 15; x++) for (let z = -15; z <= 15; z++) if (Math.hypot(x, z) < 15.5 && w.heightAt(top[0] + x, top[1] + z) === PEAK_Y) flat++;
       out.plateau = flat;
 
-      // An einer Felskante bleibt man gehend stehen, mit einem Sprung geht es eine Kehre tiefer
-      const ledge = TRAIL.findIndex(([x, z]) => x < -182 && x > -185 && Math.abs(z) < 2);
+      // An einer Felskante bleibt man gehend stehen, mit einem Sprung geht es ins Tal
+      const ledge = TRAIL.findIndex(([x, z]) => x > top[0] && Math.abs(z - top[1]) < 0.2);
       const run = (jump) => {
         put(...TRAIL[ledge]);
         const y0 = p.pos.y;
@@ -123,21 +126,21 @@ try {
         return v;
       };
       out.edge = [run(false), run(true)];
-      // Hinauf auf die nächste Kehre springen geht in der Mitte der Wand nicht
+      // Hinauf auf die nächste Ebene springen geht in der Mitte der Wand nicht
       out.climb = [];
-      for (const [k, [x, z]] of TRAIL.entries()) {
-        if (Math.abs(z) > 0.3 || x < -186) continue;
+      for (const t of [0.17, 0.35, 0.48]) {
+        const [x, z] = TRAIL[Math.floor(t * TRAIL.length)];
         put(x, z);
         const y0 = p.pos.y;
         for (let i = 0; i < 240; i++) {
-          p.steer(-1, 0, 9, 1 / 30, 30);
+          p.steer(top[0] - x, top[1] - z, 9, 1 / 30, 30);
           if (!p.air && i % 20 === 0) { p.vy = 9.5; p.air = true; }
           p.physics(1 / 30);
         }
         if (!p.air) out.climb.push(p.pos.y - y0);
       }
 
-      // Das Rudel läuft die Kehren mit bis zum Gipfel, ohne in den Wänden hängen zu bleiben
+      // Das Rudel läuft mit bis zum Gipfel, ohne in den Wänden hängen zu bleiben
       const fam = structuredClone(g.s);
       Object.assign(fam, { level: 11, den: 0, caves: [0], partner: { name: 'P', palette: 'sand' }, bosses: fam.bosses.map(() => true),
         kids: [1, 2, 3].map((k) => ({ name: 'K' + k, palette: 'red', stage: 'grown', fed: 3 })) });
@@ -163,7 +166,7 @@ try {
       lead.control = function () { this.vel.set(0, 0, 0); };
       for (; wait < 200 && levels() > 1.5; wait++) g.update(1 / 30);
       out.pack = { n: g.pack.length, warps, far, wait, y: g.pack.map((m) => m.pos.y), goal: goal === TRAIL.length - 12 };
-      // Springt der Spieler eine Kehre tiefer, kommt das Rudel hinterher
+      // Springt der Spieler ins Tal, kommt das Rudel hinterher
       lead.pos.set(TRAIL[ledge][0], w.groundAt(...TRAIL[ledge]), TRAIL[ledge][1]);
       for (const m of g.pack) warp.call(g, m);
       for (let i = 0; i < 20; i++) g.update(1 / 30);
@@ -219,7 +222,7 @@ try {
       }
       out.strays = wild().filter((c) => biomeAt(c.pos.x, c.pos.z) !== MOUNTAIN).length;
 
-      // Donnerhorn bemerkt niemanden, der eine Kehre tiefer unter dem Gipfel steht
+      // Donnerhorn bemerkt niemanden, der auf dem Pfad unter dem Gipfel steht
       out.boss = { title: BOSSES[MOUNTAIN].title, model: boss.def.model, horns: boss.def.params.horns, beard: !!boss.def.params.beard, h: boss.arena.h };
       const under = { x: 0, z: 0, d: 99 };
       for (let x = -30; x <= 30; x++) for (let z = -30; z <= 30; z++) {
@@ -264,10 +267,10 @@ try {
     assert.deepEqual([r.locked, r.open], [false, true]);
     assert.equal(r.start, 3);
     assert.deepEqual(r.stuck, [[], [], [], [], []]);
-    assert.ok(r.trail.turns >= 4 && r.trail.y > r.trail.peak - 0.5 && r.trail.drop < 0.1 && r.trail.toBoss < 14, JSON.stringify(r.trail));
+    assert.ok(r.trail.angle > 2 * Math.PI && r.trail.y > r.trail.peak - 0.5 && r.trail.drop < 0.1 && r.trail.toBoss < 14, JSON.stringify(r.trail));
     assert.equal(r.beach, 7);
     assert.ok(r.reach.areas.every((b) => [2, 3, 7, 8].includes(b)) && r.reach.areas.includes(7) && r.reach.worst >= 2.5 && r.reach.low < 1.5, JSON.stringify(r.reach));
-    r.shortcuts.forEach((low, i) => assert.ok(low > 3 + i * 4.3, `Abkürzung an Kehre ${i + 1}: ${low}`));
+    r.shortcuts.forEach((low, i) => assert.ok(low > 3 + i * 4.3, `Abkürzung an Sperre ${i + 1}: ${low}`));
     assert.deepEqual([r.caves, r.shrooms, r.ids], [[true, true], [true, true, true], [true, true]]);
     assert.ok(r.plateau > 700, `Plateau zu klein: ${r.plateau}`);
     assert.ok(r.edge[0] < 1 && r.edge[1] > 3, `Felskante: ${r.edge}`);
