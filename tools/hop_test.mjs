@@ -153,8 +153,9 @@ try {
       }
     }
 
-    // Wilde Tiere laufen weiter außen herum
-    out.wild = g.wild.every((x) => !x.climbs && !x.perch) && g.bosses.every((x) => !x.climbs);
+    // Nur Hasen, Frösche und Gämsen können ebenfalls über Hindernisse springen.
+    const jumpers = new Set(['rabbit', 'snowhare', 'templerabbit', 'frog', 'pondfrog', 'chamois']);
+    out.wild = g.wild.every((x) => x.climbs === jumpers.has(x.key) && !x.perch) && g.bosses.every((x) => !x.climbs);
     // Hinweis beim ersten Anstoßen
     delete g.s.seenTips.hop;
     place(p, rock.x - 1.5, rock.z, Math.PI / 2);

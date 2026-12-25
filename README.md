@@ -113,6 +113,7 @@ Für die Tests müssen ein lokaler Webserver, Playwright und Chromium verfügbar
 - `node tools/family_levels_test.mjs http://127.0.0.1:8000/` prüft eigene Level, die EP-Vergabe, alte Spielstände und den Schaden im Koop-Spiel.
 - `node tools/heal_test.mjs http://127.0.0.1:8000/` prüft Heilung, Verletzt-Symbol, Ausweichen, Gefahrenzonen, Rückkehr und Klettern des Rudels.
 - `node tools/flight_test.mjs http://127.0.0.1:8000/` prüft Flucht aus dem Bild, Rückkehr vom Bildrand und Heimkehr vor dem Schlafen.
+- `node tools/prey_test.mjs http://127.0.0.1:8000/` prüft Sprünge, Klettern, Vogelflug, Tiefwasser und die Flucht verletzter Beute.
 - `node tools/hop_test.mjs http://127.0.0.1:8000/` prüft das Springen auf und über Steine, Baumstämme, Büsche und das Boot.
 - `node tools/cheater_test.mjs http://127.0.0.1:8000/` prüft den zehnfachen Schaden mit dem Testnamen.
 - `node tools/beach_test.mjs http://127.0.0.1:8000/` prüft den Muschelstrand: Wassergrenze, Beute, Rotschere und die Fellfarbe Weinrot.
@@ -232,6 +233,10 @@ Alle Bilder und Texturen werden beim Laden im Code erzeugt, es gibt keine Bildda
 - **Aufgaben**, Glückspilze zum Sammeln, vereinzelte Beerensträucher, ein Tag-Nacht-Wechsel mit Glühwürmchen
   und ein Mäusesprung (Sprungangriff, auch direkt aus dem Schleichen – unbemerkt gibt es einen
   Überraschungsbonus).
+- **Flucht der Beute**. Gämsen klettern über Felsstufen und überspringen wie Hasen und Frösche kleine Hindernisse.
+  Kleine Vögel nehmen Anlauf und fliegen zu einem freien Landeplatz. Fische und Krabben können ins tiefe Wasser
+  entkommen und kehren später ins Flachwasser zurück. Wehrhafte Beutetiere brechen bei höchstens der Hälfte ihrer
+  Lebenspunkte den Angriff ab und fliehen.
 - **Anschleichen**: Beute wird unruhig, wenn man sich knapp außerhalb ihrer Entdeckungsweite anschleicht
   (❓, bleibt stehen und schaut). Kommt man zu nah, erstarrt sie zitternd (❗) und flieht kurz darauf. Im Sprung
   aus dem Schleichen bemerkt sie einen nicht; erst bei der Landung erschrickt sie, erstarrt einen Moment und flieht
@@ -297,6 +302,7 @@ Auf Tablets und Handys erscheinen automatisch ein Joystick und Touch-Knöpfe.
 | `src/shore.js` | Brandung, Meeresboden, kreisende Möwen |
 | `src/moves.js` | Angriffe der Könige: Zonen, Zeiten, Schaden, Folgen |
 | `src/food.js` | Aussehen der fallengelassenen Beute |
+| `src/prey.js` | Hindernissprünge, Klettern und Flugbahnen der Beute |
 | `src/entities.js` | Tier-KI (Flucht, Angriff, Rudel, Bosse) |
 | `src/flight.js` | Erschöpfte fliehen aus dem Bild und kommen vom Bildrand zurück |
 | `src/player.js` | Spielfigur |

@@ -500,7 +500,7 @@ export class Game {
     this.audio.play('bite');
     let best = null, bd = Infinity;
     const consider = (c) => {
-      if (!c.alive || c.down || (c.kind === 'boss' && c.state === 'defeated')) return;
+      if (!c.alive || c.down || c.aboveReach(p) || (c.kind === 'boss' && c.state === 'defeated')) return;
       const d = p.dist(c);
       const reach = p.radius + c.radius + 0.95;
       if (d > reach) return;
@@ -519,7 +519,7 @@ export class Game {
   findPounceTarget(p, range) {
     let best = null, bd = Infinity;
     for (const c of [...this.wild, ...this.bosses]) {
-      if (!c.alive || c.down || (c.kind === 'boss' && c.state === 'defeated')) continue;
+      if (!c.alive || c.down || c.aboveReach(p) || (c.kind === 'boss' && c.state === 'defeated')) continue;
       const d = p.dist(c);
       if (d > range) continue;
       const ang = Math.abs(angleDiff(p.heading, Math.atan2(c.pos.x - p.pos.x, c.pos.z - p.pos.z)));
@@ -537,7 +537,7 @@ export class Game {
     const cx = p.pos.x + fx * 0.6, cz = p.pos.z + fz * 0.6;
     const targets = [...this.wild, ...this.bosses];
     for (const c of targets) {
-      if (!c.alive || c.down || (c.kind === 'boss' && c.state === 'defeated')) continue;
+      if (!c.alive || c.down || c.aboveReach(p) || (c.kind === 'boss' && c.state === 'defeated')) continue;
       if (c === direct || Math.hypot(c.pos.x - cx, c.pos.z - cz) < c.radius + 1.0) {
         this.pounceHit = true;
         // Angeschlichen und unbemerkt: Überraschungsbonus

@@ -3,7 +3,8 @@ import * as THREE from '../vendor/three.module.js';
 import { createRig, animateRig } from './models.js';
 import { creatureMaterial } from './materials.js';
 import { GFX } from './gfx.js';
-import { biomeAt, edgeDist, WATER_Y } from './world.js';
+import { jumpAhead, takeOff, fly } from './prey.js';
+import { biomeAt, borders, edgeDist, WATER_Y } from './world.js';
 import { MOUNTAIN } from './farlands.js';
 import { STEP } from './mountain.js';
 import { LOW_DETAIL } from './device.js';
@@ -56,7 +57,13 @@ export class Creature {
     this.crouch = false;
     this.stamina = o.def.tire ?? 4;
     this.inWater = false;
-    this.climbs = CLIMBERS.has(o.kind); // springt auf Steine, Baumstämme und Baumstümpfe
+    this.marine = o.kind === 'wild' && (o.def.aquatic || o.def.model === 'crab');
+    this.smallBird = o.kind === 'wild' && o.def.model === 'bird' && o.def.behavior === 'prey';
+    if (this.smallBird) {
+      this.runUp = this.groundedT = 0;
+      this.glide = null;
+    }
+    this.climbs = CLIMBERS.has(o.kind) || !!o.def.jumpHeight; // springt auf Steine, Baumstämme und Baumstümpfe
     this.perch = null; // worauf das Tier gerade steht
     this.bump = null; // niedriges Hindernis, das im Weg ist
     this.blocked = false;
@@ -70,6 +77,11 @@ export class Creature {
 
   dist(o) {
     return Math.hypot(o.pos.x - this.pos.x, o.pos.z - this.pos.z);
+  }
+
+  // Ein Tier hoch in der Luft oder an der Felswand ist außer Reichweite.
+  aboveReach(attacker) {
+    return this.pos.y - attacker.pos.y > 1.8 && !!(this.glide || this.def.climber);
   }
 
   // Richtung + Tempo setzen (dreht weich in die Richtung)
@@ -92,14 +104,22 @@ export class Creature {
   }
 
   canEnter(x, z) {
-    if (edgeDist(x, z) < 2.5) return false;
     const w = this.game.world;
+    if (this.marine) {
+      // Nur die Wassergrenze ist durchlässig. Die Felsnasen und das Ende des Meeresbodens bleiben fest.
+      const { rock, deep } = borders(x, z);
+      if (rock < 2.5 || deep < -10) return false;
+      if (deep < 2.5) {
+        if (!w.isSwimmable(x, z)) return false;
+        if (this.state !== 'flee' && borders(this.pos.x, this.pos.z).deep >= 2.5) return false;
+      }
+    } else if (edgeDist(x, z) < 2.5) return false;
     const h = w.heightAt(x, z);
     const cur = this.air ? this.pos.y : Math.max(w.heightAt(this.pos.x, this.pos.z), this.perch ? this.pos.y : -Infinity);
     if (h - cur > (this.air ? 0.35 : 1.01)) return false;
     if (this.air) {
       // Mitten in einer Felswand kann man von unten nicht landen, sonst käme man Sprung für Sprung hinauf
-      if (h > w.heightAt(this.pos.x, this.pos.z) && h - cur > -1.2 && !w.canStand(x, z)) return false;
+      if (!this.def.climber && h > w.heightAt(this.pos.x, this.pos.z) && h - cur > -1.2 && !w.canStand(x, z)) return false;
       // Im weichen Gelände steht man am Fuß der Wand schon höher, für den Sprung zählt trotzdem der Boden davor
       if (this.kind === 'player' && h - this.base > 2 && biomeAt(x, z) === MOUNTAIN) return false;
     } else if (!this.perch && this.steep(x, z)) return false;
@@ -129,6 +149,8 @@ export class Creature {
   }
 
   physics(dt) {
+    if (this.glide) return fly(this, dt);
+    if (this.def.jumpHeight && !this.air) jumpAhead(this);
     const w = this.game.world;
     let vx = this.vel.x + this.knock.x, vz = this.vel.z + this.knock.z;
     this.knock.multiplyScalar(Math.max(0, 1 - dt * 7));
@@ -170,6 +192,8 @@ export class Creature {
         this.pos.y = ground;
         this.air = false;
         this.perch = perch;
+        // Nach einer gemeisterten Stufe weiter bergauf, auch wenn die Wand den Anlauf gebremst hat.
+        if (this.def.climber && ground > this.jumpFrom + STEP) this.blocked = false;
         this.vy = 0;
         if (this.onLand) this.onLand();
       }
@@ -259,9 +283,9 @@ export class Creature {
     const ref = this.def.run || (this.def.stats && this.def.stats.run) || 8;
     animateRig(this.rig, dt, {
       move: Math.min(1, this.speedNow / ref),
-      time, attack: this.atk, crouch: this.crouch, air: this.air,
+      time, attack: this.atk, crouch: this.crouch, air: this.air, flying: !!this.glide, verticalSpeed: this.vy,
       sleep: this.sleepPose, side: this.sleepSide, turn: this.sleepTurn,
-      down: this.down && !this.flight && this.sleepPose == null, hop: this.def.hop,
+      down: this.down && !this.flight && this.sleepPose == null, hop: this.def.hop && !this.air,
       happy: this.happy > 0, tired: this.sleepPose == null ? this.tired || 0 : 0, fear: this.fear || 0, cast: this.castK || 0,
     });
     if (this.happy > 0) this.happy -= dt;
@@ -406,8 +430,16 @@ export class Creature {
   }
 
   thinkWild(dt, time) {
+    // Sprungrichtung und Flugbahn bleiben bis zur Landung erhalten.
+    if (this.air) return;
+    if (this.smallBird) {
+      if (this.groundedT > 0) this.groundedT -= dt;
+      if (this.state !== 'flee') this.runUp = 0;
+    }
     const g = this.game;
     const beh = this.def.behavior;
+    const wounded = (beh === 'grumpy' || beh === 'brave') && this.hp <= this.maxHp * 0.5;
+    if (wounded && this.state === 'fight') this.breakAway(this.target);
     if (this.state === 'fight') {
       const t = this.target;
       const homeD = Math.hypot(this.pos.x - this.homeX, this.pos.z - this.homeZ);
@@ -421,14 +453,14 @@ export class Creature {
       this.fightStep(dt, t, this.dmg, 1.4, this.chaseSpeed);
       return;
     }
-    if (this.state === 'return') {
+    if (!wounded && this.state === 'return') {
       const dx = this.homeX - this.pos.x, dz = this.homeZ - this.pos.z;
       this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.15 * dt);
       if (Math.hypot(dx, dz) < 2 || this.blocked) { this.state = 'idle'; this.stateT = 1; }
       else this.steer(dx, dz, this.def.walk * 1.5, dt, 6);
       return;
     }
-    if (beh === 'grumpy') {
+    if (beh === 'grumpy' && !wounded) {
       const t = this.nearestThreat((th) => (this.def.aggro || 5) * (th === g.player ? g.player.detectMul() : 0.9));
       if (t) {
         this.state = 'fight';
@@ -439,9 +471,9 @@ export class Creature {
       this.wander(dt, this.def.walk);
       return;
     }
-    // Beutetiere (prey / brave)
+    // Auch wehrhafte Tiere fliehen, wenn sie höchstens noch die Hälfte ihrer Lebenspunkte haben.
     const p = g.player;
-    let fleeing = this.state === 'flee';
+    const fleeing = this.state === 'flee';
     // Schreck/Alarm: kurz erstarren und zittern, dann fliehen (gibt dem Spieler einen Moment zum Zuschnappen)
     if (this.scare > 0) {
       this.scare -= dt;
@@ -460,12 +492,12 @@ export class Creature {
     const threat = this.nearestThreat((th) => this.def.detect * (th === g.player ? g.player.detectMul() : 0.7) * (fleeing ? 1.8 : 1));
     if (threat) {
       // Wer sich anschleicht, wird erst bemerkt: das Tier erstarrt kurz, dann flieht es
-      if (!fleeing && threat === p && p.crouch && !p.air) {
+      if (!wounded && !fleeing && threat === p && p.crouch && !p.air) {
         this.scare = 0.75;
         this.fear = 1;
         return;
       }
-      if (!fleeing) { this.state = 'flee'; this.calm = 0; }
+      this.state = 'flee';
       this.calm = 0;
       this.fear = Math.max(0, (this.fear || 0) - dt * 2);
       this.flee(dt, time, threat);
@@ -473,7 +505,13 @@ export class Creature {
       this.calm = (this.calm || 0) + dt;
       this.fear = Math.max(0, (this.fear || 0) - dt * 2);
       if (this.lastThreat) this.flee(dt, time, this.lastThreat, 0.6);
-      if (this.calm > 1.8) { this.state = 'idle'; this.stateT = 1 + Math.random() * 2; }
+      if (this.calm > 1.8 && !this.glide) {
+        this.state = 'idle';
+        this.stateT = 1 + Math.random() * 2;
+      }
+    } else if (this.marine && borders(this.pos.x, this.pos.z).deep < 3) {
+      // Nach der Flucht zurück ins Flachwasser, wo das Rudel wieder jagen kann.
+      this.steer(-this.pos.x, -this.pos.z, this.def.walk * 1.6, dt, 6);
     } else {
       // Unruhe: der Spieler schleicht knapp außerhalb der Entdeckungsweite
       let uneasy = 0;
@@ -501,8 +539,15 @@ export class Creature {
   flee(dt, time, threat, mul = 1) {
     this.lastThreat = threat;
     let ax = this.pos.x - threat.pos.x, az = this.pos.z - threat.pos.z;
-    const d = Math.hypot(ax, az) || 1;
-    ax /= d; az /= d;
+    const d = Math.hypot(ax, az);
+    if (d) { ax /= d; az /= d; }
+    else { ax = Math.sin(this.heading); az = Math.cos(this.heading); }
+    // In der Bucht liegt das offene Meer von der Kartenmitte aus gesehen außen.
+    if (this.marine) {
+      const r = Math.hypot(this.pos.x, this.pos.z) || 1;
+      ax += 0.85 * this.pos.x / r;
+      az += 0.85 * this.pos.z / r;
+    }
     if (this.def.zigzag) {
       const z = Math.sin(time * 5 + this.rig.seed) * 0.7;
       const c = Math.cos(z), s = Math.sin(z);
@@ -519,21 +564,31 @@ export class Creature {
     const tired = this.stamina <= 0;
     const speed = this.def.run * (tired ? 0.52 : 1) * mul;
     this.steer(ax, az, speed, dt, 9);
+    if (this.smallBird && this.groundedT <= 0) {
+      this.runUp += dt;
+      if (this.runUp >= 0.6) {
+        this.runUp = 0;
+        takeOff(this, threat);
+      }
+    }
+  }
+
+  breakAway(from) {
+    this.state = 'flee';
+    this.target = null;
+    this.windup = this.calm = this.scare = 0;
+    this.lastThreat = from;
   }
 
   onHurt(from) {
     if (this.kind !== 'wild' || !from) return;
     this.scare = 0;
     const beh = this.def.behavior;
-    if (beh === 'grumpy' || beh === 'brave') {
+    if ((beh === 'grumpy' || beh === 'brave') && this.hp > this.maxHp * 0.5) {
       this.state = 'fight';
       this.target = from;
       this.fightT = 5;
-    } else {
-      this.state = 'flee';
-      this.lastThreat = from;
-      this.calm = 0;
-    }
+    } else this.breakAway(from);
   }
 
   thinkPack(dt) {
@@ -552,7 +607,7 @@ export class Creature {
     // Eine Warnung ruft auch Tiere zurück, die noch kein Ziel haben oder gerade jagen.
     const T = g.engagedBoss?.attacking ? g.engagedBoss : g.packTarget || g.engagedBoss;
     // Beute auf einer anderen Terrasse ist nicht zu erreichen
-    const ready = T?.alive && !T.down && !p.down && (T.air || Math.abs(T.pos.y - this.pos.y) < 3.5);
+    const ready = T?.alive && !T.down && !p.down && !T.aboveReach(this) && (T.air || Math.abs(T.pos.y - this.pos.y) < 3.5);
     if (ready && T.kind === 'boss' && T.attacking) {
       this.windup = 0;
       const area = T.areaAttack();

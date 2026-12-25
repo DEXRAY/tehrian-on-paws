@@ -826,7 +826,7 @@ export function createRig(model, params, colors, size, opt = {}) {
 
 // ---------------------------------------------------------------------------
 // Animation
-// a = { move: 0..1, time, attack: 0..1, crouch, air, down, hop, sleep, happy, tired: 0..1 }
+// a = { move: 0..1, time, attack: 0..1, crouch, air, flying, verticalSpeed, down, hop, sleep, happy, tired: 0..1 }
 // ---------------------------------------------------------------------------
 export function animateRig(rig, dt, a) {
   const move = a.move || 0;
@@ -881,7 +881,7 @@ export function animateRig(rig, dt, a) {
   const breath = 1 + Math.sin(t * 2.6 + rig.seed) * 0.025 * (1 - tired) + pant * 0.055 * tired;
   rig.body.scale.set(1 + pant * 0.025 * tired, breath, 1);
   // Körper neigen beim Rennen
-  rig.body.rotation.x = -move * 0.08 + (a.air ? -0.2 : 0);
+  rig.body.rotation.x = a.flying ? -0.32 * Math.tanh(a.verticalSpeed / 9) : -move * 0.08 + (a.air ? -0.2 : 0);
 
   // Kopf
   const look = move < 0.05 && !a.attack ? Math.sin(t * 0.6 + rig.seed) * 0.45 * (Math.sin(t * 0.23 + rig.seed) > 0.2 ? 1 : 0) : 0;
@@ -906,8 +906,9 @@ export function animateRig(rig, dt, a) {
   // Flügel
   for (const w of rig.wings) {
     const s = w.userData.side;
-    const flap = move > 0.5 || a.air ? Math.sin(t * 22) * 0.9 + 0.6 : Math.sin(t * 2 + rig.seed) * 0.03;
-    w.rotation.z = s * flap;
+    if (a.flying) w.rotation.z = s * (1.32 + Math.sin(t * 19 + rig.seed) * 0.62);
+    else if (move > 0.5 || a.air) w.rotation.z = s * (Math.sin(t * 22) * 0.9 + 0.6);
+    else w.rotation.z = s * Math.sin(t * 2 + rig.seed) * 0.03;
   }
 
   // Scheren: in Ruhe leicht angehoben, beim Ausholen hoch und weit offen, beim Zuschnappen nach vorn und zu

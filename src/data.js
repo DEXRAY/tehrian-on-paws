@@ -99,7 +99,7 @@ export const WILD = {
     name: 'Kaninchen', model: 'quad', size: 0.62,
     params: { bodyW: 6, bodyH: 5, bodyL: 7, legH: 2.4, legW: 2, headW: 7, headH: 6.5, headL: 6, snoutL: 1.5, snoutW: 3.6, snoutH: 2.6, ears: 'long', earH: 6, tail: 'puff', tailL: 2 },
     c: { main: 0xb08a68, belly: 0xf6ece0, dark: 0x6e5440, nose: 0xff8fa8, inner: 0xffc2cc, tip: 0xffffff },
-    hp: 14, walk: 2.5, run: 8.6, xp: 9, food: 1, detect: 9, behavior: 'prey', hop: true,
+    hp: 14, walk: 2.5, run: 8.6, xp: 9, food: 1, detect: 9, behavior: 'prey', jumpHeight: 1.6, hop: true,
   },
   squirrel: {
     name: 'Eichhörnchen', model: 'quad', size: 0.5,
@@ -142,7 +142,7 @@ export const WILD = {
     name: 'Frosch', model: 'frog', size: 0.48,
     params: {},
     c: { main: 0x6cc24a, belly: 0xe8f4b8, dark: 0x3e7a2a, eye: 0x1a1420 },
-    hp: 20, walk: 1.6, run: 7.0, xp: 13, food: 1, detect: 7, behavior: 'prey', hop: true, swim: true,
+    hp: 20, walk: 1.6, run: 7.0, xp: 13, food: 1, detect: 7, behavior: 'prey', jumpHeight: 1.35, hop: true, swim: true,
   },
   duck: {
     name: 'Ente', model: 'bird', size: 0.62,
@@ -192,7 +192,7 @@ export const WILD = {
     name: 'Schneehase', model: 'quad', size: 0.66,
     params: { bodyW: 6, bodyH: 5, bodyL: 7, legH: 2.6, legW: 2, headW: 7, headH: 6.5, headL: 6, snoutL: 1.5, snoutW: 3.6, snoutH: 2.6, ears: 'long', earH: 6, tail: 'puff', tailL: 2 },
     c: { main: 0xf6f8fc, belly: 0xffffff, dark: 0xb8c4d6, nose: 0xff9ab0, inner: 0xffc8d4, tip: 0xffffff },
-    hp: 34, walk: 2.5, run: 9.6, xp: 20, food: 1, detect: 10, behavior: 'prey', hop: true,
+    hp: 34, walk: 2.5, run: 9.6, xp: 20, food: 1, detect: 10, behavior: 'prey', jumpHeight: 1.6, hop: true,
   },
   lemming: {
     name: 'Lemming', model: 'quad', size: 0.46,
@@ -223,7 +223,7 @@ export const WILD = {
     name: 'Tempelkaninchen', model: 'quad', size: 0.62,
     params: { bodyW: 6, bodyH: 5, bodyL: 7, legH: 2.2, legW: 2, headW: 7, headH: 6.5, headL: 6, snoutL: 1.4, snoutW: 3.6, snoutH: 2.6, ears: 'long', earH: 5.5, tail: 'puff', tailL: 2 },
     c: { main: 0x8f7a6c, belly: 0xfff6ee, dark: 0x5a4a40, nose: 0xff8fa8, inner: 0xffc2cc, tip: 0xffffff },
-    hp: 42, walk: 2.5, run: 9.6, xp: 24, food: 1, detect: 10, behavior: 'prey', hop: true,
+    hp: 42, walk: 2.5, run: 9.6, xp: 24, food: 1, detect: 10, behavior: 'prey', jumpHeight: 1.6, hop: true,
   },
   ricemouse: {
     name: 'Reismaus', model: 'quad', size: 0.42,
@@ -241,7 +241,7 @@ export const WILD = {
     name: 'Teichfrosch', model: 'frog', size: 0.46,
     params: {},
     c: { main: 0x4fae5c, belly: 0xf4f8c8, dark: 0x2a6a3a, eye: 0x1a1420 },
-    hp: 38, walk: 1.6, run: 7.8, xp: 22, food: 1, detect: 8, behavior: 'prey', hop: true, swim: true,
+    hp: 38, walk: 1.6, run: 7.8, xp: 22, food: 1, detect: 8, behavior: 'prey', jumpHeight: 1.35, hop: true, swim: true,
   },
   crane: {
     name: 'Kranich', model: 'bird', size: 1.0,
@@ -329,7 +329,7 @@ export const WILD = {
     name: 'Gämse', model: 'quad', size: 0.95,
     params: { bodyW: 5.5, bodyH: 5.5, bodyL: 9, legH: 6, legW: 1.6, headW: 5.6, headH: 5.4, headL: 6, snoutL: 2.6, snoutW: 3, snoutH: 2.4, ears: 'side', earH: 2.4, tail: 'puff', tailL: 2, horns: 'hook', headPattern: 'badger', pattern: 'socks' },
     c: { main: 0x9a6a42, belly: 0xf4e4c8, dark: 0x3a2820, nose: 0x1e1612, inner: 0xf6ead4, tip: 0x3a2820, antler: 0x2e2622 },
-    hp: 130, walk: 2.4, run: 11, xp: 62, food: 2, detect: 11, behavior: 'prey', hop: true,
+    hp: 130, walk: 2.4, run: 11, xp: 62, food: 2, detect: 11, behavior: 'prey', jumpHeight: 2.4, climber: true, hop: true,
   },
   chough: {
     name: 'Alpendohle', model: 'bird', size: 0.6,

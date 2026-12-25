@@ -1386,7 +1386,8 @@ diffuseColor.a = max(diffuseColor.a, foam * 0.85);`)
         x = Math.cos(a) * r; z = -Math.sin(a) * r;
       }
       if (biomeAt(x, z) !== b) continue;
-      if (b === BEACH && edgeDist(x, z) < 4 || !this.canStand(x, z)) continue;
+      // Auch an den Felswänden muss der Startpunkt innerhalb der begehbaren Fläche liegen.
+      if (edgeDist(x, z) < (b === BEACH ? 4 : 2.5) || !this.canStand(x, z)) continue;
       const h = this.heightAt(x, z);
       if (opts.fish ? !this.isSwimmable(x, z) : !opts.water && h < WATER_Y) continue;
       if (opts.awayX !== undefined && Math.hypot(x - opts.awayX, z - opts.awayZ) < (opts.awayR || 30)) continue;
