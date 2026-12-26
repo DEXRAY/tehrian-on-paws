@@ -91,7 +91,7 @@ class RemoteMember extends Creature {
   }
 
   place(at) {
-    this.pos.set(at.x, this.game.world.groundAt(at.x, at.z), at.z);
+    this.pos.set(at.x, this.game.world.groundAt(at.x, at.z, at.y), at.z);
     this.vel.set(0, 0, 0);
     this.speedNow = 0;
     this.stuckT = 0;
@@ -100,7 +100,9 @@ class RemoteMember extends Creature {
   // Platz neben dem Mitspieler, an Klippen direkt bei ihm
   besideFox(fox) {
     const at = this.game.slotPosition(this, fox);
-    return Math.abs(this.game.world.heightAt(at.x, at.z) - fox.pos.y) > 1.5 ? { x: fox.pos.x, z: fox.pos.z } : at;
+    const world = this.game.world;
+    if (Math.abs(world.heightAt(at.x, at.z, fox.pos.y) - fox.pos.y) > 1.5 || world.isLava(at.x, at.z)) return fox.pos;
+    return { ...at, y: fox.pos.y };
   }
 
   setState(state, fox) {
@@ -140,7 +142,7 @@ class RemoteMember extends Creature {
     const dx = (f.x - this.pos.x) * k, dz = (f.z - this.pos.z) * k;
     this.pos.x += dx;
     this.pos.z += dz;
-    this.pos.y += (this.game.world.groundAt(this.pos.x, this.pos.z) - this.pos.y) * Math.min(1, dt * 14);
+    this.pos.y += (this.game.world.groundAt(this.pos.x, this.pos.z, this.pos.y) - this.pos.y) * Math.min(1, dt * 14);
     this.speedNow = Math.hypot(dx, dz) / Math.max(dt, 1e-3);
     this.vel.set(0, 0, 0);
     this.heading += Math.atan2(Math.sin(f.heading - this.heading), Math.cos(f.heading - this.heading)) * k;

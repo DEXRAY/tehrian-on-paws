@@ -508,6 +508,9 @@ function buildLizard(p, c, opt) {
   bm(bb, -2.2, -0.4, -4.5 * k, 2.2, 2.4, 4.5 * k, c.main);
   bm(bb, -1.8, -0.6, -4 * k, 1.8, 0.6, 4 * k, c.belly);
   for (const [x, z] of [[-1, -2.5], [1, -0.5], [-0.8, 1.6], [0.9, 3.2], [0, -3.8]]) bm(bb, x - 0.5, 2.38, z * k - 0.5, x + 0.5, 2.5, z * k + 0.5, c.spot);
+  if (p.salamander) for (const s of [-1, 1]) {
+    for (const z of [-3.1, 0, 2.8]) bm(bb, s * 1.4, 0.8, z - 0.7, s * 2.32, 2.52, z + 0.65, c.spot);
+  }
   if (p.monitor) for (let z = -4; z < 4.5; z += 1.6) bm(bb, -0.4, 2.4, z - 0.4, 0.4, 3.2, z + 0.4, c.dark);
 
   const hb = new VoxBuilder('animal');
@@ -524,6 +527,11 @@ function buildLizard(p, c, opt) {
   bm(tb, -1.6, -0.6, -3, 1.6, 1.6, 0.3, c.main);
   bm(tb, -1.1, -0.5, -6, 1.1, 1.0, -2.8, c.main);
   bm(tb, -0.6, -0.4, -8.6, 0.6, 0.6, -5.8, c.dark);
+  if (p.salamander) {
+    for (const s of [-1, 1]) bm(hb, s * 0.6, 2.8, 1.45, s * 2.1, 3.08, 2.6, c.spot);
+    bm(tb, -1.65, -0.3, -2.6, 1.65, 1.7, -1.45, c.spot);
+    bm(tb, -1.16, -0.35, -5.3, 1.16, 1.05, -4.4, c.spot);
+  }
   if (p.monitor) bm(tb, -0.3, 1.0, -5.5, 0.3, 1.8, -1, c.dark);
 
   const lb = new VoxBuilder('animal');

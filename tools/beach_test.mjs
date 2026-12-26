@@ -180,7 +180,7 @@ try {
   assert.ok(r.reach.worst >= 2.5 && r.reach.shallow > 1500, JSON.stringify(r.reach));
   assert.deepEqual(r.caves, [true, true]);
   assert.deepEqual(r.shrooms, [true, true, true]);
-  assert.deepEqual(r.ids, [true, true, 16, 27]);
+  assert.deepEqual(r.ids, [true, true, 18, 30]);
   assert.deepEqual(r.kinds, ['hermitcrab', 'pelican', 'redmullet', 'seabream', 'seagull', 'shorecrab']);
   assert.deepEqual(r.models, ['bird', 'crab', 'fish']);
   assert.ok(r.fish.n > 3 && r.fish.dry === 0 && r.fish.fled > 200 && r.fish.moved >= Math.min(8, r.fish.n) / 2, JSON.stringify(r.fish));
@@ -189,7 +189,7 @@ try {
   assert.ok(r.wide > 0.6 && r.shut < 0.3, `Scheren: ${r.wide} / ${r.shut}`);
   assert.deepEqual([r.before, r.after], [[false, false, false], [true, true, true]]);
   assert.deepEqual(r.names, ['Weinrotfuchs', 'Weinrotluchs', 'Weinrotwolf']);
-  assert.deepEqual(r.done, [true, true, 9, 9]);
+  assert.deepEqual(r.done, [true, true, 9, 10]);
   assert.ok(r.food > 2.5, `Futter liegt im Tiefen: ${r.food}`);
   assert.deepEqual(r.migrated, [9, false, true]);
   assert.equal(r.color, 0x7e1a30);

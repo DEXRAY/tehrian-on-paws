@@ -3,7 +3,7 @@
 // Die Büschel liegen in einem Raster, das mit dem Spieler mitwandert (wie beim einfachen Gras).
 // Es ist in Kacheln geteilt, damit nur das Gras im Blickfeld berechnet wird.
 import * as THREE from '../vendor/three.module.js';
-import { EXT, N } from './world.js';
+import { EXT, WEST_EXT, N, ROWS } from './world.js';
 import { timeUniform } from './materials.js';
 
 // Grundfarben je Gebiet (Wiese, Wald, Sumpf, Wüste, Schnee) und Dichte
@@ -81,8 +81,8 @@ uniform sampler2D uHeight;
 uniform sampler2D uColor;
 varying vec3 vGrassCol;
 varying float vT;
-const float EXT = ${EXT.toFixed(1)};
-const float NT = ${N.toFixed(1)};
+const vec2 EXT = vec2(${WEST_EXT}.0, ${EXT}.0);
+const vec2 NT = vec2(${N}.0, ${ROWS}.0);
 float gh11(float n) { return fract(sin(n * 127.1) * 43758.5453); }`)
         .replace('#include <beginnormal_vertex>', `
 vec2 wp0 = uCenter.xz + mod(aOff.xy - uCenter.xz + uR, 2.0 * uR) - uR;
@@ -145,14 +145,14 @@ vec3 objectNormal = normalize(vec3(gn.x * ca + gn.z * sa, gn.y, -gn.x * sa + gn.
 
   _makeTextures(world) {
     const M = N + 1;
-    const hd = new Uint16Array(M * M);
-    for (let k = 0; k < M * M; k++) hd[k] = THREE.DataUtils.toHalfFloat(world.cornerH[k]);
-    const ht = new THREE.DataTexture(hd, M, M, THREE.RedFormat, THREE.HalfFloatType);
+    const hd = new Uint16Array(M * (ROWS + 1));
+    for (let k = 0; k < M * (ROWS + 1); k++) hd[k] = THREE.DataUtils.toHalfFloat(world.cornerH[k]);
+    const ht = new THREE.DataTexture(hd, M, ROWS + 1, THREE.RedFormat, THREE.HalfFloatType);
     ht.magFilter = ht.minFilter = THREE.LinearFilter;
     ht.needsUpdate = true;
     const pal = PAL.map((h) => new THREE.Color(h)); // linear
-    const cd = new Uint8Array(N * N * 4);
-    for (let k = 0; k < N * N; k++) {
+    const cd = new Uint8Array(N * ROWS * 4);
+    for (let k = 0; k < N * ROWS; k++) {
       let r = 0, g = 0, b = 0, d = 0;
       for (let q = 0; q < 5; q++) {
         const w = world.surf[k * 8 + q];
@@ -166,7 +166,7 @@ vec3 objectNormal = normalize(vec3(gn.x * ca + gn.z * sa, gn.y, -gn.x * sa + gn.
       cd[k * 4 + 2] = Math.min(255, Math.sqrt(b) * 255);
       cd[k * 4 + 3] = Math.round(Math.min(1, d) * 255);
     }
-    const ct = new THREE.DataTexture(cd, N, N, THREE.RGBAFormat);
+    const ct = new THREE.DataTexture(cd, N, ROWS, THREE.RGBAFormat);
     ct.magFilter = ct.minFilter = THREE.LinearFilter;
     ct.needsUpdate = true;
     this.uniforms.uHeight.value = ht;

@@ -657,6 +657,50 @@ const MAKERS = {
     return b.geometry(U);
   },
 
+  // --- Glutherz-Tal ---
+  emberbush(rnd) {
+    const b = new VoxBuilder();
+    leafBlob(b, 0, 0, 0, 6, 3.5, 6, 0x692c40, rnd);
+    return b.geometry(U);
+  },
+  firefern() {
+    const b = new VoxBuilder();
+    b.fine = true;
+    b.tag = 'sway';
+    // Bogenförmige Wedel mit kupferroten Spitzen
+    for (let i = 0; i < 7; i++) {
+      const a = i * 2.4, dx = Math.cos(a), dz = Math.sin(a);
+      for (let j = 0; j < 5; j++) {
+        const y = j * (1.28 - 0.19 * j) * (1 + 0.36 * (i % 2));
+        const w = 1.15 - j * 0.13;
+        b.box(dx * j, y, dz * j, w, 1.05, w, [0x75314a, 0xab3730, 0xe45a2f, 0xff932d, 0xffcb61][j]);
+      }
+    }
+    return b.geometry(U);
+  },
+  charcoal() {
+    const b = new VoxBuilder();
+    b.box(0, -2, 0, 2.5, 10, 2.6, 0x241e29);
+    b.box(-0.2, 7.9, 0, 1.9, 5, 2.3, 0x352834);
+    b.box(-0.6, 12.7, 0, 1, 3, 1.7, 0x251e28);
+    b.box(-0.6, 15.6, 0, 1.05, 0.35, 1.75, 0xb9a296);
+    for (const s of [-1, 1]) {
+      b.box(s * 2, 7 + s * 2, 0, 3, 1.1, 1.4, 0x2d2330);
+      b.box(s * 3, 7 + s * 2, 0, 1.2, 3.2, 1.3, 0x352834);
+      b.box(s * 3, 10.1 + s * 2, 0, 1.25, 0.4, 1.4, 0xbfa99e);
+      b.box(s * 1.1, 0, 0, 2.6, 1.1, 3.5, 0x211e29);
+    }
+    return b.geometry(U);
+  },
+  basalt(rnd) {
+    const b = new VoxBuilder('voxel');
+    for (const [x, z, h] of [[0, 0, 6], [1.8, 0.7, 3.5], [-1, 1.7, 2], [-1.4, -1.5, 3.2]]) {
+      const height = h * (0.75 + rnd() * 0.6);
+      b.box(x, -2.5, z, 2.2, height + 2.5, 2.2, 0x302a3b);
+      b.box(x, height - 0.25, z, 2.23, 0.35, 2.23, 0x685965);
+    }
+    return b.geometry(U);
+  },
   // --- Silberzinnen ---
   edelweiss(rnd) {
     const b = new VoxBuilder();
@@ -747,6 +791,8 @@ export const DECOR_INFO = {
   beachgrass: { r: 0 }, shell: { r: 0 }, conch: { r: 0 }, starfish: { r: 0 }, seaweed: { r: 0 }, coral: { r: 0.35, over: 0.55, shadow: true },
   driftwood: { r: 0.35, climb: true, shadow: true, long: 0.7 }, sandcastle: { r: 0.8, shadow: true }, shellstone: { r: 0.4, shadow: true },
   edelweiss: { r: 0 }, gentian: { r: 0 }, alpenrose: { r: 0.5, over: 0.65, shadow: true }, cairn: { r: 0.6, shadow: true },
+  emberbush: { r: 0.6, over: 0.65, shadow: true }, firefern: { r: 0 },
+  charcoal: { r: 0.33, shadow: true }, basalt: { r: 0.6, climb: true, shadow: true },
   summitflag: { r: 0.8, shadow: true }, peakstone: { r: 0.4, shadow: true },
 };
 

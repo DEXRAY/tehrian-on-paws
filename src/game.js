@@ -2,6 +2,8 @@
 import * as THREE from '../vendor/three.module.js';
 import { World, biomeAt, borders, edgeDist, WATER_Y } from './world.js';
 import { GARDEN, JUNGLE, BEACH, MOUNTAIN } from './farlands.js';
+import { VALLEY, PASS_X, onBridge } from './valley.js';
+import { volcanicEffects } from './volcano.js';
 import { Creature, Boss, isHurt, PACK_FOLLOW_RANGE } from './entities.js';
 import { MOVES } from './moves.js';
 import { Player } from './player.js';
@@ -28,6 +30,7 @@ import { startFlight, fleeStep, endFlight, placeOffscreen } from './flight.js';
 import { nestRadius, sleepingPlaces, updateSleep, sleepCloseUp, SLEEP_DURATION } from './den.js';
 
 const WORLD_SEED = 4242;
+const DEFAULT_PITCH = LOW_DETAIL ? 0.6 : 0.42;
 const META_KEY = 'tehrian_meta_v1';
 const DAY_LEN = 480; // Sekunden pro Tag
 const SLEEP_HOLD = 3; // Sekunden Aktionstaste halten zum Schlafen
@@ -118,7 +121,7 @@ export class Game {
     this.track = []; // letzte Schritte des Spielers am Berg
     this.s = null;
     this.camYaw = 0.7;
-    this.camPitch = LOW_DETAIL ? 0.6 : 0.42;
+    this.camPitch = DEFAULT_PITCH;
     this.camDist = LOW_DETAIL ? 10 : 8.5;
     this.camTarget = new THREE.Vector3(0, 1.5, 0);
     this.camFree = 1; // Anteil der Entfernung, den die Kamera gerade nutzt
@@ -255,12 +258,12 @@ export class Game {
     if (!this.solo) return this.continueGame(id);
     const solo = families().find(f => f.id === id);
     if (!solo) return false;
-    const { x, z, heading, time, day } = this.s;
+    const { x, y, z, heading, time, day } = this.s;
     this.solo = solo;
     // Wege, die im Raum einmal offen sind, bleiben es. Eine erfahrenere Familie des Gastgebers bringt neue mit.
     if (this.coop.isHost) solo.bosses.forEach((won, i) => { if (won) this.room.beaten[i] = true; });
     const s = this.roomFamily(solo);
-    Object.assign(s, { x, z, heading, time, day });
+    Object.assign(s, { x, y, z, heading, time, day });
     this.loadFamily(s, true);
     this.save();
     this.coop.familyChanged();
@@ -303,10 +306,10 @@ export class Game {
 
   startSession(keepRoom = false) {
     const s = this.s;
-    this.player = new Player(this, { name: s.name, species: s.species, colors: paletteOf(s.species, s.palette).c, x: s.x, z: s.z, heading: s.heading });
+    this.player = new Player(this, { name: s.name, species: s.species, colors: paletteOf(s.species, s.palette).c, x: s.x, y: s.y, z: s.z, heading: s.heading });
     this.player.applyLevel(s.level);
     this.camYaw = s.heading + Math.PI;
-    this.camTarget.set(s.x, this.world.groundAt(s.x, s.z) + 1, s.z);
+    this.camTarget.set(s.x, this.player.pos.y + 1, s.z);
     // Bosse
     s.bossRespawnAt ??= [];
     if (!keepRoom) BOSSES.forEach((_, i) => {
@@ -372,7 +375,7 @@ export class Game {
     initProgress(s.partner);
     const st = this.packStats('partner', s.partner.level);
     const pos = at || this.behindPlayer(2);
-    const m = new Creature(this, { kind: 'partner', key: s.species, def, colors: paletteOf(s.species, s.partner.palette).c, x: pos.x, z: pos.z, hp: st.hp, dmg: st.dmg, size: def.size * 0.94, name: s.partner.name, chaseSpeed: this.player.runSpeed * 1.05 });
+    const m = new Creature(this, { kind: 'partner', key: s.species, def, colors: paletteOf(s.species, s.partner.palette).c, x: pos.x, y: this.player.pos.y, z: pos.z, hp: st.hp, dmg: st.dmg, size: def.size * 0.94, name: s.partner.name, chaseSpeed: this.player.runSpeed * 1.05 });
     m.data = s.partner;
     m.slot = 0;
     this.pack.push(m);
@@ -395,7 +398,7 @@ export class Game {
     }
     const st = this.packStats('kid', k.level);
     const pos = at || this.behindPlayer(3);
-    const m = new Creature(this, { kind: 'kid', key: s.species, def, colors: paletteOf(s.species, k.palette).c, x: pos.x, z: pos.z, hp: st.hp, dmg: st.dmg, size: def.size * 0.66, name: k.name, chaseSpeed: this.player.runSpeed * 1.02 });
+    const m = new Creature(this, { kind: 'kid', key: s.species, def, colors: paletteOf(s.species, k.palette).c, x: pos.x, y: this.player.pos.y, z: pos.z, hp: st.hp, dmg: st.dmg, size: def.size * 0.66, name: k.name, chaseSpeed: this.player.runSpeed * 1.02 });
     m.data = k;
     this.pack.push(m);
     this.reassignSlots();
@@ -415,7 +418,9 @@ export class Game {
     for (let i = 0; i < 12; i++) {
       const a = p.heading + Math.PI + (Math.random() - 0.5) * 2.4;
       const x = p.pos.x + Math.sin(a) * dist, z = p.pos.z + Math.cos(a) * dist;
-      if (this.isBiomeOpen(biomeAt(x, z)) && Math.abs(this.world.heightAt(x, z) - p.pos.y) < (biomeAt(x, z) === MOUNTAIN ? 1 : Infinity) && this.world.heightAt(x, z) - p.pos.y < 1) return { x, z };
+      const biome = biomeAt(x, z), rise = this.world.heightAt(x, z, p.pos.y) - p.pos.y;
+      if (biome === VALLEY && !this.world.canStand(x, z)) continue;
+      if (this.isBiomeOpen(biome) && rise < 1 && (biome < MOUNTAIN || rise > -1)) return { x, z };
     }
     return { x: p.pos.x, z: p.pos.z };
   }
@@ -433,7 +438,7 @@ export class Game {
   teleportNearPlayer(m) {
     m.returning = false;
     const pos = this.behindPlayer(2.5);
-    m.pos.set(pos.x, this.world.groundAt(pos.x, pos.z), pos.z);
+    m.pos.set(pos.x, this.world.groundAt(pos.x, pos.z, this.player.pos.y), pos.z);
     m.vel.set(0, 0, 0);
     this.fx.poof(pos.x, m.pos.y + 0.5, pos.z, 0.6);
   }
@@ -441,7 +446,7 @@ export class Game {
   // Spur des Spielers am Berg, damit das Rudel dem Pfad folgt
   recordTrack() {
     const p = this.player, t = this.track, last = t.at(-1);
-    if (biomeAt(p.pos.x, p.pos.z) !== MOUNTAIN) { t.length = 0; return; }
+    if (biomeAt(p.pos.x, p.pos.z) < MOUNTAIN) { t.length = 0; return; }
     if (last && Math.hypot(p.pos.x - last.x, p.pos.z - last.z) > 12) t.length = 0; // woanders aufgewacht
     if (p.air || (last && Math.hypot(p.pos.x - last.x, p.pos.y - last.y, p.pos.z - last.z) < 0.8)) return;
     t.push({ x: p.pos.x, y: p.pos.y, z: p.pos.z });
@@ -606,7 +611,7 @@ export class Game {
     this.overlay.clear(c);
     const cry = this.surprise ? 'Überraschung!' : 'Gefangen!';
     this.overlay.tally('catch', def.xp, (xp, n) => `${n > 1 ? `${n}× gefangen!` : cry} +${xp} EP`, c.pos.x, y + 0.6, c.pos.z, 'caught', 1.6);
-    for (let i = 0; i < (def.food || 1); i++) this.spawnFood(c.pos.x, c.pos.z);
+    for (let i = 0; i < (def.food || 1); i++) this.spawnFood(c.pos.x, c.pos.z, c.pos.y);
     this.addXp(def.xp);
     s.stats.caught[c.key] = (s.stats.caught[c.key] || 0) + 1;
     if (from === this.player && (this.pounceHit || this.player.pouncing)) s.stats.pounce++;
@@ -651,7 +656,8 @@ export class Game {
     if (this.room) this.s.bossRespawnAt[index] = this.room.bossRespawnAt[index];
     this.audio.play('victory');
     const next = BIOMES[index + 1];
-    const line = next ? `„Du bist wirklich stark! Der Weg zum Gebiet ${next.name} ist jetzt frei.“` : '„Du bist der wahre Hüter der Lande! Alle Tiere verneigen sich vor dir.“';
+    const line = index === MOUNTAIN ? '„Der Weg nach Westen ist frei! Über die Brücke gelangt ihr ins Glutherz-Tal.“'
+      : next ? `„Du bist wirklich stark! Der Weg zum Gebiet ${next.name} ist jetzt frei.“` : '„Du bist der wahre Hüter der Lande! Alle Tiere verneigen sich vor dir.“';
     this.ui.dialog(`👑 ${def.title}`, line);
     this.addXp(def.xp, pos);
     this.checkQuests();
@@ -706,15 +712,15 @@ export class Game {
   // -------------------------------------------------------------------------
   // Futter, Beeren, Pilze
   // -------------------------------------------------------------------------
-  spawnFood(x, z) {
+  spawnFood(x, z, y) {
     const a = Math.random() * Math.PI * 2;
-    const f = this.addFood({ id: this.coop.loot.newId(), x, z, vx: Math.cos(a) * 2, vz: Math.sin(a) * 2, t: 0 });
+    const f = this.addFood({ id: this.coop.loot.newId(), x, y, z, vx: Math.cos(a) * 2, vz: Math.sin(a) * 2, t: 0 });
     this.coop.loot.announce([f]);
   }
 
-  addFood({ id, x, z, vx, vz, t }) {
+  addFood({ id, x, y, z, vx, vz, t }) {
     const mesh = createFood(id);
-    const f = { id, mesh, x, z, vx, vz, y: this.world.groundAt(x, z) + 0.6, vy: 4, t };
+    const f = { id, mesh, x, z, vx, vz, y: this.world.groundAt(x, z, y) + 0.6, vy: 4, t };
     mesh.position.set(x, f.y, z);
     this.scene.add(mesh);
     this.foods.push(f);
@@ -730,7 +736,14 @@ export class Game {
   giveFood() {
     const p = this.player, dx = Math.sin(p.heading), dz = Math.cos(p.heading);
     this.s.food--;
-    const f = this.addFood({ id: this.coop.loot.newId(), x: p.pos.x + dx * 0.6, z: p.pos.z + dz * 0.6, vx: dx * 5, vz: dz * 5, t: 0 });
+    let x = p.pos.x + dx * 0.6, z = p.pos.z + dz * 0.6;
+    const y = p.pos.y;
+    // Der Abwurf beginnt auch am Geländer und am Lavaufer auf festem Boden.
+    if (this.world.isLava(x, z) || (onBridge(p.pos.x, p.pos.z, y) && !onBridge(x, z, y))) {
+      x = p.pos.x;
+      z = p.pos.z;
+    }
+    const f = this.addFood({ id: this.coop.loot.newId(), x, y, z, vx: dx * 5, vz: dz * 5, t: 0 });
     f.given = true;
     this.coop.loot.announce([f]);
     this.s.seenTips.give = 1;
@@ -765,19 +778,19 @@ export class Game {
     for (let i = this.foods.length - 1; i >= 0; i--) {
       const f = this.foods[i];
       f.t += dt;
-      if (f.vy !== 0 || f.y > this.world.groundAt(f.x, f.z) + 0.01) {
+      if (f.vy !== 0 || f.y > this.world.groundAt(f.x, f.z, f.y) + 0.01) {
         f.vy -= 18 * dt;
         // Beute darf nicht ins tiefe Wasser oder in den Fels rollen, dort käme niemand mehr heran
-        const wall = biomeAt(f.x, f.z) === MOUNTAIN && Math.abs(this.world.heightAt(f.x + f.vx * dt, f.z + f.vz * dt) - this.world.heightAt(f.x, f.z)) > 1.01;
-        if (!wall && edgeDist(f.x + f.vx * dt, f.z + f.vz * dt) > 2.8) { f.x += f.vx * dt; f.z += f.vz * dt; }
+        const wall = biomeAt(f.x, f.z) === MOUNTAIN && Math.abs(this.world.heightAt(f.x + f.vx * dt, f.z + f.vz * dt, f.y) - this.world.heightAt(f.x, f.z, f.y)) > 1.01;
+        if (!wall && !this.world.isLava(f.x + f.vx * dt, f.z + f.vz * dt) && edgeDist(f.x + f.vx * dt, f.z + f.vz * dt) > 2.8) { f.x += f.vx * dt; f.z += f.vz * dt; }
         f.vx *= 1 - dt * 2; f.vz *= 1 - dt * 2;
         f.y += f.vy * dt;
-        const g = Math.max(this.world.groundAt(f.x, f.z), WATER_Y - 0.1);
+        const g = Math.max(this.world.groundAt(f.x, f.z, f.y), WATER_Y - 0.1);
         if (f.y < g) { f.y = g; f.vy = 0; f.vx = 0; f.vz = 0; }
       }
       animateFood(f, this.time, dt);
       const d = Math.hypot(p.pos.x - f.x, p.pos.z - f.z);
-      if (d < 1.3 && f.t > (f.given ? GIVE_BLOCK : 0.4) && !p.down) {
+      if (d < 1.3 && Math.abs(p.pos.y - f.y) < 5 && f.t > (f.given ? GIVE_BLOCK : 0.4) && !p.down) {
         if (this.s.food < this.foodCap()) {
           this.coop.loot.take(f);
           if (!this.foods.includes(f)) continue;
@@ -890,7 +903,7 @@ export class Game {
         return '🏠 ' + parts.join(' · ');
       }
       case 'berry':
-        return act('Beeren naschen');
+        return act(it.bush.ember ? 'Glutbeeren naschen' : 'Beeren naschen');
       default: return null;
     }
   }
@@ -1001,7 +1014,7 @@ export class Game {
         s.stats.berries++;
         p.happy = 0.8;
         this.audio.play('munch');
-        this.overlay.float('Lecker!', p.pos.x, p.pos.y + 1.6, p.pos.z, 'pickup');
+        this.overlay.float(it.bush.ember ? 'Wohlig warm!' : 'Lecker!', p.pos.x, p.pos.y + 1.6, p.pos.z, 'pickup');
         this.checkQuests();
         break;
       }
@@ -1523,7 +1536,7 @@ export class Game {
     // Biomwechsel
     const b = biomeAt(p.pos.x, p.pos.z);
     if (b !== this.currentBiome) {
-      this.ui.banner(`${BIOMES[b].icon} ${BIOMES[b].name}`, b === 0 ? 'Hier beginnt dein Abenteuer' : `König: ${BOSSES[b].title}`);
+      this.ui.banner(`${BIOMES[b].icon} ${BIOMES[b].name}`, b === 0 ? 'Hier beginnt dein Abenteuer' : b === VALLEY ? 'Folge den Basaltpfaden zu den Kristallquellen' : `König: ${BOSSES[b].title}`);
       this.currentBiome = b;
     }
 
@@ -1540,7 +1553,7 @@ export class Game {
     this.updateScenery(dt, b);
     this.saveT += dt;
     if (this.saveT > 45) { this.saveT = 0; this.save(); }
-    s.x = p.pos.x; s.z = p.pos.z; s.heading = p.heading; s.hp = p.hp;
+    s.x = p.pos.x; s.y = p.pos.y; s.z = p.pos.z; s.heading = p.heading; s.hp = p.hp;
     this.hudT -= dt;
     if (this.hudT <= 0) { this.hudT = 0.1; this.ui.updateHUD(); }
   }
@@ -1548,6 +1561,11 @@ export class Game {
   // Fallende Kirschblüten, Gischt und Rauschen der Wasserfälle, Brandung und Spritzer am Strand
   updateScenery(dt, biome) {
     const p = this.player.pos;
+    if (p.x < -194) volcanicEffects(this, dt, biome === VALLEY);
+    if (biome === VALLEY && !this.s.seenTips.lava) {
+      this.s.seenTips.lava = 1;
+      this.ui.toast('🌋 Am Lavaufer bleibt ihr stehen. Auf den hellen Basaltwegen kommt ihr sicher hinüber.', 'tip');
+    }
     if (biome === GARDEN && Math.random() < dt * (LOW_DETAIL ? 6 : 14)) {
       const x = p.x + (Math.random() - 0.5) * 26, z = p.z + (Math.random() - 0.5) * 26;
       this.fx.spawn(x, this.world.groundAt(x, z) + 3 + Math.random() * 4, z, { color: Math.random() < 0.5 ? 0xffc0d8 : 0xffe0ec, vx: 0.7, vy: -0.4, vz: 0.4, spread: 0.6, gravity: 0.35, size: 0.1, life: 4.5 });
@@ -1636,12 +1654,18 @@ export class Game {
     const dusk = Math.max(0, 1 - Math.abs(elev - 0.05) / 0.3);
     this.dayF = dayF;
     this.world.lightCaves(dayF, this.camera.position, this.bedtime ? sleepCloseUp(this.bedtime.elapsed) : 0);
-    if (this.realSky) { this._realDayNight(dt, fixed, ang, elev, dayF); return; }
+    const heat = this.player ? smoothstep(PASS_X + 12, PASS_X - 9, this.player.pos.x) : 0;
+    const glow = C(0x9b3930).lerp(C(0xff8a40), dayF);
+    if (this.realSky) {
+      this._realDayNight(dt, fixed, ang, elev, dayF, heat, glow);
+      return;
+    }
     const sky = SKY.night.clone().lerp(SKY.day, dayF).lerp(SKY.dusk, dusk * 0.45);
+    sky.lerp(glow, heat);
     this.scene.background.copy(sky);
     const b = this.player ? biomeAt(this.player.pos.x, this.player.pos.z) : 0;
     const fogTarget = new THREE.Color(BIOMES[b].fog).lerp(SKY.night, 1 - dayF).lerp(SKY.dusk, dusk * 0.3);
-    const fogCol = sky.clone().lerp(fogTarget, 0.55);
+    const fogCol = sky.clone().lerp(fogTarget, 0.55 * (1 - heat));
     this.scene.fog.color.lerp(fogCol, fixed !== undefined ? 1 : Math.min(1, dt * 2));
     this.scene.background.lerp(this.scene.fog.color, 0.25);
     this.sun.intensity = 0.55 + 2.2 * dayF;
@@ -1649,6 +1673,9 @@ export class Game {
     this.hemi.intensity = 0.75 + 0.95 * dayF;
     this.hemi.color.setHex(0x7a8ad8).lerp(C(0xd8f0ff), dayF);
     this.hemi.groundColor.setHex(0x2a3040).lerp(C(0x6a8050), dayF);
+    this.sun.color.lerp(C(0xffba82), heat * 0.48);
+    this.hemi.groundColor.lerp(C(0xd65332), heat * 0.65);
+    this.hemi.intensity += heat * (1 - dayF) * 0.68;
     // Licht kommt tagsüber von der Sonne, nachts vom Mond
     const sx = Math.cos(ang), sy = elev;
     const dir = dayF > 0.5 ? new THREE.Vector3(sx, Math.max(0.35, sy), 0.45) : new THREE.Vector3(-sx * 0.6, Math.max(0.45, -sy), -0.4);
@@ -1658,7 +1685,7 @@ export class Game {
     this.sun.position.copy(this.sun.target.position).addScaledVector(dir, 90);
     if (this.sky) {
       const u = this.sky.material.uniforms;
-      u.top.value.copy(SKY.night).lerp(C(0x4a9ae8), dayF).lerp(C(0x7a8ad0), dusk * 0.3);
+      u.top.value.copy(SKY.night).lerp(C(0x4a9ae8), dayF).lerp(C(0x7a8ad0), dusk * 0.3).lerp(C(0x542744), heat);
       u.horizon.value.copy(this.scene.fog.color);
       // sichtbare Sonne (tagsüber) bzw. Mond (nachts)
       if (dayF > 0.5) { u.sunDir.value.set(sx, sy, 0.45).normalize(); u.sunCol.value.setHex(0xfff1d0).lerp(C(0xffa060), dusk * 0.6); u.sunSize.value = 1; }
@@ -1674,12 +1701,13 @@ export class Game {
   }
 
   // Tag und Nacht in der realistischen Darstellung
-  _realDayNight(dt, fixed, ang, elev, dayF) {
+  _realDayNight(dt, fixed, ang, elev, dayF, heat, glow) {
     const sunDir = new THREE.Vector3(Math.cos(ang), elev, 0.42).normalize();
     const moonDir = new THREE.Vector3(-Math.cos(ang) * 0.6, Math.max(0.3, -elev), -0.45).normalize();
     const night = 1 - smoothstep(-0.22, 0.02, elev);
     this.realSky.update(fixed !== undefined ? 1 : dt, this.time, sunDir, moonDir, night);
-    this.scene.fog.color.lerp(this.realSky.fogColor, fixed !== undefined ? 1 : Math.min(1, dt * 1.5));
+    this.realSky.sky.material.uniforms.heat.value = heat;
+    this.scene.fog.color.lerp(this.realSky.fogColor.clone().lerp(glow, heat), fixed !== undefined ? 1 : Math.min(1, dt * 1.5));
     // Sonnenlicht: mittags fast weiß, tief am Himmel warm; nachts kühles Mondlicht
     const sunUp = smoothstep(-0.04, 0.38, elev);
     const warm = 1 - smoothstep(0.04, 0.5, elev);
@@ -1694,6 +1722,8 @@ export class Game {
     this.hemi.intensity = 0.08 + 0.1 * dayF + 0.5 * night;
     this.hemi.color.setHex(0x8899cc).lerp(C(0xcfe4ff), dayF);
     this.hemi.groundColor.setHex(0x1a1f2a).lerp(C(0x4a5a38), dayF);
+    this.sun.color.lerp(C(0xffaa72), heat * 0.6);
+    this.hemi.groundColor.lerp(C(0xe74a25), heat * 0.85);
     const dir = isDay ? new THREE.Vector3(sunDir.x, Math.max(0.12, sunDir.y), sunDir.z) : moonDir.clone();
     dir.normalize();
     const tgt = this.player ? this.player.pos : this.camTarget;
@@ -1796,12 +1826,21 @@ void main() {
       }
       target = new THREE.Vector3(p.pos.x, p.pos.y + 1.0, p.pos.z);
       yaw = this.camYaw; pitch = this.camPitch; dist = this.camDist;
+      // Am Sattel zeigt der Standardblick zum Krater. Die Kamera lässt sich
+      // durchgehend bis zu beiden Anschlägen neigen, auch bei manueller Drehung.
+      if (p.pos.x < -199 && p.pos.x > -246 && p.pos.y > 10) {
+        const view = smoothstep(-199, -217, p.pos.x) * smoothstep(-246, -225, p.pos.x)
+          * smoothstep(13, 5, Math.abs(p.pos.z)) * smoothstep(0.7, 0.96, Math.sin(yaw))
+          * smoothstep(10, 15, p.pos.y);
+        const lift = Math.min((pitch - 0.1) / (DEFAULT_PITCH - 0.1), (1.25 - pitch) / (1.25 - DEFAULT_PITCH));
+        pitch -= view * lift * (DEFAULT_PITCH - 0.29);
+      }
     }
     const k = this.mode === 'play' || this.mode === 'sleeping' ? 1 - Math.exp(-dt * 10) : 1 - Math.exp(-dt * 3);
     this.camTarget.lerp(target, k);
     const off = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
     // Steht am Berg eine Felswand im Weg, rückt die Kamera näher heran
-    const free = this.mode === 'play' && this.currentBiome === MOUNTAIN ? this.clearView(off, dist) : dist;
+    const free = this.mode === 'play' && this.currentBiome >= MOUNTAIN ? this.clearView(off, dist) : dist;
     this.camFree = free < dist ? Math.min(this.camFree, free / dist) : this.camFree + (1 - this.camFree) * Math.min(1, dt * 2);
     off.multiplyScalar(dist * this.camFree);
     cam.position.copy(this.camTarget).add(off);
@@ -1856,7 +1895,7 @@ void main() {
   save(options) {
     if (!this.s || !this.player) return;
     const s = this.s;
-    s.x = this.player.pos.x; s.z = this.player.pos.z; s.heading = this.player.heading; s.hp = this.player.hp;
+    s.x = this.player.pos.x; s.y = this.player.pos.y; s.z = this.player.pos.z; s.heading = this.player.heading; s.hp = this.player.hp;
     if (this.solo) {
       const solo = this.solo;
       Object.assign(solo, { xp: s.xp, level: s.level, food: s.food, partner: s.partner, kids: s.kids, bosses: [...s.bosses], bossRespawnAt: [...s.bossRespawnAt] });

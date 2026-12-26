@@ -1,8 +1,8 @@
 # 🐾 Tehrian on Paws
 
 Ein kuscheliges Rudel-Abenteuer im Browser, in niedlicher Pixel-Voxel-3D-Grafik.
-Du startest als kleiner Fuchs auf der **Sonnenwiese**, jagst, findest eine Höhle, gründest eine Familie
-und besiegst die Könige der neun Gebiete.
+Du startest als kleiner Fuchs auf der **Sonnenwiese**, jagst, findest eine Höhle, gründest eine Familie,
+besiegst neun Könige und erkundest das Glutherz-Tal.
 
 Geeignet für Kinder ab etwa 10 Jahren. Es gibt kein Blut. Gefangene Tiere verschwinden in einer
 Sternchenwolke und lassen ein Futterbündel zurück. Besiegte Könige geben einfach auf, und wer
@@ -23,6 +23,13 @@ In den Silberzinnen führt ein Pfad in einer Spirale zum Gipfel. An steilen Kant
 stehen. Springt man hinunter, folgt das Rudel. Unterwegs leben Murmeltiere, Gämsen,
 Alpendohlen, Steinhühner und Steinadler. Oben liegt ein weites Plateau, auf dem **Donnerhorn** wartet, eine riesige
 Bergziege. Der Weg dorthin öffnet sich mit dem Sieg über Rotschere und beginnt in der Glutschlucht oder am Strand.
+
+Nach dem Sieg über Donnerhorn öffnet sich die Brücke am **Westrand des Gipfels**. Sie führt über den
+Spiralpfad ins **Glutherz-Tal**. Unter dem rauchenden Vulkan teilt sich der helle Basaltweg. Beide
+Abzweigungen führen über erstarrte Lava zu einer Quellgrotte mit türkisfarbenen Kristallen. Dort könnt
+ihr ein Nest beziehen und als Familie schlafen. Am Rand der flüssigen Lava bleibt ihr automatisch stehen.
+Haltet zwischen den Feuerfarnen Ausschau nach Feuersalamandern, Glutbeeren und drei Glückspilzen.
+Habt ihr Donnerhorn schon früher besiegt, ist der Weg für diese Familie bereits offen.
 
 Jede Familie merkt sich selbst, welche Könige sie besiegt hat. Ein Gebiet öffnet sich, sobald der König davor besiegt ist.
 Nach 60 Sekunden kehrt der König mit voller Gesundheit zurück. Er greift erst an, wenn ihn jemand trifft.
@@ -124,6 +131,8 @@ Für die Tests müssen ein lokaler Webserver, Playwright und Chromium verfügbar
 - `node tools/beach_test.mjs http://127.0.0.1:8000/` prüft den Muschelstrand: Wassergrenze, Beute, Rotschere und die Fellfarbe Weinrot.
 - `node tools/mountain_test.mjs http://127.0.0.1:8000/` prüft die Silberzinnen: Spiralpfad, Felswände, Rudel am Berg, Beute, Donnerhorn
   und die Fellfarbe Glanzsilber.
+- `node tools/valley_test.mjs http://127.0.0.1:8000/` prüft die Westbrücke, das Laden auf beiden Höhen,
+  die Basaltwege, die Lava, Glutbeeren und das Übernachten in beiden Grotten.
 - `node tools/loot_coop_test.mjs http://127.0.0.1:8000/` prüft mit drei Spielern geteilte Beute, Siege pro Familie und
   offene Gebiete.
 - `node tools/coop_family_test.mjs http://127.0.0.1:8000/` prüft mit drei Spielern, dass alle dieselben
@@ -186,10 +195,10 @@ Alle Bilder und Texturen werden beim Laden im Code erzeugt, es gibt keine Bildda
 - **33 Fellfarben**: Pro Tier gibt es zwei Startfarben, die übrigen werden durch Aufgaben freigeschaltet
   (z. B. Silberfuchs, Polarfuchs, Sternenfell, Mondfell, Goldfell, Rosa, Grün, Weinrot
   und Glanzsilber, das wie Metall schimmert).
-- **9 Gebiete**: Die Sonnenwiese mit vereinzelten Bäumen liegt in der Mitte (Startgebiet). Darum herum
+- **10 Gebiete** – Die Sonnenwiese mit vereinzelten Bäumen liegt in der Mitte (Startgebiet). Darum herum
   liegen Flüsterwald (2. Gebiet), Nebelsumpf, Glutschlucht und Frostgipfel, außen
-  Kirschblütengarten, Lianendschungel, Muschelstrand und Silberzinnen. Überall gibt es Pflanzen, Pilze und eigene Tiere.
-- **Könige (Bosse)**: Jedes Gebiet hat einen König mit Krone. Wird er besiegt, verschwindet die
+  Kirschblütengarten, Lianendschungel, Muschelstrand und Silberzinnen. Westlich davon liegt das Glutherz-Tal.
+- **Könige (Bosse)** – In den ersten neun Gebieten lebt jeweils ein König mit Krone. Wird er besiegt, verschwindet die
   Dornenhecke zum nächsten Gebiet.
 - **Eigene Level im Rudel** – Partner und Junge starten auf Level 1, auch in älteren Spielständen ohne eigenes Level.
   Alle, die bei der EP-Vergabe mit dir unterwegs sind (höchstens 42 Spieleinheiten entfernt), erhalten genauso viele EP wie du.
@@ -311,6 +320,7 @@ Auf Tablets und Handys erscheinen automatisch ein Joystick und Touch-Knöpfe.
 | `src/farlands.js` | Lage der äußeren Gebiete: Wege, Höhlen, Bauwerke |
 | `src/coast.js` | Form der Bucht: Strandlinie, flaches und tiefes Wasser, Felsnasen |
 | `src/mountain.js` | Form des Berges: Spiralpfad, Felswände, Gipfelplateau, Schneegrenze |
+| `src/valley.js`, `src/volcano.js` | Glutherz-Tal, Westbrücke, Lavaströme, Quellen und Vulkaneffekte |
 | `src/shore.js` | Brandung, Meeresboden, kreisende Möwen |
 | `src/moves.js` | Angriffe der Könige: Zonen, Zeiten, Schaden, Folgen |
 | `src/food.js` | Aussehen der fallengelassenen Beute |

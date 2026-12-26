@@ -15,6 +15,7 @@ import { GFX } from './gfx.js';
 // Nachthimmel: Sterne und Mond in den Himmels-Shader einfügen
 function patchSkyShader(mat) {
   mat.uniforms.moonDir = { value: new THREE.Vector3(0, 1, 0) };
+  mat.uniforms.heat = { value: 0 };
   mat.uniforms.night = { value: 0 };
   // Himmel knapp vor der Fernebene, damit er nicht am Rand abgeschnitten wird
   mat.vertexShader = mat.vertexShader.replace('gl_Position.z = gl_Position.w;', 'gl_Position.z = gl_Position.w * 0.999999;');
@@ -22,6 +23,7 @@ function patchSkyShader(mat) {
     .replace('uniform float time;', `uniform float time;
 uniform vec3 moonDir;
 uniform float night;
+uniform float heat;
 float starHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }`)
     .replace('gl_FragColor = vec4( texColor, 1.0 );', `
   if (night > 0.0) {
@@ -35,6 +37,11 @@ float starHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract
     texColor += night * step(0.9975, s) * smoothstep(0.02, 0.15, nd.y) * vec3(0.9, 0.95, 1.0) * 0.5 * tw;
     float md = dot(nd, normalize(moonDir));
     texColor += night * (smoothstep(0.99955, 0.99975, md) * vec3(0.9, 0.92, 1.0) * 1.6 + pow(max(md, 0.0), 60.0) * vec3(0.05, 0.06, 0.1));
+  }
+  if (heat > 0.0) {
+    float h = smoothstep(-0.02, 0.6, normalize(vWorldPosition - cameraPosition).y);
+    vec3 orange = mix(vec3(1.0, 0.25, 0.05), vec3(0.33, 0.04, 0.025), night);
+    texColor = mix(texColor, mix(orange, vec3(0.094, 0.02, 0.063), h) + texColor * 0.05, heat);
   }
   gl_FragColor = vec4( texColor, 1.0 );`);
   mat.needsUpdate = true;

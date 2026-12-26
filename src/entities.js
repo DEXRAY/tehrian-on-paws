@@ -6,6 +6,7 @@ import { GFX } from './gfx.js';
 import { jumpAhead, takeOff, fly } from './prey.js';
 import { biomeAt, borders, edgeDist, WATER_Y } from './world.js';
 import { MOUNTAIN } from './farlands.js';
+import { VALLEY, onBridge, BRIDGE, PASS_X } from './valley.js';
 import { STEP } from './mountain.js';
 import { LOW_DETAIL } from './device.js';
 import { turnTowards, angleDiff } from './util.js';
@@ -27,7 +28,7 @@ export class Creature {
     this.rig = createRig(o.def.model, o.def.params, o.colors, this.size, { crown: o.crown, material: this.material, tongue: o.kind === 'player' });
     this.root = this.rig.root;
     game.scene.add(this.root);
-    this.pos = new THREE.Vector3(o.x, game.world.groundAt(o.x, o.z), o.z);
+    this.pos = new THREE.Vector3(o.x, game.world.groundAt(o.x, o.z, o.y), o.z);
     this.vel = new THREE.Vector3();
     this.knock = new THREE.Vector3();
     this.vy = 0;
@@ -81,6 +82,7 @@ export class Creature {
 
   // Ein Tier hoch in der Luft oder an der Felswand ist außer Reichweite.
   aboveReach(attacker) {
+    if (Math.abs(this.pos.y - attacker.pos.y) > 5 && (onBridge(attacker.pos.x, attacker.pos.z, attacker.pos.y) || onBridge(this.pos.x, this.pos.z, this.pos.y))) return true;
     return this.pos.y - attacker.pos.y > 1.8 && !!(this.glide || this.def.climber);
   }
 
@@ -114,12 +116,20 @@ export class Creature {
         if (this.state !== 'flee' && borders(this.pos.x, this.pos.z).deep >= 2.5) return false;
       }
     } else if (edgeDist(x, z) < 2.5) return false;
-    const h = w.heightAt(x, z);
-    const cur = this.air ? this.pos.y : Math.max(w.heightAt(this.pos.x, this.pos.z), this.perch ? this.pos.y : -Infinity);
+    const { y } = this.pos;
+    if (x < PASS_X && biomeAt(x, z) === VALLEY && !w.canStand(x, z)) return false;
+    // Schmale Felsstufen bleiben zum Klettern frei, abgelegene Felsspalten
+    // ohne Rückweg zum Pfad oder zur Brücke meiden die Tiere.
+    if (this.kind === 'wild' && this.home === MOUNTAIN && !onBridge(x, z, y) && !w.nearMountainPath(x, z)) return false;
+    // Das Geländer hält nur Tiere oben auf der Brücke zurück.
+    if (onBridge(this.pos.x, this.pos.z, y) && x < BRIDGE.east && x > BRIDGE.west
+        && Math.abs(z) > Math.max(BRIDGE.halfWidth - this.radius, Math.abs(this.pos.z))) return false;
+    const h = w.heightAt(x, z, y);
+    const cur = this.air ? y : Math.max(w.heightAt(this.pos.x, this.pos.z, y), this.perch ? this.pos.y : -Infinity);
     if (h - cur > (this.air ? 0.35 : 1.01)) return false;
     if (this.air) {
       // Mitten in einer Felswand kann man von unten nicht landen, sonst käme man Sprung für Sprung hinauf
-      if (!this.def.climber && h > w.heightAt(this.pos.x, this.pos.z) && h - cur > -1.2 && !w.canStand(x, z)) return false;
+      if (!this.def.climber && h > w.heightAt(this.pos.x, this.pos.z, y) && h - cur > -1.2 && !onBridge(x, z, y) && !w.canStand(x, z)) return false;
       // Im weichen Gelände steht man am Fuß der Wand schon höher, für den Sprung zählt trotzdem der Boden davor
       if (this.kind === 'player' && h - this.base > 2 && biomeAt(x, z) === MOUNTAIN) return false;
     } else if (!this.perch && this.steep(x, z)) return false;
@@ -140,12 +150,13 @@ export class Creature {
   // Wer doch einmal mitten in einer Wand landet, darf hinunterrutschen.
   steep(x, z) {
     if (x > -100 || biomeAt(x, z) !== MOUNTAIN) return false;
-    const w = this.game.world, from = w.heightAt(this.pos.x, this.pos.z), now = w.groundAt(this.pos.x, this.pos.z);
-    const tile = w.heightAt(x, z), to = w.groundAt(x, z);
+    const w = this.game.world, { y } = this.pos;
+    const from = w.heightAt(this.pos.x, this.pos.z, y), now = w.groundAt(this.pos.x, this.pos.z, y);
+    const tile = w.heightAt(x, z, y), to = w.groundAt(x, z, y);
     // Im weichen Gelände ist der Rand einer Kachel schon schräg: nur zählen, wenn es wirklich steil weitergeht
     const slope = (to - now) / (Math.hypot(x - this.pos.x, z - this.pos.z) || 1);
     if (tile - from > STEP || (to - from > STEP && slope > STEP)) return true;
-    return (from - tile > STEP || (from - to > STEP && slope < -STEP)) && w.canStand(this.pos.x, this.pos.z);
+    return (from - tile > STEP || (from - to > STEP && slope < -STEP)) && (onBridge(this.pos.x, this.pos.z, y) || w.canStand(this.pos.x, this.pos.z));
   }
 
   physics(dt) {
@@ -178,13 +189,13 @@ export class Creature {
     if ((tmp2[0] !== this.pos.x || tmp2[1] !== this.pos.z) && this.canEnter(tmp2[0], tmp2[1])) {
       this.pos.x = tmp2[0]; this.pos.z = tmp2[1];
     }
-    let ground = w.groundAt(this.pos.x, this.pos.z), perch = null;
+    let ground = w.groundAt(this.pos.x, this.pos.z, this.pos.y), perch = null;
     if (up) {
       const s = w.props.under(this.pos.x, this.pos.z, this.pos.y, this.perch);
       if (s.h > ground) { ground = s.h; perch = s.prop; }
     }
-    this.inWater = !perch && w.heightAt(this.pos.x, this.pos.z) < WATER_Y;
-    if (!this.air) this.base = perch ? this.pos.y : w.heightAt(this.pos.x, this.pos.z); // von hier springt es ab
+    this.inWater = !perch && w.heightAt(this.pos.x, this.pos.z, this.pos.y) < WATER_Y;
+    if (!this.air) this.base = perch ? this.pos.y : w.heightAt(this.pos.x, this.pos.z, this.pos.y); // von hier springt es ab
     if (this.air) {
       this.vy -= 28 * dt;
       this.pos.y += this.vy * dt;
@@ -703,16 +714,16 @@ export class Creature {
       return true;
     }
     if (!this.blocked) return false;
-    const w = this.game.world, here = w.heightAt(this.pos.x, this.pos.z);
+    const w = this.game.world, here = w.heightAt(this.pos.x, this.pos.z, this.pos.y);
     // Der Spieler ist eine Felswand hinuntergesprungen: hinterher. Kleine Stufen hinunter springt das Rudel immer
-    const ax = this.pos.x + dx / d * 0.6, az = this.pos.z + dz / d * 0.6, drop = here - w.heightAt(ax, az);
+    const ax = this.pos.x + dx / d * 0.6, az = this.pos.z + dz / d * 0.6, drop = here - w.heightAt(ax, az, this.pos.y);
     if ((drop > 0 && drop < 1.6 && biomeAt(ax, az) === MOUNTAIN && (tracking || w.canStand(ax, az))) || (this.steep(ax, az) && this.game.player.pos.y < this.pos.y - 2)) {
       this.vy = 6;
       this.air = true;
       return true;
     }
     let top = here;
-    for (const s of [0.5, 1]) top = Math.max(top, w.heightAt(this.pos.x + dx / d * s, this.pos.z + dz / d * s));
+    for (const s of [0.5, 1]) top = Math.max(top, w.heightAt(this.pos.x + dx / d * s, this.pos.z + dz / d * s, this.pos.y));
     if (top - here <= (biomeAt(this.pos.x, this.pos.z) === MOUNTAIN ? STEP : 1.01) || top - here > LEAP) return false;
     if (!this.game.isBiomeOpen(biomeAt(this.pos.x + dx / d * 1.6, this.pos.z + dz / d * 1.6))) return false;
     this.vy = Math.sqrt(2 * 28 * (top - this.pos.y + 0.7));
@@ -856,9 +867,9 @@ export class Boss extends Creature {
     return Math.hypot(p.pos.x - this.arena.x, p.pos.z - this.arena.z) < range && this.reaches(p);
   }
 
-  // Auf dem Gipfel zählt nur, wer auch oben ist. Mitspieler melden keine Höhe, darum zählt der Boden unter ihnen.
+  // Unter der Westbrücke verläuft der Spiralpfad. Nur die obere Ebene zählt zur Arena.
   reaches(p) {
-    return this.index !== MOUNTAIN || this.game.world.heightAt(p.pos.x, p.pos.z) > this.arena.h - 3;
+    return this.index !== MOUNTAIN || this.game.world.heightAt(p.pos.x, p.pos.z, p.pos.y) > this.arena.h - 3;
   }
 
   think(dt, players, threats, waiting) {

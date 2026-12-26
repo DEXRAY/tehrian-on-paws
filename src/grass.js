@@ -2,7 +2,7 @@
 // Die Halme liegen in einem Raster, das mit dem Spieler „mitwandert“. Höhe und Farbe
 // kommen aus Texturen des Geländes, damit alles auf der Grafikkarte passiert.
 import * as THREE from '../vendor/three.module.js';
-import { EXT, N } from './world.js';
+import { EXT, WEST_EXT, N, ROWS } from './world.js';
 import { timeUniform } from './materials.js';
 
 export class GrassField {
@@ -64,8 +64,8 @@ uniform float uR;
 uniform sampler2D uHeight;
 uniform sampler2D uColor;
 varying vec3 vGrassCol;
-const float EXT = ${EXT.toFixed(1)};
-const float NT = ${N.toFixed(1)};`)
+const vec2 EXT = vec2(${WEST_EXT}.0, ${EXT}.0);
+const vec2 NT = vec2(${N}.0, ${ROWS}.0);`)
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
         .replace('#include <begin_vertex>', `
   // Halm wandert mit dem Spieler mit (Raster wiederholt sich alle 2R)
@@ -102,15 +102,15 @@ const float NT = ${N.toFixed(1)};`)
   _makeTextures(world) {
     // Höhen (Ecken) als Halbfließkomma-Textur, weich interpoliert
     const M = N + 1;
-    const hd = new Uint16Array(M * M);
-    for (let k = 0; k < M * M; k++) hd[k] = THREE.DataUtils.toHalfFloat(world.cornerH[k]);
-    const ht = new THREE.DataTexture(hd, M, M, THREE.RedFormat, THREE.HalfFloatType);
+    const hd = new Uint16Array(M * (ROWS + 1));
+    for (let k = 0; k < M * (ROWS + 1); k++) hd[k] = THREE.DataUtils.toHalfFloat(world.cornerH[k]);
+    const ht = new THREE.DataTexture(hd, M, ROWS + 1, THREE.RedFormat, THREE.HalfFloatType);
     ht.magFilter = ht.minFilter = THREE.LinearFilter;
     ht.needsUpdate = true;
     // Farbe + Dichte pro Feld
-    const cd = new Uint8Array(N * N * 4);
+    const cd = new Uint8Array(N * ROWS * 4);
     const c = new THREE.Color();
-    for (let k = 0; k < N * N; k++) {
+    for (let k = 0; k < N * ROWS; k++) {
       c.setHex(world.colors[k]);
       // gespeichert in sRGB, im Shader wie eine Farbe verwendet
       cd[k * 4] = Math.round(Math.min(1, c.r) * 255);
@@ -118,7 +118,7 @@ const float NT = ${N.toFixed(1)};`)
       cd[k * 4 + 2] = Math.round(Math.min(1, c.b) * 255);
       cd[k * 4 + 3] = world.dens[k];
     }
-    const ct = new THREE.DataTexture(cd, N, N, THREE.RGBAFormat);
+    const ct = new THREE.DataTexture(cd, N, ROWS, THREE.RGBAFormat);
     ct.magFilter = ct.minFilter = THREE.LinearFilter;
     ct.needsUpdate = true;
     this.uniforms.uHeight.value = ht;

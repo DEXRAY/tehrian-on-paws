@@ -349,6 +349,13 @@ export const WILD = {
     c: { main: 0x5a3c26, belly: 0x7a5434, dark: 0x36241a, head: 0xb8843e, beak: 0x3c4048, leg: 0xf2b830, wing: 0x46301f },
     hp: 320, walk: 1.8, run: 8.4, xp: 112, food: 3, detect: 8, behavior: 'grumpy', dmg: 34, aggro: 6,
   },
+  // --- Glutherz-Tal ---
+  salamander: {
+    name: 'Feuersalamander', model: 'lizard', size: 0.83,
+    params: { salamander: true },
+    c: { main: 0x292335, belly: 0xf47934, dark: 0x171323, spot: 0xffc333, eye: 0x18111b },
+    hp: 82, walk: 1.15, run: 7.8, xp: 52, food: 1, detect: 6, behavior: 'prey', zigzag: true, tire: 3,
+  },
 };
 
 // ---------------------------------------------------------------------------
@@ -462,6 +469,11 @@ export const BIOMES = [
     ground: [0x86bc62, 0x7eb45c, 0x90c46a, 0x7aae58, 0x8ac066], side: 0x8a8f99,
     fog: 0xdbe8f4, spawns: [['marmot', 4.5], ['chamois', 3], ['chough', 3.5], ['rockpartridge', 3.5], ['eagle', 1.3]], pop: 32,
   },
+  {
+    id: 'valley', name: 'Glutherz-Tal', icon: '🌋',
+    ground: [0x493e4a, 0x55444b, 0x453944, 0x393440, 0x4b424e], side: 0x352c39,
+    fog: 0xf48951, spawns: [['salamander', 1]], pop: 19,
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -488,7 +500,7 @@ export const QUESTS = [
   { id: 'boss5', title: 'Alter Hüter', desc: 'Besiege Moospanzer im Kirschblütengarten.', type: 'boss', target: 5, n: 1, xp: 0, reward: 'Fellfarbe Rosa für alle Tiere, Weg in den Lianendschungel' },
   { id: 'boss6', title: 'Herz des Dschungels', desc: 'Besiege Schattenpranke im Lianendschungel.', type: 'boss', target: 6, n: 1, xp: 0, reward: 'Fellfarbe Grün für alle Tiere, Weg zum Muschelstrand' },
   { id: 'boss7', title: 'Krone der Gezeiten', desc: 'Besiege Rotschere am Muschelstrand.', type: 'boss', target: 7, n: 1, xp: 0, reward: 'Fellfarbe Weinrot für alle Tiere, Weg zu den Silberzinnen' },
-  { id: 'boss8', title: 'Dach der Welt', desc: 'Besiege Donnerhorn auf dem Gipfel der Silberzinnen.', type: 'boss', target: 8, n: 1, xp: 0, reward: 'Fellfarbe Glanzsilber für alle Tiere' },
+  { id: 'boss8', title: 'Dach der Welt', desc: 'Besiege Donnerhorn auf dem Gipfel der Silberzinnen.', type: 'boss', target: 8, n: 1, xp: 0, reward: 'Fellfarbe Glanzsilber für alle Tiere, Westbrücke ins Glutherz-Tal' },
 ];
 
 export const KID_NAMES = ['Flocke', 'Tapsi', 'Krümel', 'Pünktchen', 'Wuschel', 'Funke', 'Moos', 'Beere', 'Nebel', 'Kiesel', 'Sternchen', 'Zimt', 'Hummel', 'Knopf', 'Wolke', 'Eichel', 'Pfötchen', 'Socke'];

@@ -23,7 +23,7 @@ export class LootSync {
   }
 
   pack(f) {
-    return [f.id, r2(f.x), r2(f.z), r2(f.vx), r2(f.vz), r2(f.t)];
+    return [f.id, r2(f.x), r2(f.z), r2(f.vx), r2(f.vz), r2(f.t), r2(f.y)];
   }
 
   announce(list, target) {
@@ -40,10 +40,10 @@ export class LootSync {
     if (!this.coop.active || !g.player || !this.coop.peers.has(id) || !Array.isArray(d)) return;
     for (const item of d.slice(0, MAX)) {
       if (!Array.isArray(item)) continue;
-      const [key, x, z, vx, vz, t] = item;
+      const [key, x, z, vx, vz, t, y] = item;
       if (typeof key !== 'string' || key.length > 24 || ![x, z, vx, vz, t].every(finite) || t < 0) continue;
       if (g.foods.length >= MAX || g.foods.some((f) => f.id === key)) continue;
-      g.addFood({ id: key, x, z, vx, vz, t });
+      g.addFood({ id: key, x, z, vx, vz, t, y: finite(y) ? y : undefined });
     }
   }
 

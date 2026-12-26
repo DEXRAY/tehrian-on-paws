@@ -3,6 +3,7 @@ import { PLAYABLE, PALETTES, QUESTS, BIOMES, BOSSES, SPECIES_UNLOCK, xpForLevel,
 import { families, deleteFamily, familyMembers, MAX_NAME_LENGTH } from './families.js';
 import { escapeText } from './util.js';
 import { paletteOf } from './game.js';
+import { VALLEY, PASS_X } from './valley.js';
 import { WORLD_R, INNER_R, forestRadius, ringRadius } from './world.js';
 import { storage } from './storage.js';
 import { IS_TOUCH, IS_IOS, IS_STANDALONE } from './device.js';
@@ -737,15 +738,14 @@ export class UI {
     const size = Math.min(window.innerWidth * 0.8, window.innerHeight * (compact ? 0.66 : 0.72), 640);
     cv.width = Math.round(size);
     cv.height = Math.round(size);
-    this.drawMap(cv.getContext('2d'), cv.width, 0, -2, WORLD_R + 5, true);
+    this.drawMap(cv.getContext('2d'), cv.width, -51, -2, WORLD_R + 58, true);
   }
 
   drawMap(ctx, size, cx, cz, R, full) {
     const g = this.game, w = g.world, s = g.s;
-    const EXT = w.mapExtent;
     const img = w.minimap;
-    const ppu = img.width / (2 * EXT);
     const scale = size / (2 * R);
+    const ic = full ? Math.min(18, Math.max(10, size / 23)) : 13;
     const toC = (x, z) => [(x - cx) * scale + size / 2, (z - cz) * scale + size / 2];
     ctx.clearRect(0, 0, size, size);
     ctx.save();
@@ -756,7 +756,16 @@ export class UI {
     ctx.fillStyle = '#2a3a4a';
     ctx.fillRect(0, 0, size, size);
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(img, (cx - R + EXT) * ppu, (cz - R + EXT) * ppu, 2 * R * ppu, 2 * R * ppu, 0, 0, size, size);
+    ctx.drawImage(img, cx - R + w.mapWest, cz - R + w.mapNorth, 2 * R, 2 * R, 0, 0, size, size);
+    // Hinter dem westlichen Felsrand liegt das Tal außerhalb der Ringsektoren.
+    if (!g.isBiomeOpen(VALLEY)) {
+      const [x, y] = toC(-262, 0);
+      ctx.beginPath();
+      ctx.ellipse(x, y, 50 * scale, 63 * scale, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(40,24,60,0.6)';
+      ctx.fill();
+      if (full || Math.abs(cx - PASS_X) < R) this.mapIcon(ctx, '🔒', ...toC(PASS_X, 0), full ? ic + 2 : 14);
+    }
     // Gesperrte Gebiete abdunkeln
     const centers = [0, 0, -Math.PI / 2, Math.PI, Math.PI / 2, Math.PI / 2, 0, -Math.PI / 2, Math.PI];
     for (let b = 1; b < centers.length; b++) {
@@ -776,7 +785,7 @@ export class UI {
       if (full) {
         const r = b === 7 ? 168 : far ? 190 : 100;
         const [lx, ly] = toC(Math.cos(c) * r, -Math.sin(c) * r);
-        this.mapIcon(ctx, '🔒', lx, ly, 22);
+        this.mapIcon(ctx, '🔒', lx, ly, ic + 3);
       }
     }
     if (full) {
@@ -784,9 +793,15 @@ export class UI {
         const c = centers[i], r = i === 7 ? 195 : i > 4 ? 172 : 80; // Strand: im Wasser davor
         // Dschungel und Silberzinnen etwas versetzt beschriften, sonst stoßen sie an den Nachbarn
         const th = i === 6 ? 0.32 : i === 8 ? Math.PI + 0.36 : c; // am Berg bleibt der Spiralpfad frei
-        let [lx, ly] = i === 0 ? toC(0, -22) : toC(Math.cos(th) * r, -Math.sin(th) * r);
+        let [lx, ly] = i === VALLEY ? toC(-265, -9) : i === 0 ? toC(0, -22) : toC(Math.cos(th) * r, -Math.sin(th) * r);
+        // Auf kleinen Karten liegen die Kronen dicht an den Namen der inneren Gebiete.
+        if (size < 400) {
+          if (i === 0 || i === 5 || i === VALLEY) ly -= 6;
+          if (i === 1 || i === 3) ly += 18;
+          if (i === 7) ly += 9;
+        }
         // Die Streifen am Ost- und Westrand sind zu schmal für eine Zeile
-        const lines = i === 6 ? ['Lianen-', 'dschungel'] : i === 8 ? ['Silber-', 'zinnen'] : [bi.name];
+        const lines = i === VALLEY ? ['Glutherz-', 'Tal'] : i === 6 ? ['Lianen-', 'dschungel'] : i === 8 ? ['Silber-', 'zinnen'] : [bi.name];
         const fs = Math.max(10, Math.min(14, size / 26));
         ctx.font = `bold ${fs}px system-ui, sans-serif`;
         const half = Math.max(...lines.map((line) => ctx.measureText(line).width)) / 2 + 6;
@@ -801,7 +816,6 @@ export class UI {
         });
       });
     }
-    const ic = full ? 18 : 13;
     for (const c of w.caves) {
       if (!s.caves.includes(c.id)) continue;
       const [x, y] = toC(c.x, c.z);

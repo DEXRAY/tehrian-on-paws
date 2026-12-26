@@ -1,6 +1,7 @@
 // Flucht aus dem Kampf und Rückkehr: Familienmitglieder verlassen das Bild und kommen auch
 // von außerhalb wieder hereingelaufen. „Außerhalb“ bestimmt die Kamera des jeweiligen Spielers.
 import { biomeAt, edgeDist } from './world.js';
+import { VALLEY } from './valley.js';
 import { MOUNTAIN } from './farlands.js';
 import { STEP as MOUNTAIN_STEP } from './mountain.js';
 
@@ -19,7 +20,8 @@ export function offscreen(game, m, x, z) {
 function stepCost(game, m, x0, z0, x1, z1) {
   const biome = biomeAt(x1, z1);
   if (edgeDist(x1, z1) < 3 || !game.isBiomeOpen(biome)) return Infinity;
-  const rise = game.world.heightAt(x1, z1) - game.world.heightAt(x0, z0);
+  if (biome === VALLEY && !game.world.canStand(x1, z1)) return Infinity;
+  const rise = game.world.heightAt(x1, z1, m.pos.y) - game.world.heightAt(x0, z0, m.pos.y);
   // Auf dem Spiralpfad versperren Felswände auch bergab den Fluchtweg.
   if (biome === MOUNTAIN && Math.abs(rise) > MOUNTAIN_STEP) return Infinity;
   if (rise > LEAP) return Infinity;
@@ -112,7 +114,7 @@ export function placeOffscreen(game, m, to, front = null) {
     }
   }
   if (!best) return false;
-  m.pos.set(best.x, game.world.groundAt(best.x, best.z), best.z);
+  m.pos.set(best.x, game.world.groundAt(best.x, best.z, to.y), best.z);
   m.heading = Math.atan2(to.x - best.x, to.z - best.z);
   m.vel.set(0, 0, 0);
   m.knock.set(0, 0, 0);

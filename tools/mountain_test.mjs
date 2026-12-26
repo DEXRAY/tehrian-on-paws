@@ -25,13 +25,14 @@ try {
     const r = await page.evaluate(async () => {
       const { biomeAt, borders, N, EXT } = await import('/src/world.js');
       const { PATHS, BEACH, MOUNTAIN } = await import('/src/farlands.js');
+      const { onBridge } = await import('/src/valley.js');
       const { TRAIL, PEAK_Y, PEAK } = await import('/src/mountain.js');
       const { BIOMES, BOSSES, PALETTES } = await import('/src/data.js');
       const g = __game, w = g.world, out = {};
       g.newGame({ species: 'fox', palette: 'red', name: 'Gipfelfuchs' });
       g.findPounceTarget = () => null;
       let p = g.player, boss = g.bosses.find((b) => b.index === MOUNTAIN);
-      const put = (x, z) => { p.pos.set(x, w.groundAt(x, z), z); p.vel.set(0, 0, 0); p.knock.set(0, 0, 0); p.air = false; p.vy = 0; };
+      const put = (x, z, y) => { p.pos.set(x, w.groundAt(x, z, y), z); p.vel.set(0, 0, 0); p.knock.set(0, 0, 0); p.air = false; p.vy = 0; };
       const walk = (pts, each) => {
         const stuck = [];
         for (const [x, z] of pts) {
@@ -81,17 +82,18 @@ try {
         const seen = new Set(), todo = [from.map((v) => Math.floor(v) + 0.5)], areas = new Set();
         let worst = Infinity, low = Infinity, high = 0;
         while (todo.length) {
-          const [x, z] = todo.pop(), key = x + ',' + z;
+          // Oberhalb des Spiralpfads gibt es jetzt ein zweites, unabhängiges Stockwerk.
+          const [x, z, y] = todo.pop(), key = x + ',' + z + (onBridge(x, z, y) ? ',Brücke' : '');
           if (seen.has(key) || block?.(x, z)) continue; // von Kachelmitte zu Kachelmitte
           seen.add(key);
-          const b = biomeAt(x, z), h = w.heightAt(x, z);
+          const b = biomeAt(x, z), h = w.heightAt(x, z, y);
           areas.add(b);
           worst = Math.min(worst, borders(x, z).rock);
           if (b !== MOUNTAIN) continue;
           low = Math.min(low, h);
           high = Math.max(high, h);
-          put(x, z);
-          for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (p.canEnter(x + dx, z + dz)) todo.push([x + dx, z + dz]);
+          put(x, z, y);
+          for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (p.canEnter(x + dx, z + dz)) todo.push([x + dx, z + dz, p.pos.y]);
         }
         return { seen, areas: [...areas].sort(), worst, low, high };
       };
@@ -102,7 +104,14 @@ try {
         const [px, pz] = TRAIL[Math.floor(t * TRAIL.length)];
         return flood(top, (x, z) => Math.hypot(x - px, z - pz) < 6).low;
       });
-      const near = (x, z, set = all.seen) => [-2, -1, 0, 1, 2].some((i) => [-2, -1, 0, 1, 2].some((j) => set.has((Math.floor(x + i) + 0.5) + ',' + (Math.floor(z + j) + 0.5))));
+      const near = (x, z, y) => {
+        const level = onBridge(x, z, y) ? ',Brücke' : '';
+        for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
+          if (all.seen.has((Math.floor(x + i) + 0.5) + ',' + (Math.floor(z + j) + 0.5) + level)) return true;
+        }
+        return false;
+      };
+      out.bridge = near(-210, 0, PEAK_Y);
       out.caves = w.caves.filter((c) => c.biome === MOUNTAIN).map((c) => near(c.denX, c.denZ));
       out.shrooms = w.shrooms.filter((s) => s.biome === MOUNTAIN).map((s) => near(s.x, s.z));
       out.ids = [w.caves.every((c, i) => c.id === i), w.shrooms.every((s, i) => s.id === i)];
@@ -210,7 +219,7 @@ try {
       const wild = () => g.wild.filter((c) => c.home === MOUNTAIN);
       for (let i = 0; i < 400 && new Set(wild().map((c) => c.key)).size < BIOMES[MOUNTAIN].spawns.length; i++) g.spawnWild(MOUNTAIN);
       out.kinds = [...new Set(wild().map((c) => c.key))].sort();
-      out.unreachable = wild().filter((c) => !near(c.pos.x, c.pos.z)).map((c) => [c.key, c.pos.x, c.pos.z]);
+      out.unreachable = wild().filter((c) => !near(c.pos.x, c.pos.z, c.pos.y)).map((c) => [c.key, c.pos.x, c.pos.z, c.pos.y]);
       p.invuln = 1e9;
       for (const c of wild().slice(0, 12)) {
         for (let i = 0; i < 200; i++) {
@@ -269,7 +278,7 @@ try {
     assert.deepEqual(r.stuck, [[], [], [], [], []]);
     assert.ok(r.trail.angle > 2 * Math.PI && r.trail.y > r.trail.peak - 0.5 && r.trail.drop < 0.1 && r.trail.toBoss < 14, JSON.stringify(r.trail));
     assert.equal(r.beach, 7);
-    assert.ok(r.reach.areas.every((b) => [2, 3, 7, 8].includes(b)) && r.reach.areas.includes(7) && r.reach.worst >= 2.5 && r.reach.low < 1.5, JSON.stringify(r.reach));
+    assert.ok(r.reach.areas.every((b) => [2, 3, 7, 8, 9].includes(b)) && r.reach.areas.includes(7) && r.reach.areas.includes(9) && r.reach.worst >= 2.5 && r.reach.low < 1.5, JSON.stringify(r.reach));
     r.shortcuts.forEach((low, i) => assert.ok(low > 3 + i * 4.3, `Abkürzung an Sperre ${i + 1}: ${low}`));
     assert.deepEqual([r.caves, r.shrooms, r.ids], [[true, true], [true, true, true], [true, true]]);
     assert.ok(r.plateau > 700, `Plateau zu klein: ${r.plateau}`);
@@ -280,13 +289,14 @@ try {
     assert.ok(r.fight.low > r.trail.peak - 0.6 && r.fight.fallen < 0.15 && r.fight.away < 19 && r.fight.bites.some((n) => n > 0), JSON.stringify(r.fight));
     assert.ok(r.fight.moves.length >= 4, JSON.stringify(r.fight.moves));
     assert.deepEqual(r.kinds, ['chamois', 'chough', 'eagle', 'marmot', 'rockpartridge']);
+    assert.ok(r.bridge);
     assert.deepEqual(r.unreachable, []);
     assert.equal(r.strays, 0);
     assert.deepEqual(r.boss, { title: 'Donnerhorn', model: 'quad', horns: 'ram', beard: true, h: r.trail.peak });
     assert.deepEqual(r.notice, [true, false, true]);
     assert.deepEqual([r.before, r.after], [[false, false, false], [true, true, true]]);
     assert.deepEqual(r.names, ['Glanzsilberfuchs', 'Glanzsilberluchs', 'Glanzsilberwolf']);
-    assert.deepEqual(r.done, [true, true, 9, 9]);
+    assert.deepEqual(r.done, [true, true, 9, 10]);
     assert.ok(r.food < 3, `Futter in der Wand: ${r.food}`);
     assert.deepEqual(r.migrated, [9, false, true]);
     assert.deepEqual(r.shine, [1, true, false]);
