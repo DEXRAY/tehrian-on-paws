@@ -96,6 +96,9 @@ Bis zu 4 Spieler können gemeinsam durch die Welt laufen. Jeder spielt mit seine
 - **Beute gehört allen:** Jedes Futterbündel ist für alle sichtbar, egal wer das Tier oder den König besiegt hat.
   Wer zuerst da ist, bekommt es. Könige lassen für jede beteiligte Familie eine Portion fallen. Die lebenden wilden Tiere
   sieht weiterhin jeder für sich.
+- **Futter abgeben:** Haltet die Aktionstaste (E bzw. ✋) gedrückt, dann werft ihr ein Futterbündel vor euch auf den Boden.
+  Wer weiter hält, gibt eines nach dem anderen ab. Mitspieler können es sofort nehmen, ihr selbst erst nach 5 Sekunden.
+  Kurz drücken frisst wie immer. Im Kampf gegen einen König geht das Abgeben nicht.
 - EP, Level, eingesammeltes Futter, Partner und die Entwicklung der Jungen bleiben bei der jeweiligen Familie.
   Geht der Gastgeber, kehrst du an deinen vorherigen Einzelspielerort zurück.
 
@@ -267,6 +270,7 @@ Alle Bilder und Texturen werden beim Laden im Code erzeugt, es gibt keine Bildda
 | F / Mausklick | Zuschnappen |
 | E | Macht, was gerade passt: Höhle beziehen, Junge füttern, Beeren naschen, Freunde finden, sonst Futter fressen und dich und das Rudel heilen |
 | E 3 Sekunden halten | In der eigenen Höhle schlafen |
+| E halten | Im gemeinsamen Spiel: Futter für Mitspieler abgeben |
 | Q / M | Aufgaben / große Karte (auch per Klick auf die Minikarte) |
 | Maus ziehen, Mausrad | Kamera drehen, zoomen |
 | Esc | Pause und Einstellungen (Ton, Grafik mit Stufe, Schatten und Bildrate) |

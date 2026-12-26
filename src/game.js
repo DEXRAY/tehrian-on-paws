@@ -31,6 +31,8 @@ const WORLD_SEED = 4242;
 const META_KEY = 'tehrian_meta_v1';
 const DAY_LEN = 480; // Sekunden pro Tag
 const SLEEP_HOLD = 3; // Sekunden Aktionstaste halten zum Schlafen
+const GIVE_HOLD = 0.45; // Sekunden halten, bis das erste (und jedes weitere) Futter abgegeben wird
+const GIVE_BLOCK = 5; // Sekunden, bis man abgegebenes Futter selbst wieder einsammeln kann
 const REST_TIME = 12; // Sekunden, bis das nächste erschöpfte Familienmitglied zurückkommt
 const GATHER_TIME = 7; // so lange wartet die Familie vor dem Schlafen höchstens auf Nachzügler
 const REST_HEALTH = 0.49; // mit so viel Gesundheit, also noch verletzt
@@ -719,6 +721,24 @@ export class Game {
     return f;
   }
 
+  // Futter an Mitspieler abgeben: nur im gemeinsamen Spiel und nicht im Kampf gegen einen König
+  canGive() {
+    return this.s.food > 0 && this.coop.active && this.coop.count > 1 && !this.engagedBoss && !this.player.down;
+  }
+
+  // Wirft ein Bündel nach vorn. Mitspieler können es gleich nehmen, man selbst erst nach fünf Sekunden.
+  giveFood() {
+    const p = this.player, dx = Math.sin(p.heading), dz = Math.cos(p.heading);
+    this.s.food--;
+    const f = this.addFood({ id: this.coop.loot.newId(), x: p.pos.x + dx * 0.6, z: p.pos.z + dz * 0.6, vx: dx * 5, vz: dz * 5, t: 0 });
+    f.given = true;
+    this.coop.loot.announce([f]);
+    this.s.seenTips.give = 1;
+    this.audio.play('jump');
+    this.overlay.tally('give', 1, (n) => `-${n} 🍖`, p.pos.x, p.pos.y + p.rig.height + 0.5, p.pos.z, 'pickup', 3);
+    this.ui.pulse('hud-food');
+  }
+
   dropFood(f) {
     this.scene.remove(f.mesh);
     const i = this.foods.indexOf(f);
@@ -732,6 +752,7 @@ export class Game {
     this.audio.play('pickup');
     this.overlay.tally('food', 1, (n) => `+${n} 🍖`, f.x, f.y + 0.8, f.z, 'pickup', 3);
     this.ui.pulse('hud-food');
+    if (this.s.seenTips.eat && !this.s.seenTips.give && this.canGive()) { this.s.seenTips.give = 1; this.ui.toast('Halte [use] gedrückt, um Futter für deine Mitspieler abzugeben.', 'tip'); }
     if (!this.s.seenTips.eat) { this.s.seenTips.eat = 1; this.ui.toast('Futter eingesammelt! Mit [use] frisst du es und heilst dich und dein Rudel. Bring auch deinen Jungen Futter in die Höhle.', 'tip'); }
   }
 
@@ -756,7 +777,7 @@ export class Game {
       }
       animateFood(f, this.time, dt);
       const d = Math.hypot(p.pos.x - f.x, p.pos.z - f.z);
-      if (d < 1.3 && f.t > 0.4 && !p.down) {
+      if (d < 1.3 && f.t > (f.given ? GIVE_BLOCK : 0.4) && !p.down) {
         if (this.s.food < this.foodCap()) {
           this.coop.loot.take(f);
           if (!this.foods.includes(f)) continue;
@@ -844,6 +865,11 @@ export class Game {
       if (s.food > 0 && hurt && p.hp >= p.maxHp * 0.6) return act(`💔 Rudel heilen (${hurt} verletzt, 🍖 ${s.food})`);
       if (s.food > 0 && p.exhausted) return act(`Fressen und Puste auffüllen (🍖 ${s.food})`);
       if (s.food > 0 && p.hp < p.maxHp * 0.6) return act(`Fressen und heilen (🍖 ${s.food})`);
+      // Nur wenn man bei einem Mitspieler stehen bleibt, sonst stört der Hinweis beim gemeinsamen Laufen
+      if (this.canGive() && Math.hypot(p.vel.x, p.vel.z) < 0.5) {
+        const mate = this.coop.foxes().find((c) => c.dist(p) < 5);
+        if (mate) return act(`Futter für ${escapeText(mate.name)} abgeben (🍖 ${s.food})`, K.hold);
+      }
       return null;
     }
     switch (it.type) {
@@ -869,10 +895,12 @@ export class Game {
     }
   }
 
-  // Aktionstaste: kurz drücken = Aktion, in der eigenen Höhle 3 s halten = schlafen
+  // Aktionstaste: kurz drücken = Aktion, in der eigenen Höhle 3 s halten = schlafen,
+  // im gemeinsamen Spiel halten = Futter abgeben
   updateUse(dt, it) {
     const input = this.input;
     const pressed = input.take('interact');
+    if (this.useHold?.give != null) { this.updateGive(); return; }
     if (this.useHold) {
       if (!it || it.type !== 'den') {
         this.useHold = null;
@@ -896,7 +924,27 @@ export class Game {
     }
     if (!pressed) return;
     if (it && it.type === 'den') { this.useHold = { t: 0, t0: performance.now() }; return; }
+    if (!it && this.canGive()) { this.useHold = { give: 0, t0: performance.now() }; return; }
     this.doInteract(it);
+  }
+
+  // Loslassen vor dem ersten Bündel = fressen. Wer weiter hält, gibt eines nach dem anderen ab.
+  updateGive() {
+    const h = this.useHold, t = (performance.now() - h.t0) / 1000;
+    const held = this.input.held('interact');
+    if (held && this.canGive()) {
+      if (t > 0.15) this.ui.holdRing(t / GIVE_HOLD, '🍖');
+      if (t < GIVE_HOLD) return;
+      this.giveFood();
+      h.give++;
+      h.t0 = performance.now();
+      return;
+    }
+    // Beginnt gerade ein Königskampf oder ist nichts mehr da, passiert bis zum Loslassen nichts weiter
+    this.ui.holdRing(null);
+    if (held) return;
+    this.useHold = null;
+    if (!h.give && t < GIVE_HOLD) this.eat();
   }
 
   // Kurzer Druck in der eigenen Höhle

@@ -1,10 +1,10 @@
 // Automatisch erzeugt von tools/stamp_version.py – nicht von Hand ändern.
-export const BUILD = '20261226-102107';
+export const BUILD = '20261226-104901';
 export const FILES = {
  "icons/icon-180.png": "48001b48143f",
  "icons/icon-192.png": "5d54f99b80cf",
  "icons/icon-512.png": "93cb190a2410",
- "index.html": "6e872f2f760f",
+ "index.html": "157e709c3547",
  "manifest.webmanifest": "d6ca42b7631d",
  "src/audio.js": "5483a4d511b1",
  "src/boss-sync.js": "58addac2d70f",
@@ -22,7 +22,7 @@ export const FILES = {
  "src/food.js": "c15b41a1133a",
  "src/fur.js": "21de8c129513",
  "src/fx.js": "af1610857552",
- "src/game.js": "dcbfa4ee7ed8",
+ "src/game.js": "f24cf75cd71d",
  "src/gfx.js": "2f7b906c226b",
  "src/grass.js": "5748b9d27587",
  "src/input.js": "95d10b19424a",

@@ -11,6 +11,7 @@ const errors = [];
 
 async function start(name) {
   const page = await browser.newPage({ viewport: { width: 640, height: 400 } });
+  page.setDefaultTimeout(15000);
   await localTransport(page);
   await page.addInitScript(() => {
     localStorage.setItem('top_gfx', '1');
@@ -75,6 +76,55 @@ try {
   assert.equal(await got(), 2);
   console.log('✅ Beute aller Spieler ist gemeinsam, jedes Bündel gibt es nur einmal');
 
+  // Futter abgeben: Taste halten wirft es ab, der Werfer bekommt es erst nach 5 Sekunden zurück
+  for (const p of [a, b, c]) await p.evaluate(() => {
+    const g = __game, i = [...'HGD'].indexOf(g.s.name[0]);
+    for (const f of [...g.foods]) { f.x = 60; f.z = 0; }
+    g.wild.forEach((w) => { w.think = () => {}; });
+    g.player.control = function () { this.vel.set(0, 0, 0); };
+    g.player.pos.set(i * 12 - 6, g.world.groundAt(i * 12 - 6, 6), 6);
+    g.player.energy = 100;
+  });
+  const lying = await a.evaluate(() => __game.foods.length);
+  const has = (p) => p.evaluate(() => __game.s.food);
+  await b.evaluate(() => { __game.s.food = 4; __game.player.hp = __game.player.maxHp / 2; });
+  const had = await has(c);
+  // Kurz drücken frisst weiterhin
+  await b.keyboard.press('KeyE');
+  await b.waitForFunction(() => __game.s.food === 3);
+  assert.equal(await a.evaluate(() => __game.foods.length), lying);
+  await b.keyboard.down('KeyE');
+  await b.waitForFunction(() => __game.s.food === 1);
+  await b.keyboard.up('KeyE');
+  await all([a, b, c], (k) => __game.foods.length === k, lying + 2);
+  assert.equal(await has(b), 1);
+  const given = await b.evaluate(() => __game.foods.filter((f) => f.given).map((f) => f.id));
+  assert.equal(given.length, 2);
+  // Der Werfer stellt sich darauf und bekommt nichts, ein anderer Gast nimmt das erste sofort
+  await b.evaluate(() => { const g = __game; for (const f of g.foods) if (f.given) { f.x = g.player.pos.x; f.z = g.player.pos.z; f.vx = f.vz = 0; } });
+  await b.waitForTimeout(1200);
+  assert.equal(await has(b), 1);
+  await c.evaluate((id) => { const g = __game, f = g.foods.find((o) => o.id === id); f.x = g.player.pos.x; f.z = g.player.pos.z; }, given[0]);
+  await all([a, b, c], (k) => __game.foods.length === k, lying + 1);
+  assert.deepEqual([await has(b), await has(c)], [1, had + 1]);
+  // Nach 5 Sekunden (und nicht früher) sammelt der Werfer das zweite selbst wieder ein
+  const back = await b.evaluate((id) => new Promise((done) => {
+    const g = __game, f = g.foods.find((o) => o.id === id);
+    const timer = setInterval(() => { if (g.s.food === 2) { clearInterval(timer); done(f.t); } }, 5);
+  }), given[1]);
+  assert.ok(back >= 5 && back < 7, `Nach ${back} Sekunden zurück`);
+  // Im Königskampf wird sofort gefressen und nichts abgegeben
+  await b.evaluate(() => { __game.canGive = function () { this.engagedBoss = this.bosses[0]; const ok = Object.getPrototypeOf(this).canGive.call(this); this.engagedBoss = null; return ok; }; __game.player.hp = 1; });
+  await b.keyboard.down('KeyE');
+  await b.waitForFunction(() => __game.s.food === 1);
+  await b.waitForTimeout(700);
+  await b.keyboard.up('KeyE');
+  await b.evaluate(() => { delete __game.canGive; });
+  assert.equal(await has(b), 1);
+  assert.deepEqual(await Promise.all([a, b, c].map((p) => p.evaluate(() => __game.foods.length))), [lying, lying, lying]);
+  for (const p of [a, b, c]) await p.evaluate(() => { delete __game.player.control; });
+  console.log('✅ Futter abgeben: Mitspieler sofort, selbst erst nach 5 Sekunden, nicht im Königskampf');
+
   // Moospanzer: Gast ist dabei und fällt um, der Dritte bleibt fern. Der Sieg zählt nur für Beteiligte.
   await all([b, c], () => __game.isBiomeOpen(5) && !__game.isBiomeOpen(6));
   for (const p of [a, b]) await p.evaluate(() => {
@@ -111,6 +161,8 @@ try {
   // Solo-Sieg über den Dschungel-König gibt Grün und öffnet den Muschelstrand
   await a.evaluate(() => { const k = __game.bosses.find(x => x.index === 6); __game.player.pos.copy(k.pos); k.takeHit(1e6, __game.player); });
   assert.deepEqual(await a.evaluate(() => [__game.s.bosses[6], __game.isPaletteUnlocked('wolf', 'jungle'), __game.isBiomeOpen(7), __game.foods.length]), [true, true, true, 10]);
+  // Allein gibt es niemanden, dem man etwas abgeben könnte
+  assert.equal(await a.evaluate(() => { __game.s.food = 3; return __game.canGive(); }), false);
   assert.deepEqual(errors, []);
   console.log('✅ Einzelspiel: Jede Familie behält ihre eigenen Siege und Wege, Fellfarbe Grün');
 } finally {
