@@ -533,7 +533,7 @@ export class Game {
 
   playerPounceLand(direct) {
     const p = this.player;
-    let hit = false;
+    let hit = false, said = false;
     const fx = Math.sin(p.heading), fz = Math.cos(p.heading);
     const cx = p.pos.x + fx * 0.6, cz = p.pos.z + fz * 0.6;
     const targets = [...this.wild, ...this.bosses];
@@ -543,15 +543,19 @@ export class Game {
         this.pounceHit = true;
         // Angeschlichen und unbemerkt: Überraschungsbonus
         const surprise = p.sneakPounce && c.kind === 'wild' && c.state !== 'flee' && c.state !== 'fight';
-        if (surprise) this.overlay.float('Überraschung!', c.pos.x, c.pos.y + c.rig.height + 0.9, c.pos.z, 'combo');
+        const at = c.pos.y + c.rig.height + 0.9;
+        this.surprise = surprise;
         c.takeHit(Math.round(p.dmg * p.stats.pounce * (surprise ? 1.5 : 1)), p);
-        this.pounceHit = false;
+        this.pounceHit = this.surprise = false;
         hit = true;
+        // Beim Fang steht schon alles in einer Zeile
+        if (!c.alive) said = true;
+        else if (surprise) { said = true; this.overlay.float('Überraschung!', c.pos.x, at, c.pos.z, 'combo'); }
       }
     }
     if (hit) {
       this.fx.burst(cx, p.pos.y + 0.2, cz, 10, { colors: [0xffffff, 0xfff3a0], spread: 4, up: 3, size: 0.16 });
-      this.overlay.float('Sprung!', p.pos.x, p.pos.y + 1.6, p.pos.z, 'combo');
+      if (!said) this.overlay.float('Sprung!', p.pos.x, p.pos.y + 1.6, p.pos.z, 'combo');
     }
   }
 
@@ -559,15 +563,18 @@ export class Game {
     if (target.kind === 'boss' && from?.kind === 'remote' && target.dist(this.player) > 30) return;
     const isFriend = (c) => c && (c.kind === 'player' || c.kind === 'partner' || c.kind === 'kid');
     const y = target.pos.y + target.rig.height;
+    // Schnell aufeinanderfolgende Treffer am selben Tier ergeben eine Zahl
+    const number = (text, cls) => this.overlay.tally(target, amount, text, target.pos.x, y, target.pos.z, cls, 0.45);
+    const loss = (sum) => '-' + Math.round(sum), damage = (sum) => String(Math.round(sum));
     if (target === this.player) {
-      this.overlay.float('-' + Math.round(amount), target.pos.x, y, target.pos.z, 'hurt');
+      number(loss, 'hurt');
       this.audio.play('hurt');
       this.ui.hurtFlash();
       this.shake(0.15);
     } else if (isFriend(target)) {
-      this.overlay.float('-' + Math.round(amount), target.pos.x, y, target.pos.z, 'hurt small');
+      number(loss, 'hurt small');
     } else {
-      this.overlay.float(String(Math.round(amount)), target.pos.x, y, target.pos.z, from === this.player ? 'dmg' : 'dmg small');
+      number(damage, from === this.player ? 'dmg' : 'dmg small');
       this.audio.play('hit');
     }
     this.fx.burst(target.pos.x, target.pos.y + target.rig.height * 0.5, target.pos.z, 5, { colors: [0xffffff, 0xfff6c0], spread: 3, up: 2, size: 0.1, life: 0.4 });
@@ -593,9 +600,12 @@ export class Game {
     const y = c.pos.y + c.rig.height * 0.5;
     this.fx.poof(c.pos.x, y, c.pos.z, Math.max(0.7, c.size));
     this.audio.play('poof');
-    this.overlay.float('Gefangen!', c.pos.x, y + 0.6, c.pos.z, 'caught');
+    // Eine Zeile für den ganzen Fang statt einzelner Texte für Treffer, Überraschung, Fang und EP
+    this.overlay.clear(c);
+    const cry = this.surprise ? 'Überraschung!' : 'Gefangen!';
+    this.overlay.tally('catch', def.xp, (xp, n) => `${n > 1 ? `${n}× gefangen!` : cry} +${xp} EP`, c.pos.x, y + 0.6, c.pos.z, 'caught', 1.6);
     for (let i = 0; i < (def.food || 1); i++) this.spawnFood(c.pos.x, c.pos.z);
-    this.addXp(def.xp, c.pos);
+    this.addXp(def.xp);
     s.stats.caught[c.key] = (s.stats.caught[c.key] || 0) + 1;
     if (from === this.player && (this.pounceHit || this.player.pouncing)) s.stats.pounce++;
     if (this.packTarget === c) this.packTarget = null;
@@ -720,7 +730,8 @@ export class Game {
     this.fx.burst(f.x, f.y + 0.6, f.z, 7, { colors: [0xffe08a, 0xffffff, 0xffb85c], spread: 2.4, up: 3, size: 0.09 });
     this.s.food++;
     this.audio.play('pickup');
-    this.overlay.float('+1 🍖', f.x, f.y + 0.8, f.z, 'pickup');
+    this.overlay.tally('food', 1, (n) => `+${n} 🍖`, f.x, f.y + 0.8, f.z, 'pickup', 3);
+    this.ui.pulse('hud-food');
     if (!this.s.seenTips.eat) { this.s.seenTips.eat = 1; this.ui.toast('Futter eingesammelt! Mit [use] frisst du es und heilst dich und dein Rudel. Bring auch deinen Jungen Futter in die Höhle.', 'tip'); }
   }
 
@@ -1111,7 +1122,7 @@ export class Game {
   // -------------------------------------------------------------------------
   addXp(n, pos) {
     if (!Number.isFinite(n) || n <= 0) return;
-    if (pos) this.overlay.float(`+${n} EP`, pos.x, pos.y + 1.2, pos.z, 'xp');
+    if (pos) this.overlay.tally('xp', n, (sum) => `+${sum} EP`, pos.x, pos.y + 1.2, pos.z, 'xp');
     // Nur das anwesende Rudel erhält dieselbe Belohnung. Babys bleiben im Nest.
     for (const m of this.pack) {
       if (!m.alive || m.down || m.resting || m.flight || m.returning || m.dist(this.player) > PACK_FOLLOW_RANGE) continue;
@@ -1119,7 +1130,9 @@ export class Game {
       const st = this.packStats(m.kind, m.data.level);
       m.hp = m.maxHp = st.hp;
       m.dmg = st.dmg;
-      this.overlay.float(`⭐ Lv. ${m.data.level}`, m.pos.x, m.pos.y + m.rig.height + 0.6, m.pos.z, 'xp');
+      // Das neue Level steht kurz in der Rudelleiste, am Tier selbst funkelt es nur
+      m.levelT = this.time + 5;
+      this.fx.burst(m.pos.x, m.pos.y + 0.8, m.pos.z, 12, { colors: [0xffe14a, 0xffffff], spread: 3, up: 5, size: 0.13 });
     }
     if (gainXp(this.s, n)) this.onLevelUp();
   }
@@ -1180,7 +1193,7 @@ export class Game {
       }
     }
     // Vor einem möglichen Familienwechsel gutschreiben.
-    if (xp) this.addXp(xp, this.player.pos);
+    if (xp) this.addXp(xp); // die EP stehen in der Meldung zur Aufgabe
     this.ui.refreshQuests();
   }
 

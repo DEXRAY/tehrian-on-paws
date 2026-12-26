@@ -143,7 +143,8 @@ try {
   const rubina = a.locator('.family-card').filter({ hasText: 'Rubina ·' });
   assert.equal(await rubina.locator('.family-active').innerText(), 'Aktiv');
   assert.equal(await a.textContent('#hud-name'), 'Rubina');
-  assert.equal(await a.locator('.pk-name').nth(2).textContent(), '<b>Moos</b>');
+  // Die Rudelleiste beginnt mit dem Partner, das eigene Tier steht schon oben links
+  assert.equal(await a.locator('.pk-name').nth(1).textContent(), '<b>Moos</b>');
   assert.deepEqual(await a.evaluate(() => [__game.solo.name, __game.pack[0].name, __game.babies[0].name,
     __game.babies[0].data.fed]), ['Rubina', 'Milo & Flo', '<b>Moos</b>', 2]);
   await b.waitForFunction(() => __game.coop.foxes()[0]?.tag.el.textContent === 'Rubina');

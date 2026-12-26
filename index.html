@@ -22,26 +22,28 @@
   <!-- HUD -->
   <div id="hud" class="hidden">
     <div id="hud-left" class="panel">
-      <div id="hud-portrait" class="portrait">🦊</div>
+      <div class="face"><div id="hud-portrait" class="portrait">🦊</div><b id="hud-level" class="lvl" title="Level">1</b></div>
       <div class="bars">
-        <div class="name-line"><span id="hud-name">Fuchs</span><span class="lvl">Lv <b id="hud-level">1</b></span></div>
+        <span id="hud-name">Fuchs</span>
         <div class="bar hp" title="Lebenskraft"><div class="fill" id="bar-hp"></div><span id="txt-hp"></span></div>
         <div class="bar energy" title="Puste"><div class="fill" id="bar-energy"></div></div>
-        <div class="bar xp" title="Erfahrung"><div class="fill" id="bar-xp"></div><span id="txt-xp"></span></div>
+        <div class="bar xp" title="Erfahrung"><div class="fill" id="bar-xp"></div></div>
       </div>
+      <div id="hud-food" title="Futter in den Pfoten (E = fressen und heilen)"><span>🍖</span><div><b id="food-count">0</b><small>/<span id="food-cap">3</span></small></div></div>
     </div>
-    <div id="hud-food" class="panel" title="Futter in den Pfoten (E = fressen und heilen)">🍖 <b id="food-count">0</b>/<span id="food-cap">3</span></div>
     <div id="hud-right">
       <div id="minimap-wrap" title="Karte öffnen (M)"><canvas id="minimap" width="170" height="170"></canvas><div id="clock"></div></div>
       <div id="quest-tracker" class="panel"></div>
     </div>
-    <div id="pack-panel" class="panel"></div>
+    <div id="pack-panel" class="panel hidden"></div>
     <div id="prompt" class="hidden"></div>
     <div id="hold" class="hidden"><span></span></div>
     <div id="fps" class="hidden"></div>
-    <div id="bossbar" class="hidden"><div class="title"></div><div class="bar"><div class="fill"></div></div></div>
-    <div id="banner"></div>
-    <div id="toasts"></div>
+    <div id="hud-top">
+      <div id="bossbar" class="hidden"><div class="title"></div><div class="bar"><div class="fill"></div></div></div>
+      <div id="toasts"></div>
+      <div id="banner"></div>
+    </div>
     <div id="hud-buttons">
       <button id="btn-menu" title="Menü (Esc)">☰</button>
       <button id="btn-quests-m" title="Aufgaben (Q)">📜</button>

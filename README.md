@@ -115,6 +115,8 @@ Für die Tests müssen ein lokaler Webserver, Playwright und Chromium verfügbar
 - `node tools/flight_test.mjs http://127.0.0.1:8000/` prüft Flucht aus dem Bild, Rückkehr vom Bildrand und Heimkehr vor dem Schlafen.
 - `node tools/prey_test.mjs http://127.0.0.1:8000/` prüft Sprünge, Klettern, Vogelflug, Tiefwasser und die Flucht verletzter Beute.
 - `node tools/hop_test.mjs http://127.0.0.1:8000/` prüft das Springen auf und über Steine, Baumstämme, Büsche und das Boot.
+- `node tools/ui_test.mjs http://127.0.0.1:8000/` prüft auf fünf Bildschirmgrößen, dass sich bei der Jagd keine Texte überdecken, Meldungen
+  einzeln erscheinen und alle Knöpfe gut zu treffen sind.
 - `node tools/cheater_test.mjs http://127.0.0.1:8000/` prüft den zehnfachen Schaden mit dem Testnamen.
 - `node tools/beach_test.mjs http://127.0.0.1:8000/` prüft den Muschelstrand: Wassergrenze, Beute, Rotschere und die Fellfarbe Weinrot.
 - `node tools/mountain_test.mjs http://127.0.0.1:8000/` prüft die Silberzinnen: Spiralpfad, Felswände, Rudel am Berg, Beute, Donnerhorn
@@ -242,6 +244,11 @@ Alle Bilder und Texturen werden beim Laden im Code erzeugt, es gibt keine Bildda
   (❓, bleibt stehen und schaut). Kommt man zu nah, erstarrt sie zitternd (❗) und flieht kurz darauf. Im Sprung
   aus dem Schleichen bemerkt sie einen nicht; erst bei der Landung erschrickt sie, erstarrt einen Moment und flieht
   dann. Nach der Landung ist das Schleichen aus.
+- **Anzeige**: Halb durchsichtige Felder am Rand, die Mitte bleibt frei. Die Rudelleiste zeigt nur, wer dabei ist, und
+  kurz das neue Level, wenn jemand aufsteigt. Bei den Aufgaben steht die vorn, bei der sich zuletzt etwas getan hat.
+- **Meldungen**: Ein Fang ergibt eine einzige Zeile („Gefangen! +9 EP“, bei mehreren „3× gefangen! +33 EP“), schnelle
+  Treffer am selben Tier eine gemeinsame Zahl. Texte in der Welt weichen einander aus. Oben in der Mitte steht immer nur
+  eine Meldung, weitere warten. Warnungen kommen sofort dran.
 - **Durchsicht**: Was zwischen Kamera und Spielfigur steht, wird weich durchsichtig.
 - **Erschöpfung**: Ist die Puste weg, hechelt das Tier mit heraushängender Zunge, lässt Kopf und Schwanz
   hängen und schwitzt. Futter und Beeren füllen die Ausdauer sofort komplett auf.

@@ -25,6 +25,8 @@ function furSwatch(palette) {
   return swatch;
 }
 
+// So viele Millisekunden braucht man, um eine Meldung zu lesen
+const readTime = (text) => Math.min(5500, 1300 + 32 * text.length);
 // Helligkeit einer Farbe (0 = schwarz, 1 = weiß)
 const lum = (n) => (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
 
@@ -37,6 +39,8 @@ export class UI {
     this.open = null; // aktuell geöffnetes Overlay-Fenster
     this.sel = { species: 'fox', palette: 'red', name: '' };
     this.mapT = 0;
+    this.toastQueue = [];
+    this.toastNow = null;
     this.bindButtons();
     this.bindCoop();
     this.setupTouch();
@@ -624,7 +628,7 @@ export class UI {
   // -------------------------------------------------------------------------
   showHUD(on) {
     $('hud').classList.toggle('hidden', !on);
-    if (!on) { this.prompt(null); $('toasts').innerHTML = ''; }
+    if (!on) { this.prompt(null); this.clearToasts(); }
   }
 
   refreshAll() {
@@ -640,13 +644,14 @@ export class UI {
     const g = this.game, s = g.s, p = g.player;
     if (!s || !p) return;
     $('hud-level').textContent = s.level;
+    $('hud-left').classList.toggle('low', p.hp < p.maxHp * 0.3);
     $('bar-hp').style.width = (100 * p.hp / p.maxHp) + '%';
     $('txt-hp').textContent = `${Math.ceil(p.hp)}/${p.maxHp}`;
     $('bar-energy').style.width = p.energy + '%';
     $('bar-energy').parentElement.classList.toggle('low', !!p.exhausted);
     const need = xpForLevel(s.level);
     $('bar-xp').style.width = (100 * s.xp / need) + '%';
-    $('txt-xp').textContent = `${s.xp}/${need} EP`;
+    $('bar-xp').parentElement.title = `Level ${s.level}: ${s.xp}/${need} EP`;
     $('food-count').textContent = s.food;
     $('food-cap').textContent = g.foodCap();
     $('clock').textContent = (g.dayF > 0.5 ? '☀️ ' : '🌙 ') + g.clockText() + ' · Tag ' + s.day;
@@ -659,51 +664,52 @@ export class UI {
     }
   }
 
+  // Nur wer wirklich dabei ist, plus höchstens ein Feld für den nächsten freien Platz
   renderPack() {
     const g = this.game, s = g.s;
-    const slots = kidSlotsForLevel(s.level);
+    const free = kidSlotsForLevel(s.level) - s.kids.length;
     const html = [];
-    const dot = (pal, cls, inner, label, sub) => `<div class="pk ${cls}"><div class="pk-dot" style="background:${hex(paletteOf(s.species, pal).c.main)}">${inner}</div><div class="pk-name">${escapeText(label)}</div>${sub ? `<div class="pk-sub">${sub}</div>` : ''}</div>`;
-    html.push(dot(s.palette, 'me', ICON[s.species], 'Du', ''));
-    if (s.partner) {
-      const m = g.pack.find((x) => x.kind === 'partner');
-      const st = m && m.resting ? '💤' : m ? hpBar(m) : '';
-      html.push(dot(s.partner.palette, '', '💕', s.partner.name, st));
-    } else {
-      html.push(`<div class="pk empty"><div class="pk-dot">${s.level >= PARTNER_LEVEL ? '💕' : '🔒'}</div><div class="pk-name">${s.level >= PARTNER_LEVEL ? 'Partner' : 'Lv ' + PARTNER_LEVEL}</div></div>`);
-    }
-    for (let i = 0; i < 6; i++) {
-      const k = s.kids[i];
-      if (k) {
-        if (k.stage === 'baby') html.push(dot(k.palette, 'baby', '🍼', k.name, `🍖 ${k.fed}/3`));
-        else {
-          const m = g.pack.find((x) => x.data === k);
-          html.push(dot(k.palette, '', '🐾', k.name, m && m.resting ? '💤' : m ? hpBar(m) : ''));
-        }
-      } else if (i < slots) {
-        html.push(`<div class="pk empty"><div class="pk-dot">＋</div><div class="pk-name">frei</div></div>`);
-      } else {
-        html.push(`<div class="pk empty"><div class="pk-dot">🔒</div><div class="pk-name">Lv ${i + 3}</div></div>`);
-      }
-    }
+    const pk = (cls, style, inner, label, sub = '') => `<div class="pk ${cls}"><div class="pk-dot" ${style}>${inner}</div><div class="pk-name">${escapeText(label)}</div>${sub}</div>`;
+    const member = (data, m, icon) => {
+      const fur = `style="background:${hex(paletteOf(s.species, data.palette).c.main)}"`;
+      if (data.stage === 'baby') return pk('baby', fur, '🍼', data.name, `<div class="pk-sub">🍖 ${data.fed}/3</div>`);
+      if (!m) return pk('', fur, icon, data.name);
+      const up = m.levelT > g.time ? `<b class="pk-up">⭐${data.level}</b>` : '';
+      if (m.resting) return pk('rest', fur, '💤' + up, data.name);
+      const part = m.hp / m.maxHp;
+      return pk(part < 0.5 ? 'weak' : '', fur, icon + up, data.name, `<div class="mini-hp"><div style="width:${Math.round(100 * part)}%"></div></div>`);
+    };
+    if (s.partner) html.push(member(s.partner, g.pack.find((x) => x.kind === 'partner'), '💕'));
+    else if (s.level >= PARTNER_LEVEL) html.push(pk('empty', '', '💕', 'Partner'));
+    for (const k of s.kids) html.push(member(k, g.pack.find((x) => x.data === k), '🐾'));
+    if (s.partner && free > 0) html.push(pk('empty', '', '＋', `${free} frei`));
     const out = html.join('');
-    if (out !== this.lastPackHTML) {
-      $('pack-panel').innerHTML = `<div class="pk-title">Rudel ${g.packSize()}/8</div><div class="pk-row">${out}</div>`;
-      this.lastPackHTML = out;
-    }
-    function hpBar(m) {
-      return `<div class="mini-hp"><div style="width:${Math.round(100 * m.hp / m.maxHp)}%"></div></div>`;
-    }
+    if (out === this.lastPackHTML) return;
+    this.lastPackHTML = out;
+    $('pack-panel').innerHTML = out;
+    $('pack-panel').classList.toggle('hidden', !out);
   }
 
+  // Ausführlich steht nur eine Aufgabe da: die, bei der sich zuletzt etwas getan hat
   refreshQuests() {
     const g = this.game, s = g.s;
     if (!s) return;
-    const open = QUESTS.filter((q) => !s.done.includes(q.id)).slice(0, 3);
-    $('quest-tracker').innerHTML = `<div class="qt-title">📜 Aufgaben${IS_TOUCH ? '' : ' <span>(Q)</span>'}</div>` + open.map((q) => {
-      const p = Math.min(q.n, g.questProgress(q));
-      return `<div class="qt"><div class="qt-name">${q.title}</div><div class="qt-desc">${keys(q.desc)}</div>${q.n > 1 ? `<div class="qt-prog"><div style="width:${100 * p / q.n}%"></div><span>${p}/${q.n}</span></div>` : ''}</div>`;
+    const now = new Map(QUESTS.map((q) => [q.id, Math.min(q.n, g.questProgress(q))]));
+    if (this.questSeen?.id !== s.id) this.questSeen = { id: s.id, now, focus: null };
+    let moved = false;
+    const open = QUESTS.filter((q) => !s.done.includes(q.id));
+    for (const q of open) if (now.get(q.id) > this.questSeen.now.get(q.id)) { this.questSeen.focus = q.id; moved = true; }
+    this.questSeen.now = now;
+    const first = open.find((q) => q.id === this.questSeen.focus);
+    const list = [...new Set(first ? [first, ...open] : open)].slice(0, 3);
+    const html = list.map((q, i) => {
+      const p = now.get(q.id);
+      return `<div class="qt"><div class="qt-name"><span>${q.title}</span>${q.n > 1 ? `<b>${p}/${q.n}</b>` : ''}</div>` +
+        (i ? '' : `<div class="qt-desc">${keys(q.desc)}</div>${q.n > 1 ? `<div class="qt-prog"><div style="width:${100 * p / q.n}%"></div></div>` : ''}`) + '</div>';
     }).join('');
+    $('quest-tracker').innerHTML = html;
+    $('quest-tracker').classList.toggle('hidden', !html);
+    if (moved) this.pulse('quest-tracker');
   }
 
   openQuests() {
@@ -974,16 +980,67 @@ export class UI {
     el.classList.remove('hidden');
   }
 
+  // Es steht immer nur eine Meldung da, weitere warten. Warnungen kommen sofort dran.
   toast(text, type = '') {
-    const box = $('toasts');
+    const item = { text: keys(text), type }, now = this.toastNow;
+    if (now?.text === item.text || this.toastQueue.some((q) => q.text === item.text)) return;
+    if (type === 'level') this.toastQueue = this.toastQueue.filter((q) => q.type !== 'level');
+    if (type === 'warn') {
+      const at = this.toastQueue.findIndex((q) => q.type !== 'warn');
+      this.toastQueue.splice(at < 0 ? this.toastQueue.length : at, 0, item);
+      if (now && now.type !== 'warn') {
+        // Wer noch nicht zu Ende gelesen werden konnte, kommt danach noch einmal
+        if (performance.now() - now.since < readTime(now.text)) this.toastQueue.splice(at < 0 ? this.toastQueue.length : at + 1, 0, { text: now.text, type: now.type });
+        this.dropToast();
+      }
+    } else this.toastQueue.push(item);
+    // Bei großem Andrang fallen zuerst die ältesten Tipps weg
+    while (this.toastQueue.length > 5) {
+      const tip = this.toastQueue.findIndex((q) => q.type === 'tip');
+      this.toastQueue.splice(Math.max(0, tip), 1);
+    }
+    this.nextToast();
+  }
+
+  nextToast() {
+    clearTimeout(this.toastT);
+    const now = this.toastNow;
+    if (now) {
+      const read = readTime(now.text);
+      const left = (this.toastQueue.length ? read : Math.max(4000, read + 800)) - (performance.now() - now.since);
+      if (left > 0) { this.toastT = setTimeout(() => this.nextToast(), left); return; }
+      this.dropToast();
+    }
+    const item = this.toastQueue.shift();
+    if (!item) return;
     const el = document.createElement('div');
-    el.className = 'toast ' + type;
-    el.textContent = keys(text);
-    box.appendChild(el);
-    const max = document.body.classList.contains('compact') ? 2 : 4;
-    while (box.children.length > max) box.firstChild.remove();
-    setTimeout(() => el.classList.add('out'), type === 'big' ? 4800 : 4000);
-    setTimeout(() => el.remove(), type === 'big' ? 5400 : 4600);
+    el.className = 'toast ' + item.type;
+    el.textContent = item.text;
+    $('toasts').replaceChildren(el);
+    this.toastNow = { ...item, el, since: performance.now() };
+    this.nextToast();
+  }
+
+  dropToast() {
+    const { el } = this.toastNow;
+    this.toastNow = null;
+    el.classList.add('out');
+    setTimeout(() => el.remove(), 300);
+  }
+
+  clearToasts() {
+    clearTimeout(this.toastT);
+    this.toastQueue = [];
+    this.toastNow = null;
+    $('toasts').replaceChildren();
+  }
+
+  // Kurz aufleuchten lassen, was sich gerade geändert hat
+  pulse(id) {
+    const el = $(id);
+    el.classList.remove('pulse');
+    void el.offsetWidth;
+    el.classList.add('pulse');
   }
 
   banner(title, sub) {
@@ -995,16 +1052,18 @@ export class UI {
   }
 
   levelUp(level) {
-    this.banner(`⭐ Level ${level}! ⭐`, 'Du bist stärker geworden');
+    this.toast(`⭐ Level ${level}! Du bist stärker geworden.`, 'level');
+    this.pulse('hud-left');
   }
 
   questDone(q, newUnlock) {
-    this.toast(`✅ Aufgabe erfüllt: ${q.title}`, 'big');
-    if (q.reward && this.game.questPersists(q)) setTimeout(() => this.toast(`🎁 ${newUnlock ? 'Freigeschaltet' : 'Belohnung'}: ${q.reward}`, 'big'), 900);
+    const reward = q.reward && this.game.questPersists(q) ? ` · 🎁 ${newUnlock ? 'Neu' : 'Belohnung'}: ${q.reward}` : '';
+    this.toast(`✅ ${q.title} geschafft!${q.xp ? ` +${q.xp} EP` : ''}${reward}`, 'big');
   }
 
   bossBar(b) {
     const el = $('bossbar');
+    $('hud').classList.toggle('boss', !!b);
     if (!b) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     const status = b.teamBonus ? ' · 150 % Schaden' : b.def.regen && b.hp < b.maxHp ? ' · 💚 erholt sich' : '';
@@ -1034,6 +1093,7 @@ export class UI {
     if (icon === this.lastUseIcon) return;
     this.lastUseIcon = icon;
     $('t-use').textContent = icon;
+    $('t-use').classList.toggle('idle', icon === '✋');
   }
 
   victory() {

@@ -92,7 +92,44 @@ export class Overlay {
     el.className = 'floater ' + cls;
     el.textContent = text;
     this.el.appendChild(el);
-    this.floaters.push({ el, x, y, z, sleep: cls === 'sleep', t: cls === 'heavy' ? -0.9 : 0 }); // Ansagen bleiben länger stehen
+    const f = { el, x, y, z, cls, age: 0, sleep: cls === 'sleep', t: cls === 'heavy' ? -0.9 : 0 }; // Ansagen bleiben länger stehen
+    this.floaters.push(f);
+    return f;
+  }
+
+  // Gleichartige Texte zusammenfassen: Solange der letzte mit demselben Schlüssel höchstens `within` Sekunden alt ist,
+  // zählt er weiter, statt dass ein neuer dazukommt. text(Summe, Anzahl) liefert die Beschriftung.
+  tally(key, n, text, x, y, z, cls = '', within = 1) {
+    let f = this.floaters.find((o) => o.key === key && o.cls === cls && o.age < within);
+    if (f) {
+      Object.assign(f, { x, y, z, w: 0, sum: f.sum + n, count: f.count + 1, t: Math.min(f.t, 0.1) });
+      f.el.textContent = text(f.sum, f.count);
+    } else {
+      f = Object.assign(this.float(text(n, 1), x, y, z, cls), { key, sum: n, count: 1 });
+    }
+    return f;
+  }
+
+  clear(key) {
+    for (const f of this.floaters) if (f.key === key) f.el.remove();
+    this.floaters = this.floaters.filter((f) => f.key !== key);
+  }
+
+  // Platz für einen Text suchen: Neue stehen an ihrem Tier, ältere rücken darüber
+  place(f, p, taken) {
+    if (!f.w) { f.w = f.el.offsetWidth; f.h = f.el.offsetHeight; }
+    const w = f.w / 2 + 3, h = f.h / 2;
+    const x = Math.max(w, Math.min(window.innerWidth - w, p.x));
+    let y = Math.max(h, p.y - (f.up || 0)); // wer einmal ausgewichen ist, bleibt oben
+    for (let again = true; again;) {
+      again = false;
+      for (const o of taken) {
+        if (Math.abs(o.x - x) < o.w + w && Math.abs(o.y - y) < o.h + h - 0.01) { y = o.y - o.h - h; again = true; }
+      }
+    }
+    taken.push({ x, y, w, h });
+    f.up = Math.max(0, p.y - y);
+    return { x, y };
   }
 
   marker(text, cls = '') {
@@ -112,9 +149,11 @@ export class Overlay {
   }
 
   update(dt) {
+    const taken = [];
     for (let i = this.floaters.length - 1; i >= 0; i--) {
       const f = this.floaters[i];
       f.t += dt;
+      f.age += dt;
       const p = this.project(f.x, f.y + f.t * (f.sleep ? 0.48 : 1.2), f.z);
       if (!p || f.t > 1.3) { f.el.remove(); this.floaters.splice(i, 1); continue; }
       if (f.sleep) {
@@ -122,7 +161,8 @@ export class Overlay {
         f.el.style.opacity = String(Math.sin(f.t / 1.3 * Math.PI));
         continue;
       }
-      f.el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%) scale(${1 + Math.max(0, 0.3 - f.t)})`;
+      const at = this.place(f, p, taken);
+      f.el.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -50%) scale(${1 + Math.max(0, 0.15 - Math.max(0, f.t))})`;
       f.el.style.opacity = String(Math.min(1, (1.3 - f.t) * 2));
     }
     for (const m of this.markers) {
