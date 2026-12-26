@@ -168,7 +168,7 @@ export class Game {
     this.clearSession();
     this.s = {
       id: familyId(), v: 1, species: cfg.species, palette: cfg.palette, name: cfg.name || PLAYABLE[cfg.species].name,
-      level: 1, xp: 0, hp: 0, hunger: 100, food: 0,
+      level: 1, xp: 0, hp: 0, food: 0,
       x: 0, z: 3, heading: Math.PI,
       time: 0.3, day: 1,
       den: null, partner: null, kids: [],
@@ -200,6 +200,7 @@ export class Game {
     this.clearSession(keepRoom);
     // Ältere Spielstände kennen die später hinzugekommenen Könige noch nicht
     while (s.bosses.length < BOSSES.length) s.bosses.push(false);
+    delete s.hunger; // Hunger gab es nur in älteren Versionen
     this.s = s;
     this.startSession(keepRoom);
     this.player.hp = clamp(s.hp, 1, this.player.maxHp);
@@ -662,7 +663,6 @@ export class Game {
       p.hp = Math.round(p.maxHp * 0.6);
       p.invuln = 2;
       s.food = Math.floor(s.food / 2);
-      s.hunger = Math.max(s.hunger, 40);
       for (const m of this.pack) {
         // Hinter der Abblende ist die Flucht zu Ende
         if (m.flight) this.restMember(m);
@@ -721,7 +721,7 @@ export class Game {
     this.s.food++;
     this.audio.play('pickup');
     this.overlay.float('+1 🍖', f.x, f.y + 0.8, f.z, 'pickup');
-    if (!this.s.seenTips.eat) { this.s.seenTips.eat = 1; this.ui.toast('Futter eingesammelt! Mit [use] frisst du es. Bring auch deinen Jungen Futter in die Höhle.', 'tip'); }
+    if (!this.s.seenTips.eat) { this.s.seenTips.eat = 1; this.ui.toast('Futter eingesammelt! Mit [use] frisst du es und heilst dich und dein Rudel. Bring auch deinen Jungen Futter in die Höhle.', 'tip'); }
   }
 
   foodCap() {
@@ -762,9 +762,8 @@ export class Game {
     const s = this.s, p = this.player;
     if (s.food <= 0) { this.ui.toast('Du hast kein Futter dabei. Geh jagen!', 'warn'); return; }
     if (this.time < this.eatT) return; // erst fertig kauen
-    if (!this.wantsToEat()) { this.overlay.float('Satt!', p.pos.x, p.pos.y + 1.8, p.pos.z, 'pickup'); return; }
+    if (!this.wantsToEat()) { this.overlay.float('Alle fit!', p.pos.x, p.pos.y + 1.8, p.pos.z, 'pickup'); return; }
     s.food--;
-    s.hunger = Math.min(100, s.hunger + 38);
     p.restoreEnergy();
     this.eatT = this.time + 0.4;
     const healed = shareHeal(p, this.pack);
@@ -803,7 +802,7 @@ export class Game {
 
   wantsToEat() {
     const s = this.s, p = this.player;
-    return s.food > 0 && (s.hunger < 99 || p.energy < 100 || p.hp < p.maxHp || this.pack.some((m) => !m.down && !m.resting && m.hp < m.maxHp));
+    return s.food > 0 && (p.energy < 100 || p.hp < p.maxHp || this.pack.some((m) => !m.down && !m.resting && m.hp < m.maxHp));
   }
 
   // Symbol für den ✋-Knopf (Touch)
@@ -833,7 +832,7 @@ export class Game {
       const hurt = this.pack.filter(isHurt).length;
       if (s.food > 0 && hurt && p.hp >= p.maxHp * 0.6) return act(`💔 Rudel heilen (${hurt} verletzt, 🍖 ${s.food})`);
       if (s.food > 0 && p.exhausted) return act(`Fressen und Puste auffüllen (🍖 ${s.food})`);
-      if (s.food > 0 && (s.hunger < 60 || p.hp < p.maxHp * 0.6)) return act(`Futter fressen (🍖 ${s.food})`);
+      if (s.food > 0 && p.hp < p.maxHp * 0.6) return act(`Fressen und heilen (🍖 ${s.food})`);
       return null;
     }
     switch (it.type) {
@@ -938,7 +937,6 @@ export class Game {
       case 'berry': {
         this.world.setBerries(it.bush, false);
         it.bush.regrow = 150;
-        s.hunger = Math.min(100, s.hunger + 12);
         p.restoreEnergy();
         p.hp = Math.min(p.maxHp, p.hp + 4);
         s.stats.berries++;
@@ -1055,7 +1053,6 @@ export class Game {
       s.time = Math.floor(s.time) + 1 + 0.27;
       s.day++;
       p.hp = p.maxHp;
-      s.hunger = Math.max(15, s.hunger - 15);
       for (const m of this.pack) {
         m.hp = m.maxHp;
         endFlight(m);
@@ -1459,18 +1456,8 @@ export class Game {
       }
     }
 
-    // Hunger
-    if (this.mode === 'play' && !p.down) {
-      s.hunger = Math.max(0, s.hunger - dt * 0.3);
-      if (s.hunger <= 0) {
-        p.hp -= dt * 1.2;
-        if (p.hp <= 0) { p.hp = 0; this.playerFaint(); }
-      } else if (s.hunger > 50 && p.hp < p.maxHp) {
-        p.hp = Math.min(p.maxHp, p.hp + dt * p.maxHp * 0.006);
-      }
-      if (s.hunger < 25 && !this.hungerWarned) { this.hungerWarned = true; this.ui.toast(s.food > 0 ? 'Dein Magen knurrt! Mit [use] frisst du Futter.' : 'Dein Magen knurrt! Geh jagen oder nasche Beeren.', 'warn'); }
-      if (s.hunger > 40) this.hungerWarned = false;
-    }
+    // Das Spielertier erholt sich langsam von selbst, Futter heilt sofort
+    if (this.mode === 'play' && !p.down && p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + dt * p.maxHp * 0.006);
 
     // Biomwechsel
     const b = biomeAt(p.pos.x, p.pos.z);

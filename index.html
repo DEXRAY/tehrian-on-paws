@@ -26,12 +26,11 @@
       <div class="bars">
         <div class="name-line"><span id="hud-name">Fuchs</span><span class="lvl">Lv <b id="hud-level">1</b></span></div>
         <div class="bar hp" title="Lebenskraft"><div class="fill" id="bar-hp"></div><span id="txt-hp"></span></div>
-        <div class="bar hunger" title="Sättigung"><div class="fill" id="bar-hunger"></div><span>Sättigung</span></div>
         <div class="bar energy" title="Puste"><div class="fill" id="bar-energy"></div></div>
         <div class="bar xp" title="Erfahrung"><div class="fill" id="bar-xp"></div><span id="txt-xp"></span></div>
       </div>
     </div>
-    <div id="hud-food" class="panel" title="Futter in den Pfoten (E = fressen)">🍖 <b id="food-count">0</b>/<span id="food-cap">3</span></div>
+    <div id="hud-food" class="panel" title="Futter in den Pfoten (E = fressen und heilen)">🍖 <b id="food-count">0</b>/<span id="food-cap">3</span></div>
     <div id="hud-right">
       <div id="minimap-wrap" title="Karte öffnen (M)"><canvas id="minimap" width="170" height="170"></canvas><div id="clock"></div></div>
       <div id="quest-tracker" class="panel"></div>
@@ -196,7 +195,7 @@
         <tr><td>🦷</td><td>Zuschnappen</td></tr>
         <tr><td>⤴️</td><td>Springen, auch auf Steine und Baumstämme – im Lauf oder beim Schleichen: Sprungangriff!</td></tr>
         <tr><td>🐾</td><td>Schleichen an/aus</td></tr>
-        <tr><td>✋</td><td>Macht, was gerade passt: Höhle beziehen, Junge füttern, Beeren naschen, Freunde finden – sonst Futter fressen und das Rudel heilen. Das Symbol zeigt, was passiert.</td></tr>
+        <tr><td>✋</td><td>Macht, was gerade passt: Höhle beziehen, Junge füttern, Beeren naschen, Freunde finden – sonst Futter fressen und dich und das Rudel heilen. Das Symbol zeigt, was passiert.</td></tr>
         <tr><td>✋ 3 Sek. halten</td><td>In der eigenen Höhle schlafen</td></tr>
         <tr><td>📜 · Minikarte · ☰</td><td>Aufgaben · große Karte · Pause</td></tr>
       </table>
@@ -206,13 +205,13 @@
         <tr><td><kbd>C</kbd></td><td>Schleichen (Beute merkt dich später)</td></tr>
         <tr><td><kbd>Leertaste</kbd></td><td>Springen, auch auf Steine und Baumstämme – im Lauf oder beim Schleichen: Sprungangriff!</td></tr>
         <tr><td><kbd>F</kbd> / Klick</td><td>Zuschnappen</td></tr>
-        <tr><td><kbd>E</kbd></td><td>Macht, was gerade passt: Höhle beziehen, Junge füttern, Beeren naschen, Freunde finden – sonst Futter fressen und das Rudel heilen</td></tr>
+        <tr><td><kbd>E</kbd></td><td>Macht, was gerade passt: Höhle beziehen, Junge füttern, Beeren naschen, Freunde finden – sonst Futter fressen und dich und das Rudel heilen</td></tr>
         <tr><td><kbd>E</kbd> 3 Sek. halten</td><td>In der eigenen Höhle schlafen</td></tr>
         <tr><td><kbd>Q</kbd> · <kbd>M</kbd> / Minikarte · <kbd>Esc</kbd></td><td>Aufgaben · große Karte · Pause</td></tr>
         <tr><td><kbd>1</kbd> – <kbd>4</kbd></td><td>Gemeinsames Spiel: Emotes 👋 ❤️ 😄 🎉</td></tr>
         <tr><td>Maus ziehen · Mausrad</td><td>Kamera drehen · zoomen</td></tr>
       </table>
-      <p class="tip">💡 Gefangene Tiere lassen Futter fallen. Mit Level 2 triffst du einen Partner, in eurer Höhle kommen Junge zur Welt. Füttere sie 3x – dann jagen sie mit dir! Wer mit dir unterwegs ist, bekommt genauso viele EP wie du und steigt selbst im Level auf. Jedes Gebiet hat einen König mit Krone. Besiege ihn, dann verschwindet die Dornenhecke zum nächsten Gebiet.</p>
+      <p class="tip">💡 Gefangene Tiere lassen Futter fallen. Es heilt dich und dein Rudel. Mit Level 2 triffst du einen Partner, in eurer Höhle kommen Junge zur Welt. Füttere sie 3x – dann jagen sie mit dir! Wer mit dir unterwegs ist, bekommt genauso viele EP wie du und steigt selbst im Level auf. Jedes Gebiet hat einen König mit Krone. Besiege ihn, dann verschwindet die Dornenhecke zum nächsten Gebiet.</p>
       <button id="btn-help-close">Zurück</button>
     </div>
   </div>

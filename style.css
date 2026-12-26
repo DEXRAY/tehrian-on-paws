@@ -160,8 +160,6 @@ kbd { background: #fff; border: 2px solid var(--ink); border-bottom-width: 4px; 
 .bar .fill { height: 100%; transition: width 0.15s; }
 .bar span { position: absolute; inset: 0; font-size: 9px; line-height: 10px; font-weight: 900; text-align: center; color: #fff; text-shadow: 0 1px 0 rgba(0,0,0,0.6); }
 .bar.hp .fill { background: linear-gradient(#ff9ab8, #f05a8a); }
-.bar.hunger .fill { background: linear-gradient(#ffd27a, #f0a030); }
-.bar.hunger.low { animation: blink 0.8s infinite; }
 .bar.energy.low { animation: blink 0.5s infinite; }
 .bar.energy.low .fill { background: #f08a5a; }
 .bar.energy { height: 7px; }

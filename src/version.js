@@ -1,10 +1,10 @@
 // Automatisch erzeugt von tools/stamp_version.py – nicht von Hand ändern.
-export const BUILD = '20261225-004016';
+export const BUILD = '20261226-095914';
 export const FILES = {
  "icons/icon-180.png": "48001b48143f",
  "icons/icon-192.png": "5d54f99b80cf",
  "icons/icon-512.png": "93cb190a2410",
- "index.html": "4198e3162bf1",
+ "index.html": "0bfa53df6b71",
  "manifest.webmanifest": "d6ca42b7631d",
  "src/audio.js": "5483a4d511b1",
  "src/boss-sync.js": "58addac2d70f",
@@ -22,7 +22,7 @@ export const FILES = {
  "src/food.js": "c15b41a1133a",
  "src/fur.js": "21de8c129513",
  "src/fx.js": "67f729547ff1",
- "src/game.js": "4904aa3a6795",
+ "src/game.js": "15968db344c2",
  "src/gfx.js": "2f7b906c226b",
  "src/grass.js": "5748b9d27587",
  "src/input.js": "95d10b19424a",
@@ -48,12 +48,12 @@ export const FILES = {
  "src/shore.js": "80c2ce0e8dbd",
  "src/smooth.js": "5fce146fdb39",
  "src/storage.js": "eb40e46f1426",
- "src/ui.js": "2b9c448c19f3",
+ "src/ui.js": "c5d68115042b",
  "src/update.js": "9a34afaae0d7",
  "src/util.js": "cf54d415347a",
  "src/voxel.js": "11fcdb107c61",
  "src/world.js": "3d0571a8396e",
- "style.css": "7f278ed154cf",
+ "style.css": "9615c4f89e1b",
  "vendor/jsm/math/SimplexNoise.js": "99e6a6d07171",
  "vendor/jsm/objects/Sky.js": "ff195e6dad45",
  "vendor/jsm/postprocessing/EffectComposer.js": "d33348115de3",

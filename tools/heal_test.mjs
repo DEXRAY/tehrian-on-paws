@@ -36,7 +36,12 @@ try {
     g.loadFamily(s);
     const p = g.player, pack = g.pack, out = { cap: g.foodCap(), bushes: g.world.berryBushes.length };
     const pct = () => [p, pack[2], pack[4]].map((m) => Math.round(100 * m.hp / m.maxHp));
-    // Auch satt und unverletzt kann man für die Ausdauer fressen.
+    out.hunger = 'hunger' in g.s;
+    // Ältere Spielstände verlieren ihren Hunger. Das Spielertier erholt sich langsam von selbst.
+    p.hp = p.maxHp / 2;
+    step(600);
+    out.idle = p.hp / p.maxHp;
+    // Auch unverletzt kann man für die Ausdauer fressen.
     p.hp = p.maxHp;
     g.eat();
     out.full = s.food;
@@ -197,7 +202,7 @@ try {
     const others = pack[0].biteCount;
     step(240);
     out.hurt = { bites: pack[1].biteCount - bites, others: pack[0].biteCount - others, dist: pack[1].dist(p) };
-    g.s.food = 1; g.s.hunger = 100; p.hp = p.maxHp; g.eatT = 0;
+    g.s.food = 1; p.hp = p.maxHp; g.eatT = 0;
     for (const m of pack) if (m !== pack[1]) m.hp = m.maxHp;
     g.eat();
     bites = pack[1].biteCount;
@@ -255,6 +260,9 @@ try {
   });
   assert.equal(r.cap, 20);
   assert.ok(r.bushes > 20 && r.bushes < 90, `${r.bushes} Beerensträucher`);
+  assert.equal(r.hunger, false);
+  assert.ok(r.idle > 0.55 && r.idle < 0.57, `Erholung in 10 Sekunden: ${r.idle}`);
+  console.log('✅ Kein Hunger mehr, auch nicht mit älteren Spielständen');
   assert.equal(r.full, 6);
   assert.deepEqual(r.meal, [5, 100, false, 0]);
   assert.deepEqual(r.chewing, [5, 35]);

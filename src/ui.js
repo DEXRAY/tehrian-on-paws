@@ -642,8 +642,6 @@ export class UI {
     $('hud-level').textContent = s.level;
     $('bar-hp').style.width = (100 * p.hp / p.maxHp) + '%';
     $('txt-hp').textContent = `${Math.ceil(p.hp)}/${p.maxHp}`;
-    $('bar-hunger').style.width = s.hunger + '%';
-    $('bar-hunger').parentElement.classList.toggle('low', s.hunger < 25);
     $('bar-energy').style.width = p.energy + '%';
     $('bar-energy').parentElement.classList.toggle('low', !!p.exhausted);
     const need = xpForLevel(s.level);

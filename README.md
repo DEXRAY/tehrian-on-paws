@@ -199,7 +199,8 @@ Alle Bilder und Texturen werden beim Laden im Code erzeugt, es gibt keine Bildda
   die Jungen kuscheln sich an ihre Seiten und vor ihre Pfoten. Bis zum Morgen könnt ihr ihnen
   beim Atmen zusehen. Ab und zu steigt ein kleines „zzZ“ auf.
   Junge werden beim Schlafen geboren. Nach drei Fütterungen jagen sie mit.
-- **Rudel heilen**: Ein 💔 über dem Tier zeigt, dass es weniger als die Hälfte seiner Lebenspunkte hat. Fressen (E bzw. ✋)
+- **Heilen mit Futter**: Hunger gibt es nicht, Futter ist zum Heilen da. Ein 💔 über dem Tier zeigt, dass es
+  weniger als die Hälfte seiner Lebenspunkte hat. Fressen (E bzw. ✋)
   heilt zuerst dein eigenes Tier, der Rest geht an das am schlimmsten verletzte Familienmitglied. Sammelt also vor einem
   König genug Futter. Beim Rudel wirkt Futter dreimal so stark (75 % statt 25 %): Auf Level 1 passen 8 Bündel in die Pfoten, auf Level 11 schon 20.
 - **Verletzte** Familienmitglieder (unter 50 %) greifen nicht mehr an und bleiben in deiner Nähe, bis sie geheilt sind.
@@ -244,7 +245,7 @@ Alle Bilder und Texturen werden beim Laden im Code erzeugt, es gibt keine Bildda
 - **Durchsicht**: Was zwischen Kamera und Spielfigur steht, wird weich durchsichtig.
 - **Erschöpfung**: Ist die Puste weg, hechelt das Tier mit heraushängender Zunge, lässt Kopf und Schwanz
   hängen und schwitzt. Futter und Beeren füllen die Ausdauer sofort komplett auf.
-  Fehlt dir nur Puste, kannst du auch mit vollem Bauch fressen.
+  Fehlt dir nur Puste, kannst du auch unverletzt fressen.
 - Der Spielstand wird automatisch im Browser gespeichert. Freigeschaltete Tiere und Farben bleiben
   auch bei einem neuen Abenteuer erhalten.
 
@@ -257,7 +258,7 @@ Alle Bilder und Texturen werden beim Laden im Code erzeugt, es gibt keine Bildda
 | C | Schleichen |
 | Leertaste | Springen (auch auf Steine und Baumstämme), im Lauf oder beim Schleichen: Sprungangriff |
 | F / Mausklick | Zuschnappen |
-| E | Macht, was gerade passt: Höhle beziehen, Junge füttern, Beeren naschen, Freunde finden, sonst Futter fressen und das Rudel heilen |
+| E | Macht, was gerade passt: Höhle beziehen, Junge füttern, Beeren naschen, Freunde finden, sonst Futter fressen und dich und das Rudel heilen |
 | E 3 Sekunden halten | In der eigenen Höhle schlafen |
 | Q / M | Aufgaben / große Karte (auch per Klick auf die Minikarte) |
 | Maus ziehen, Mausrad | Kamera drehen, zoomen |
